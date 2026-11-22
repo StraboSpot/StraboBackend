@@ -269,6 +269,72 @@ test(
     "HTTP {$r['code']}"
 );
 
+// A halted collaborator can also still download the SPOTS of the project's
+// datasets (2026-11-22). getDatasetSpots() only counted enabled collaborators:
+// with nothing else it answered "no spots", and for a person who was still an
+// enabled collaborator on ANOTHER project of the same owner it died with a
+// PHP fatal (empty owner pkey in the query) under HTTP 200.
+$haltedSpotId = 7777777790;
+$isoNow = gmdate('Y-m-d\TH:i:s.000\Z');
+$r = makeRequest('POST', "$baseUrl/datasetspots/$datasetHaltedEditor", 'owner@test.strabospot.org', $testPassword, [
+    'type' => 'FeatureCollection',
+    'features' => [[
+        'type' => 'Feature',
+        'geometry' => ['type' => 'Point', 'coordinates' => [-105.3, 38.3]],
+        'properties' => ['id' => $haltedSpotId, 'name' => 'Halted download spot', 'date' => $isoNow, 'time' => $isoNow, 'modified_timestamp' => (int)(microtime(true) * 1000)],
+    ]],
+]);
+test(
+    "Owner can put a spot into the editor's dataset of the halted project",
+    $r['code'] == 200 || $r['code'] == 201,
+    "HTTP {$r['code']}"
+);
+
+$spotIdsIn = function ($r) {
+    $ids = [];
+    foreach (($r['body']['features'] ?? []) as $f) $ids[] = (int)($f['properties']['id'] ?? 0);
+    return $ids;
+};
+
+$r = makeRequest('GET', "$baseUrl/datasetSpots/$datasetHaltedEditor", 'editor@test.strabospot.org', $testPassword);
+test(
+    "Halted collaborator can still download a dataset's spots (readonly)",
+    $r['code'] == 200 && in_array($haltedSpotId, $spotIdsIn($r), true),
+    "HTTP {$r['code']} " . substr(strip_tags((string)$r['raw']), 0, 120)
+);
+
+$r = makeRequest('GET', "$baseUrl/datasetSpots/$datasetHaltedOwner", 'editor@test.strabospot.org', $testPassword);
+test(
+    "Halted collaborator asking for an empty dataset gets an answer, not a PHP error",
+    stripos((string)$r['raw'], 'Fatal error') === false,
+    "HTTP {$r['code']} " . substr(strip_tags((string)$r['raw']), 0, 120)
+);
+
+$r = makeRequest('GET', "$baseUrl/datasetSpots/$datasetHaltedEditor", 'outsider@test.strabospot.org', $testPassword);
+test(
+    "Outsider gets no spots of the halted project's dataset",
+    stripos((string)$r['raw'], 'Fatal error') === false && !in_array($haltedSpotId, $spotIdsIn($r), true),
+    "HTTP {$r['code']} " . substr(strip_tags((string)$r['raw']), 0, 120)
+);
+
+$r = makeRequest('GET', "$baseUrl/datasetSpots/$datasetHaltedEditor", 'readonly@test.strabospot.org', $testPassword);
+test(
+    "A collaborator on another project of the same owner gets no spots of the halted project's dataset",
+    stripos((string)$r['raw'], 'Fatal error') === false && !in_array($haltedSpotId, $spotIdsIn($r), true),
+    "HTTP {$r['code']} " . substr(strip_tags((string)$r['raw']), 0, 120)
+);
+
+// The editor is an enabled collaborator on project 9999999902 only: a dataset
+// of the same owner's SOLO project is not theirs to read.
+$r = makeRequest('GET', "$baseUrl/datasetSpots/$datasetSolo1", 'editor@test.strabospot.org', $testPassword);
+test(
+    "Collaborator on one project gets nothing from a dataset of the owner's other project",
+    stripos((string)$r['raw'], 'Fatal error') === false && count($spotIdsIn($r)) == 0,
+    "HTTP {$r['code']} " . substr(strip_tags((string)$r['raw']), 0, 120)
+);
+
+$neodb->query("MATCH (s:Spot) WHERE s.id = $haltedSpotId DETACH DELETE s");
+
 // ============================================================================
 // SECTION: Write Operations (if tests above pass)
 // ============================================================================

@@ -1940,27 +1940,41 @@ class StraboSpot
 		// owner-keyed data to the output, e.g. the strabosamples_linked key.
 		$this->lastDatasetSpotsOwner = null;
 
+		// Dataset ids are numbers; the id comes from the URL and goes into Cypher.
+		$feature_id = (int)$feature_id;
+
 		//get the features from neo4j
 		$querystring = "match (a:Dataset)-[r:HAS_SPOT]->(s:Spot) where a.userpkey=$this->userpkey and a.id=$feature_id optional match (s)-[c:HAS_IMAGE]-(i:Image) with s, collect(i) as i RETURN s,i;";
 		$json = $this->getFeatureCollection($querystring);
 		if($json != "") $this->lastDatasetSpotsOwner = (int)$this->userpkey;
 
 		if($json == ""){
-			
-			//Let's see if we can find a dataset linked to projects we are collaborating on...
-			$rows = $this->db->get_results("select * from collaborators where collaborator_user_pkey = $this->userpkey and accepted and not disabled");
-			foreach($rows as $row){
+
+			// A dataset of a project this person collaborates on. An accepted
+			// collaborator may read, a halted (disabled) one too: read-only, as
+			// CollaborationAuth::getProjectContext() has it for the project
+			// itself. The dataset must hang on the very project of the
+			// collaboration; before 2026-11-22 any project of that owner counted
+			// in the first look and only enabled rows in the second, so a
+			// collaborator asking for a dataset of another project of the same
+			// owner (one they were halted on, or never invited to) ran the query
+			// with an empty owner pkey: a PHP fatal under HTTP 200.
+			$ownerpkey = null;
+			$rows = $this->db->get_results("select * from collaborators where collaborator_user_pkey = $this->userpkey and accepted");
+			if(is_array($rows)){
 				foreach($rows as $row){
-					$foundid = $this->neodb->get_var("Match (p:Project)-[HAS_DATASET]->(d:Dataset {id: $feature_id, userpkey: $row->project_owner_user_pkey}) return p.id");
-					if($foundid != "") $projectid = $foundid;
+					$rowowner = (int)$row->project_owner_user_pkey;
+					if($rowowner <= 0 || !ctype_digit((string)$row->strabo_project_id)) continue;
+					$rowproject = $row->strabo_project_id;
+					$foundid = $this->neodb->get_var("MATCH (p:Project {id: $rowproject, userpkey: $rowowner})-[:HAS_DATASET]->(d:Dataset {id: $feature_id, userpkey: $rowowner}) RETURN p.id");
+					if($foundid != ""){
+						$ownerpkey = $rowowner;
+						break;
+					}
 				}
 			}
 
-			if($projectid != ""){
-				//Also look for a collaborator
-				$row = $this->db->get_row("select * from collaborators where collaborator_user_pkey = $this->userpkey and strabo_project_id = '$projectid' and accepted=true and disabled=false");
-				$ownerpkey = $row->project_owner_user_pkey;
-	
+			if($ownerpkey !== null){
 				$querystring = "match (a:Dataset)-[r:HAS_SPOT]->(s:Spot) where a.userpkey=$ownerpkey and a.id=$feature_id optional match (s)-[c:HAS_IMAGE]-(i:Image) with s, collect(i) as i RETURN s,i;";
 				$json = $this->getFeatureCollection($querystring);
 				if($json != "") $this->lastDatasetSpotsOwner = (int)$ownerpkey;
