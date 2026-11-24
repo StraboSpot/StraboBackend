@@ -361,8 +361,8 @@ class FieldTabularService
     {
         $byHeader = array();
         foreach ($defs as $d) { $byHeader[$d['header']] = $d; }
-        $systemHeaders = array('strabo_internal_id' => true, 'geometry_type' => true, 'geometry_wkt' => true,
-                               'orientation_type' => true, 'orientation_role' => true);
+        $systemHeaders = array('strabo_internal_id' => true, 'strabo_dataset' => true, 'geometry_type' => true,
+                               'geometry_wkt' => true, 'orientation_type' => true, 'orientation_role' => true);
         $sections = array();
         foreach ($headers as $h) {
             if (isset($byHeader[$h])) {
@@ -790,6 +790,10 @@ class FieldTabularService
             'geometry_wkt'       => 'wkt',
             'orientation_type'   => 'otype',
             'orientation_role'   => 'orole',
+            // Export context (Christine Regalla, NAU, 2026-11-24): the
+            // dataset each spot came from, so a sheet of several datasets
+            // still says where every row belongs. Never imported.
+            'strabo_dataset'     => 'dataset',
         );
 
         // Header row = the best-scoring of the first few non-empty rows
@@ -886,6 +890,7 @@ class FieldTabularService
                     case 'wkt':    $rec['wkt'] = $val; break;    // full geometry; used when CREATING a spot
                     case 'otype':  $rec['otype'] = $val; break;
                     case 'orole':  $rec['orole'] = $val; break;
+                    case 'dataset': break;                       // export context only, never imported
                     case 'field':  $rec['values'][$d['group'] . '.' . $d['name']] = $val; break;
                     case 'custom': $rec['custom'][$d['header']] = $val; break;
                 }
@@ -1165,6 +1170,83 @@ class FieldTabularService
         return ($n === null || $n === '') ? ('#' . (int)$datasetId) : (string)$n;
     }
 
+    /** Name of the (owned) project holding a dataset, for export file names. */
+    public function projectNameOfDataset($datasetId)
+    {
+        $n = $this->neodb->get_var(
+            "MATCH (p:Project {userpkey: {$this->userpkey}})-[:HAS_DATASET]->(d:Dataset {id: " . (int)$datasetId
+            . ", userpkey: {$this->userpkey}}) RETURN p.name");
+        return ($n === null || $n === '') ? 'project' : (string)$n;
+    }
+
+    /**
+     * Where each of this user's spots lives: spot id => {dataset, project}
+     * (names). Spots in no dataset are left out. Used to say WHICH dataset
+     * a row's id belongs to when it is not the target.
+     */
+    protected function spotHomes(array $ids)
+    {
+        $out = array();
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        foreach (array_chunk($ids, 200) as $chunk) {
+            if (empty($chunk)) { continue; }
+            $records = $this->neodb->get_results(
+                "MATCH (d:Dataset {userpkey: {$this->userpkey}})-[:HAS_SPOT]->(s:Spot {userpkey: {$this->userpkey}})
+                 WHERE s.id IN [" . implode(',', $chunk) . "]
+                 OPTIONAL MATCH (p:Project {userpkey: {$this->userpkey}})-[:HAS_DATASET]->(d)
+                 RETURN s.id AS id, d.name AS dname, p.name AS pname");
+            if (!is_array($records)) { continue; }
+            foreach ($records as $r) {
+                $sid = (int)$r->value('id');
+                if (isset($out[$sid])) { continue; }
+                $out[$sid] = array('dataset' => (string)$r->value('dname'), 'project' => (string)$r->value('pname'));
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Copies this dataset holds of spots named in a file: source id =>
+     * [copy spot ids]. An "Import as new spots" run journals, for each spot
+     * it creates, the id the file gave it (source_id); a later upload of the
+     * same sheet, or of the sheet with rows added, then finds those copies
+     * instead of copying again (Christine Regalla, NAU, 2026-11-24: adding
+     * two forgotten samples to a merged dataset offered only "duplicate
+     * everything" or "refused"). Only copies still in the dataset count.
+     * Runs before 2026-11-24 did not journal source ids: nothing to find.
+     */
+    protected function copiesInDataset($datasetId, array $sourceIds)
+    {
+        $want = array();
+        foreach ($sourceIds as $id) { $want[(string)$id] = true; }
+        if (empty($want)) { return array(); }
+        $rows = $this->db->get_results_prepared(
+            "SELECT e->>'source_id' AS source_id, e->>'spot_id' AS spot_id
+               FROM field_tabular_runs r, jsonb_array_elements(r.rows) e
+              WHERE r.userpkey = $1 AND r.dataset_id = $2 AND r.status = 'committed'
+                AND e->>'action' = 'create' AND e->>'source_id' IS NOT NULL",
+            array($this->userpkey, (string)(int)$datasetId));
+        $found = array();   // source => [copy ids]
+        $copyIds = array();
+        foreach ((array)$rows as $r) {
+            $src = (string)$r->source_id;
+            if (!isset($want[$src])) { continue; }
+            $found[$src][] = (int)$r->spot_id;
+            $copyIds[] = (int)$r->spot_id;
+        }
+        if (empty($found)) { return array(); }
+        $still = $this->spotIdsInDataset($datasetId, $copyIds);
+        $out = array();
+        foreach ($found as $src => $list) {
+            $keep = array();
+            foreach (array_unique($list) as $cid) {
+                if (isset($still[$cid])) { $keep[] = $cid; }
+            }
+            if (!empty($keep)) { $out[$src] = $keep; }
+        }
+        return $out;
+    }
+
     public function ownsDataset($datasetId)
     {
         $datasetId = (int)$datasetId;
@@ -1295,20 +1377,42 @@ class FieldTabularService
         foreach ($groups as $g) {
             if ($g['id'] !== null) { $ids[] = (int)$g['id']; }
         }
-        $current = (!$asNew && !empty($ids)) ? $this->fetchSpotNodes($ids) : array();
         $inDataset = (!$asNew && $datasetId !== null) ? $this->spotIdsInDataset($datasetId, $ids) : array();
+        // Copies the target already holds of the file's spots (journaled
+        // source ids, see copiesInDataset). A row whose own spot is not in
+        // the target is matched to its copy: compared, updated if changed,
+        // never copied a second time. Same with "Import as new spots" on.
+        $copies = ($datasetId !== null && !empty($ids)) ? $this->copiesInDataset($datasetId, $ids) : array();
+        $fetchIds = $asNew ? array() : $ids;
+        foreach ($copies as $list) { foreach ($list as $cid) { $fetchIds[] = $cid; } }
+        $current = !empty($fetchIds) ? $this->fetchSpotNodes(array_values(array_unique($fetchIds))) : array();
+        $wrongDataset = array();   // rows whose spot lives in another dataset: [n, id, name]
 
         $fieldsPresent = array();
         foreach ($parsed['fields_present'] as $f) { $fieldsPresent[$f] = true; }
 
         $planRows = array();
-        $counts = array('create' => 0, 'update' => 0, 'noop' => 0,
+        $counts = array('create' => 0, 'update' => 0, 'noop' => 0, 'copies' => 0,
                         'orientations' => 0, 'samples' => 0, 'other_features' => 0, 'tephra' => 0);
 
         foreach ($order as $key) {
             $g = $groups[$key];
             $n0 = $g['rows'][0]['n'];
-            $isUpdate = ($g['id'] !== null) && !$asNew;
+            $g['source_id'] = $g['id'];
+            $copyId = null;
+            if ($g['id'] !== null && isset($copies[$g['id']])
+                && ($asNew || !isset($inDataset[(int)$g['id']]))) {
+                if (count($copies[$g['id']]) > 1) {
+                    $hardErrors[] = array('row' => $n0, 'column' => 'strabo_internal_id', 'code' => 'copied_twice',
+                                          'message' => "Spot '{$g['id']}' was copied into this dataset more than once by earlier imports (it now holds spots "
+                                                     . implode(' and ', $copies[$g['id']]) . "). Delete the extra copy, or export this dataset and use that file, which carries each copy's own id.");
+                    continue;
+                }
+                $copyId = $copies[$g['id']][0];
+                $g['id'] = (string)$copyId;   // from here on the row names the copy
+                $inDataset[$copyId] = true;
+            }
+            $isUpdate = ($g['id'] !== null) && (!$asNew || $copyId !== null);
             $cur = null;
 
             if ($isUpdate) {
@@ -1319,8 +1423,8 @@ class FieldTabularService
                 }
                 $cur = $current[(int)$g['id']];
                 if ($datasetId !== null && !isset($inDataset[(int)$g['id']])) {
-                    $hardErrors[] = array('row' => $n0, 'column' => 'strabo_internal_id', 'code' => 'wrong_dataset',
-                                          'message' => "Spot '{$g['id']}' is not in the target dataset. Pick the dataset the export came from, or tick \"Import as new spots\" above to copy this file's spots into the target as new spots.");
+                    // message filled in after the loop, with the dataset the spot lives in
+                    $wrongDataset[] = array('n' => $n0, 'id' => (int)$g['id'], 'name' => $g['name']);
                     continue;
                 }
                 if ($datasetId === null) {
@@ -1367,6 +1471,9 @@ class FieldTabularService
                 }
                 $planRows[] = array(
                     'n' => $n0, 'action' => 'create', 'key' => $key,
+                    // the file's id of a spot copied as new: journaled, so a
+                    // later upload of the sheet finds this copy (copiesInDataset)
+                    'source_id' => ($asNew && $g['id'] !== null) ? (string)$g['id'] : null,
                     'name' => $res['spot_set']['name'],
                     'set' => $res['spot_set'], 'geo_unit' => $res['geo_unit'], 'trace' => $res['trace'],
                     'orientations' => $res['orientations'], 'samples' => $res['samples'],
@@ -1382,6 +1489,7 @@ class FieldTabularService
             $diff = $this->diffAgainstCurrent($res, $cur, $fieldsPresent, $g, $hardErrors, $warnings);
             if ($diff === null) { continue; }
 
+            if ($copyId !== null) { $counts['copies']++; }
             if (empty($diff['changed'])) {
                 $planRows[] = array('n' => $n0, 'action' => 'noop', 'key' => $key, 'id' => (int)$g['id'],
                                     'name' => $cur['name']);
@@ -1395,6 +1503,36 @@ class FieldTabularService
                 );
                 $counts['update']++;
             }
+        }
+
+        // ---- rows whose spot lives in another dataset: say which ----
+        // (Christine Regalla, NAU, 2026-11-24: one bare "not in the target
+        // dataset" line per spot did not say why or what to do.)
+        if (!empty($wrongDataset)) {
+            $homes = $this->spotHomes(array_map(function ($w) { return $w['id']; }, $wrongDataset));
+            $where = array();
+            foreach ($wrongDataset as $w) {
+                $h = isset($homes[$w['id']]) ? $homes[$w['id']] : null;
+                $label = $w['name'] !== null && $w['name'] !== '' ? " (\"{$w['name']}\")" : '';
+                if ($h !== null) {
+                    $place = '"' . $h['dataset'] . '"' . ($h['project'] !== '' ? ' of project "' . $h['project'] . '"' : '');
+                    $where[$place] = true;
+                    $msg = "Spot '{$w['id']}'$label is in dataset $place, not in the target dataset.";
+                } else {
+                    $msg = "Spot '{$w['id']}'$label is not in the target dataset.";
+                }
+                $hardErrors[] = array('row' => $w['n'], 'column' => 'strabo_internal_id', 'code' => 'wrong_dataset',
+                                      'message' => $msg);
+            }
+            $nW = count($wrongDataset);
+            array_unshift($hardErrors, array('row' => 0, 'column' => 'strabo_internal_id', 'code' => 'wrong_dataset_summary',
+                'message' => $nW . ' row' . ($nW === 1 ? '' : 's') . ' of this file carr' . ($nW === 1 ? 'ies the id of a spot' : 'y ids of spots')
+                           . ' in another dataset' . (!empty($where) ? ' (' . implode(', ', array_keys($where)) . ')' : '')
+                           . '. A row with an id updates that very spot, so it can only go into the dataset holding it. '
+                           . 'To update those spots, pick that dataset as the target. '
+                           . 'To add rows to a dataset made earlier from this file with "Import as new spots": upload a file with only the new rows (id left blank), '
+                           . 'or export the target dataset, add the new rows to that file with the id left blank, and upload it. '
+                           . 'To copy these spots into the target, tick "Import as new spots" above.'));
         }
 
         // ---- creates whose name already exists in the target dataset ----
@@ -2611,6 +2749,9 @@ class FieldTabularService
         foreach ($writes as $w) {
             $jr = array('action' => $w['action'], 'spot_id' => $w['spot_id']);
             if ($w['action'] === 'update') { $jr['prior'] = $w['prior']; }
+            if ($w['action'] === 'create' && !empty($w['row']['source_id'])) {
+                $jr['source_id'] = (string)$w['row']['source_id'];   // copiesInDataset reads it back
+            }
             $journalRows[] = $jr;
         }
         $inserted = $this->db->get_var_prepared(
@@ -3027,99 +3168,91 @@ class FieldTabularService
     // ========================================================================
 
     /**
-     * @return array {ok, headers, rows, dataset_name} | {ok:false, message}
-     * Rows are assoc header => string. strabo_internal_id + spot name repeat
-     * on every row; other spot-level cells appear on the first row only.
+     * @param int|array $datasetIds one dataset id, or several (Christine
+     *        Regalla, NAU, 2026-11-24: merging sample datasets into one sheet
+     *        by hand in Excel misaligned columns and lost the dataset name).
+     *        Spots come out dataset by dataset in the order given; a spot in
+     *        two of them is written once.
+     * @return array {ok, headers, rows, dataset_name, dataset_names} | {ok:false, message}
+     * Rows are assoc header => string. strabo_internal_id + strabo_dataset +
+     * spot name repeat on every row; other spot-level cells appear on the
+     * first row only.
      */
-    public function exportLong($datasetId, $spec)
+    public function exportLong($datasetIds, $spec)
     {
-        $datasetId = (int)$datasetId;
-        if (!$this->ownsDataset($datasetId)) {
-            return array('ok' => false, 'message' => 'Dataset not found (datasets you own only).');
+        $datasetIds = is_array($datasetIds) ? $datasetIds : array($datasetIds);
+        $ids = array();
+        foreach ($datasetIds as $raw) {
+            $id = (int)$raw;
+            if ($id > 0 && !in_array($id, $ids, true)) { $ids[] = $id; }
+        }
+        if (empty($ids)) {
+            return array('ok' => false, 'message' => 'Pick at least one dataset.');
+        }
+        foreach ($ids as $id) {
+            if (!$this->ownsDataset($id)) {
+                return array('ok' => false, 'message' => 'Dataset not found (datasets you own only).');
+            }
         }
         $v = $this->validateSpec($spec);
         if (empty($v['ok'])) { return $v; }
         $spec = $v['spec'];
         $defs = $this->columnDefs($spec);
 
-        $dsName = $this->neodb->get_var(
-            "MATCH (d:Dataset {id: $datasetId, userpkey: {$this->userpkey}}) RETURN d.name");
-
-        $fc = $this->strabo->getDatasetSpots($datasetId);
         $features = array();
-        if (is_array($fc) && isset($fc['features'])) {
-            $features = json_decode(json_encode($fc['features']), true);
+        $dsNames = array();
+        $seenSpot = array();
+        foreach ($ids as $datasetId) {
+            $dsName = (string)$this->neodb->get_var(
+                "MATCH (d:Dataset {id: $datasetId, userpkey: {$this->userpkey}}) RETURN d.name");
+            $dsNames[] = $dsName;
+            $fc = $this->strabo->getDatasetSpots($datasetId);
+            if (!is_array($fc) || !isset($fc['features'])) { continue; }
+            foreach (json_decode(json_encode($fc['features']), true) as $f) {
+                $sid = isset($f['properties']['id']) ? (string)$f['properties']['id'] : '';
+                if ($sid !== '' && isset($seenSpot[$sid])) { continue; }
+                if ($sid !== '') { $seenSpot[$sid] = true; }
+                $f['__dataset'] = $dsName;
+                $features[] = $f;
+            }
         }
 
-        // geometry_type only materializes when the data needs it: inject the
-        // column (after strabo_internal_id) when the dataset carries any
-        // non-point spots and the template didn't opt in explicitly. It is
-        // export context — the warning that a row's lat/lng is a centroid,
-        // not an editable location; the server ignores it on upload.
-        $hasGeomCol = false; $idIdx = null;
-        foreach ($defs as $i => $d) {
-            if ($d['kind'] === 'system' && $d['key'] === 'geometry_type') { $hasGeomCol = true; }
-            if ($d['kind'] === 'system' && $d['key'] === 'strabo_internal_id') { $idIdx = $i; }
+        // Export-context columns come out on EVERY export of a template, so
+        // two exports of one template always line up column for column
+        // (Christine Regalla, NAU, 2026-11-24: a dataset with polygons had
+        // two more columns than its point-only siblings, and rows pasted
+        // together in Excel slid out of line). Before this, geometry_type,
+        // geometry_wkt and orientation_role appeared only when the data
+        // needed them (Jason 2026-07-03/04); they are now blank when unused.
+        //   strabo_dataset    right after the id: where the spot lives
+        //   geometry_type     then the shape type (Point / LineString / Polygon)
+        //   geometry_wkt      then the full shape, read only when CREATING a
+        //                     spot ("Import as new spots" keeps polygons)
+        //   orientation_role  right after orientation_type, when the template
+        //                     has orientation columns
+        $has = array();
+        foreach ($defs as $d) {
+            if ($d['kind'] === 'system') { $has[$d['key']] = true; }
         }
-        if (!$hasGeomCol) {
-            $hasNonPoint = false;
-            foreach ($features as $f) {
-                if (isset($f['geometry']['type']) && $f['geometry']['type'] !== 'Point') {
-                    $hasNonPoint = true; break;
+        $inject = array();
+        foreach (array('strabo_dataset', 'geometry_type', 'geometry_wkt') as $k) {
+            if (empty($has[$k])) { $inject[] = array('kind' => 'system', 'key' => $k, 'header' => $k); }
+        }
+        if (!empty($inject)) {
+            $idIdx = null;
+            foreach ($defs as $i => $d) {
+                if ($d['kind'] === 'system' && $d['key'] === 'strabo_internal_id') { $idIdx = $i; break; }
+            }
+            array_splice($defs, ($idIdx !== null ? $idIdx + 1 : 0), 0, $inject);
+        }
+        if (empty($has['orientation_role'])) {
+            foreach ($defs as $i => $d) {
+                if ($d['kind'] === 'system' && $d['key'] === 'orientation_type') {
+                    array_splice($defs, $i + 1, 0, array(
+                        array('kind' => 'system', 'key' => 'orientation_role', 'header' => 'orientation_role'),
+                    ));
+                    break;
                 }
-            }
-            if ($hasNonPoint) {
-                array_splice($defs, ($idIdx !== null ? $idIdx + 1 : 0), 0, array(
-                    array('kind' => 'system', 'key' => 'geometry_type', 'header' => 'geometry_type'),
-                ));
-            }
-        }
-
-        // geometry_wkt materializes with geometry_type (same trigger: any
-        // non-point spot), right after it: the full shape, so a copy of the
-        // dataset ("Import as new spots") keeps its lines and polygons
-        // (Jason 2026-09-23). Exported for every spot once present; the
-        // server only reads it when CREATING a spot.
-        $hasWktCol = false; $geomIdx = null; $idIdx2 = null;
-        foreach ($defs as $i => $d) {
-            if ($d['kind'] === 'system' && $d['key'] === 'geometry_wkt') { $hasWktCol = true; }
-            if ($d['kind'] === 'system' && $d['key'] === 'geometry_type') { $geomIdx = $i; }
-            if ($d['kind'] === 'system' && $d['key'] === 'strabo_internal_id') { $idIdx2 = $i; }
-        }
-        if (!$hasWktCol) {
-            $hasNonPoint2 = false;
-            foreach ($features as $f) {
-                if (isset($f['geometry']['type']) && $f['geometry']['type'] !== 'Point') { $hasNonPoint2 = true; break; }
-            }
-            if ($hasNonPoint2) {
-                $at = ($geomIdx !== null) ? $geomIdx + 1 : (($idIdx2 !== null) ? $idIdx2 + 1 : 0);
-                array_splice($defs, $at, 0, array(
-                    array('kind' => 'system', 'key' => 'geometry_wkt', 'header' => 'geometry_wkt'),
-                ));
-            }
-        }
-
-        // orientation_role only materializes when the data needs it: inject
-        // the column (after orientation_type) when the dataset carries any
-        // associated orientations and the template didn't opt in explicitly.
-        $hasRoleCol = false; $otypeIdx = null;
-        foreach ($defs as $i => $d) {
-            if ($d['kind'] === 'system' && $d['key'] === 'orientation_role') { $hasRoleCol = true; }
-            if ($d['kind'] === 'system' && $d['key'] === 'orientation_type') { $otypeIdx = $i; }
-        }
-        if (!$hasRoleCol && $otypeIdx !== null) {
-            $hasAssoc = false;
-            foreach ($features as $f) {
-                $list = isset($f['properties']['orientation_data']) ? $f['properties']['orientation_data'] : null;
-                if (!is_array($list)) { continue; }
-                foreach ($list as $el) {
-                    if (!empty($el['associated_orientation'])) { $hasAssoc = true; break 2; }
-                }
-            }
-            if ($hasAssoc) {
-                array_splice($defs, $otypeIdx + 1, 0, array(
-                    array('kind' => 'system', 'key' => 'orientation_role', 'header' => 'orientation_role'),
-                ));
             }
         }
 
@@ -3145,6 +3278,7 @@ class FieldTabularService
             $geom  = isset($f['geometry']) ? $f['geometry'] : null;
             $spotId = isset($props['id']) ? (string)$props['id'] : '';
             $name   = isset($props['name']) ? (string)$props['name'] : '';
+            $dsLabel = isset($f['__dataset']) ? (string)$f['__dataset'] : '';
 
             // centroid lat/lng
             $lat = ''; $lng = '';
@@ -3229,6 +3363,7 @@ class FieldTabularService
                     $h = $d['header'];
                     if ($d['kind'] === 'system') {
                         if ($d['key'] === 'strabo_internal_id') { $row[$h] = $spotId; continue; }
+                        if ($d['key'] === 'strabo_dataset') { $row[$h] = $dsLabel; continue; }
                         if ($d['key'] === 'geometry_type' || $d['key'] === 'geometry_wkt') { $row[$h] = ($i === 0) ? $spotCells[$h] : ''; continue; }
                         // orientation_type / orientation_role below
                         $row[$h] = '';
@@ -3288,7 +3423,8 @@ class FieldTabularService
         }
 
         return array('ok' => true, 'headers' => $headers, 'rows' => $rows,
-                     'dataset_name' => (string)$dsName, 'spec' => $spec);
+                     'dataset_name' => (count($dsNames) === 1) ? $dsNames[0] : '',
+                     'dataset_names' => $dsNames, 'spec' => $spec);
     }
 
     protected function shortOtype($full)

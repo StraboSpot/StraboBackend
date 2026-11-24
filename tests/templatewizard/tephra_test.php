@@ -285,9 +285,12 @@ try {
 
     // a new label is a new layer (appended where its row sits)
     $csv = editedCsv($svc, $exN, function ($r) { return $r; });
-    $csv .= "$T1,TS-1,TS-1-4,yellow\n";
+    // export-context columns ride along on every export (2026-11-24), blank
+    // on an added row: strabo_dataset, geometry_type, geometry_wkt
+    $csv .= "$T1,,,,TS-1,TS-1-4,yellow\n";
     $hdr = implode(',', $exN['headers']);
-    check('narrow headers are id,name,tephra_label,layer_color', $hdr === 'strabo_internal_id,name,tephra_label,layer_color');
+    check('narrow headers are id,strabo_dataset,geometry_type,geometry_wkt,name,tephra_label,layer_color',
+        $hdr === 'strabo_internal_id,strabo_dataset,geometry_type,geometry_wkt,name,tephra_label,layer_color');
     $plan = $svc->plan($svc->parseUpload(csvFile($csv), 'add.csv', $NARROW),
                        array('project_id' => $PROJECT_ID, 'dataset_id' => $DS1, 'dataset_name' => ''));
     $c = $svc->commit($plan);

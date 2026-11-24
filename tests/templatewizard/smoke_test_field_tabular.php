@@ -386,7 +386,10 @@ try {
     $export = $svc->exportLong($DS1, $SPEC);
     check('export ok', !empty($export['ok']));
     check('export emits 5 long rows (3 orient + sample on A rows, 1 B row)', count($export['rows']) === 5);
-    check('all-point export omits geometry_type', !in_array('geometry_type', $export['headers']));
+    // Same columns on every export of a template (Christine Regalla, NAU,
+    // 2026-11-24): export-context columns are always there, blank when unused.
+    check('all-point export still has strabo_dataset, geometry_type, geometry_wkt after the id',
+        array_slice($export['headers'], 0, 4) === array('strabo_internal_id', 'strabo_dataset', 'geometry_type', 'geometry_wkt'));
     // Coordinates on EVERY row, not just a spot's first (Joe, JCU 2026-09-23):
     // each measurement row is plottable on its own; the round trip below
     // proves the upload side takes identical repeats as one value.
@@ -623,8 +626,11 @@ try {
     $anOff = $svc->plan($anParsed, array('project_id' => $PROJECT_ID, 'dataset_id' => $DS2, 'dataset_name' => ''));
     $anOffCodes = array();
     foreach ($anOff['hard_errors'] as $e) { $anOffCodes[] = $e['code']; }
-    check('flag off: export of DS1 into DS2 = wrong_dataset per spot',
-        array_count_values($anOffCodes) === array('wrong_dataset' => 2));
+    check('flag off: export of DS1 into DS2 = one summary + wrong_dataset per spot',
+        array_count_values($anOffCodes) === array('wrong_dataset_summary' => 1, 'wrong_dataset' => 2)
+        && $anOffCodes[0] === 'wrong_dataset_summary');
+    check('wrong_dataset row names the dataset the spot is in',
+        strpos($anOff['hard_errors'][1]['message'], 'is in dataset "') !== false);
     check('wrong_dataset message points at the option',
         strpos($anOff['hard_errors'][0]['message'], 'Import as new spots') !== false);
     $anOn = $svc->plan($anParsed, array('project_id' => $PROJECT_ID, 'dataset_id' => $DS2, 'dataset_name' => '', 'as_new' => true));
@@ -761,10 +767,10 @@ try {
     foreach ($export2['rows'] as $r0) {
         if ($r0['strabo_internal_id'] === (string)$LINE_ID) { $lineRow = $r0; }
     }
-    check('non-point export materializes geometry_type after id',
+    check('non-point export has geometry_type after id + strabo_dataset',
         in_array('geometry_type', $export2['headers'])
         && array_search('geometry_type', $export2['headers'])
-           === array_search('strabo_internal_id', $export2['headers']) + 1);
+           === array_search('strabo_internal_id', $export2['headers']) + 2);
     check('line spot exports with geometry_type + centroid',
         $lineRow !== null && $lineRow['geometry_type'] === 'LineString'
         && abs((float)$lineRow['latitude'] - 34.25) < 0.001);
@@ -807,13 +813,16 @@ try {
         !empty($wkPlan['clean']) && $wkPlan['counts']['noop'] === 3 && $wkPlan['counts']['update'] === 0
         && !in_array('wkt_ignored_on_update', $wkWarnCodes));
     $wkNew = $svc->plan($wkParsed, array('project_id' => $PROJECT_ID, 'dataset_id' => $DS2, 'dataset_name' => '', 'as_new' => true));
-    check('as-new copy of a wkt-bearing export plans 3 creates', !empty($wkNew['clean']) && $wkNew['counts']['create'] === 3);
+    // DS2 already holds as-new copies of A and B (9b): they are matched to
+    // those copies, only the line spot is new (Christine Regalla, 2026-11-24).
+    check('as-new copy of a wkt-bearing export: A + B match their earlier copies, line spot = 1 create',
+        !empty($wkNew['clean']) && $wkNew['counts']['create'] === 1 && $wkNew['counts']['copies'] === 2);
     $wkLineRow = null;
     foreach ($wkNew['rows'] as $pr) { if ($pr['name'] === 'SP-LINE') { $wkLineRow = $pr; } }
     check('as-new line row carries the wkt + centroid-derived coords',
         $wkLineRow !== null && stripos((string)$wkLineRow['wkt'], 'LINESTRING') === 0 && abs((float)$wkLineRow['lat'] - 34.25) < 0.001);
     $wkCommit = $svc->commit($wkNew);
-    check('as-new copy commits', !empty($wkCommit['ok']) && $wkCommit['created'] === 3);
+    check('as-new copy commits', !empty($wkCommit['ok']) && $wkCommit['created'] === 1);
     foreach ($wkCommit['minted'] as $mid) { $spotIds[] = (int)$mid; }
     $copyLine = null;
     foreach ($wkCommit['minted'] as $mid) {
@@ -885,6 +894,111 @@ try {
     check('point moved (wkt updated)', !empty($mvCommit['ok']) && strpos($pa['wkt'], '34.3') !== false);
     $od = json_decode($pa['json_orientation_data'], true);
     check('orientations untouched by pure move', is_array($od) && count($od) === 2 && $od[0]['strike'] === 247);
+
+    // ------------------------------------------------------------------
+    echo "\n=== 11b. merging datasets (Christine Regalla, NAU, 2026-11-24) ===\n";
+    // ------------------------------------------------------------------
+    // Four sample datasets merged into one: exported together into one
+    // sheet with each spot's dataset named, the same columns whatever the
+    // shapes, copied into a new dataset, then the sheet uploaded again with
+    // two forgotten samples added: only those two are created.
+    $mkDs = function ($csv, $name) use ($svc, $PROJECT_ID, &$datasetIds, &$spotIds) {
+        $c = $svc->commit($svc->plan($svc->parseUpload(csvFile($csv), 'mk.csv'),
+            array('project_id' => $PROJECT_ID, 'dataset_id' => null, 'dataset_name' => $name)));
+        $datasetIds[] = (int)$c['dataset_id'];
+        foreach ($c['minted'] as $mid) { $spotIds[] = (int)$mid; }
+        return (int)$c['dataset_id'];
+    };
+    $DSP = $mkDs("strabo_internal_id,spot_name,latitude,longitude,sample_id_name\n"
+               . ",MG-P1,34.1,-118.1,S-P1\n,MG-P2,34.2,-118.2,S-P2\n", "smokewiz points $stamp");
+    $DSQ = $mkDs("strabo_internal_id,spot_name,latitude,longitude,geometry_wkt,sample_id_name\n"
+               . ",MG-Q1,34.3,-118.3,,S-Q1\n"
+               . ",MG-Q2,,,\"POLYGON ((-118.6 34.1, -118.5 34.1, -118.5 34.2, -118.6 34.2, -118.6 34.1))\",\n",
+                 "smokewiz polygons $stamp");
+    $exP = $svc->exportLong($DSP, $SPEC);
+    $exQ = $svc->exportLong($DSQ, $SPEC);
+    check('point-only and polygon datasets export the same columns through one template',
+        !empty($exP['ok']) && !empty($exQ['ok']) && $exP['headers'] === $exQ['headers']);
+    $exM = $svc->exportLong(array($DSP, $DSQ), $SPEC);
+    $mgDs = array();
+    foreach ($exM['rows'] as $r0) { $mgDs[$r0['name']] = $r0['strabo_dataset']; }
+    check('two datasets export into one sheet with the same columns',
+        !empty($exM['ok']) && $exM['headers'] === $exP['headers'] && count($mgDs) === 4
+        && $exM['dataset_names'] === array("smokewiz points $stamp", "smokewiz polygons $stamp"));
+    check('strabo_dataset names each spot\'s dataset on every row',
+        $mgDs['MG-P1'] === "smokewiz points $stamp" && $mgDs['MG-Q2'] === "smokewiz polygons $stamp");
+    check('a dataset listed twice is exported once',
+        count($svc->exportLong(array($DSP, $DSP), $SPEC)['rows']) === count($exP['rows']));
+    check('a dataset of another account cannot be added to the list',
+        empty($svcStranger->exportLong(array($DSP), $SPEC)['ok']));
+    $mergedCsv = $svc->buildCsv($exM);
+    $mParsed = $svc->parseUpload(csvFile($mergedCsv), 'merged.csv', $SPEC);
+    check('strabo_dataset is not a custom column on import', !in_array('strabo_dataset', $mParsed['custom_headers']));
+    $mPlan = $svc->plan($mParsed, array('project_id' => $PROJECT_ID, 'dataset_id' => null,
+                                        'dataset_name' => "smokewiz MERGED $stamp", 'as_new' => true));
+    $mCommit = $svc->commit($mPlan);
+    $DSM = (int)$mCommit['dataset_id'];
+    $datasetIds[] = $DSM;
+    foreach ($mCommit['minted'] as $mid) { $spotIds[] = (int)$mid; }
+    check('merged sheet copied as new spots into a new dataset (4 creates)',
+        !empty($mPlan['clean']) && !empty($mCommit['ok']) && $mCommit['created'] === 4);
+    $jr = json_decode($db->get_var_prepared("SELECT rows::text FROM field_tabular_runs WHERE pkey = $1",
+                                            array((int)$mCommit['run_id'])), true);
+    $jrSrc = array();
+    foreach ((array)$jr as $e) { if (isset($e['source_id'])) { $jrSrc[] = $e['source_id']; } }
+    check('the journal records the file id of each copy (source_id)', count($jrSrc) === 4);
+    $polyCopy = null; $noDsField = true;
+    foreach ($mCommit['minted'] as $mid) {
+        $pp = spotProps($neodb, (int)$mid, $owner);
+        if ($pp !== null && $pp['name'] === 'MG-Q2') { $polyCopy = $pp; }
+        if ($pp !== null && strpos(json_encode($pp), 'strabo_dataset') !== false) { $noDsField = false; }
+    }
+    check('the polygon copy is a Polygon', $polyCopy !== null && $polyCopy['geometrytype'] === 'Polygon');
+    check('no copy carries strabo_dataset as a field', $noDsField);
+
+    // two forgotten samples added to the same sheet, no ids
+    $addCsv = $mergedCsv;
+    foreach (array(array('MG-NEW1', '34.7', '-118.7', 'S-N1'), array('MG-NEW2', '34.8', '-118.8', 'S-N2')) as $nr) {
+        $line = array();
+        foreach ($exM['headers'] as $h) {
+            $line[] = ($h === 'name') ? $nr[0] : (($h === 'latitude') ? $nr[1] : (($h === 'longitude') ? $nr[2]
+                    : (($h === 'sample_id_name') ? $nr[3] : '')));
+        }
+        $addCsv .= implode(',', $line) . "\n";
+    }
+    foreach (array('off' => false, 'on' => true) as $mode => $flag) {
+        $aPlan = $svc->plan($svc->parseUpload(csvFile($addCsv), 'merged_plus2.csv', $SPEC),
+            array('project_id' => $PROJECT_ID, 'dataset_id' => $DSM, 'dataset_name' => '', 'as_new' => $flag));
+        $aWarn = array();
+        foreach ($aPlan['warnings'] as $w) { $aWarn[] = $w['code']; }
+        check("re-upload with 2 rows added (Import as new spots $mode): 4 match their copies (unchanged), 2 creates, clean, no name Heads up",
+            !empty($aPlan['clean']) && $aPlan['counts']['copies'] === 4 && $aPlan['counts']['noop'] === 4
+            && $aPlan['counts']['create'] === 2 && !in_array('name_exists', $aWarn));
+    }
+    $aCommit = $svc->commit($aPlan);
+    foreach ($aCommit['minted'] as $mid) { $spotIds[] = (int)$mid; }
+    check('commit adds only the 2 new samples (merged dataset now 6 spots)',
+        !empty($aCommit['ok']) && $aCommit['created'] === 2
+        && (int)$neodb->get_var("MATCH (d:Dataset {id: $DSM, userpkey: $owner})-[:HAS_SPOT]->(s:Spot) RETURN count(s)") === 6);
+    // an edited cell on a copied spot updates the copy, never the original
+    $edCsv = str_replace('S-P1', 'S-P1-renamed', $mergedCsv);
+    $ePlan = $svc->plan($svc->parseUpload(csvFile($edCsv), 'merged_edit.csv', $SPEC),
+        array('project_id' => $PROJECT_ID, 'dataset_id' => $DSM, 'dataset_name' => ''));
+    check('an edit in the merged sheet = 1 update of the copy, 3 unchanged',
+        !empty($ePlan['clean']) && $ePlan['counts']['update'] === 1 && $ePlan['counts']['noop'] === 3);
+    $updId = null;
+    foreach ($ePlan['rows'] as $pr) { if ($pr['action'] === 'update') { $updId = (int)$pr['id']; } }
+    check('the update targets the copy in the merged dataset, not the original',
+        $updId !== null && in_array($updId, array_map('intval', $mCommit['minted'])));
+    // a deleted copy is not matched: its row is refused again (no silent re-copy)
+    $gone = (int)$mCommit['minted'][0];
+    $neodb->query("MATCH (d:Dataset {id: $DSM, userpkey: $owner})-[r:HAS_SPOT]->(s:Spot {id: $gone, userpkey: $owner}) DELETE r");
+    $gPlan = $svc->plan($svc->parseUpload(csvFile($mergedCsv), 'merged.csv', $SPEC),
+        array('project_id' => $PROJECT_ID, 'dataset_id' => $DSM, 'dataset_name' => ''));
+    $gCodes = array();
+    foreach ($gPlan['hard_errors'] as $e) { $gCodes[] = $e['code']; }
+    check('a copy taken out of the dataset is not matched: that row = wrong_dataset, the other 3 match',
+        in_array('wrong_dataset', $gCodes) && $gPlan['counts']['copies'] === 3);
 
     // ------------------------------------------------------------------
     echo "\n=== 12. owner-only export ===\n";

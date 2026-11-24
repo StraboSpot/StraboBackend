@@ -9,9 +9,12 @@
  *              ?what=template     -> blank template workbook/CSV for a saved
  *                                    template (locked system columns, vocab
  *                                    dropdowns, embedded spec)
- *              ?what=export       -> a dataset's spots serialized through a
- *                                    template in long format (round-trips
- *                                    back through the Import page)
+ *              ?what=export       -> the spots of one or more datasets
+ *                                    (dataset_ids[], or dataset_id) through a
+ *                                    template in long format, one sheet, a
+ *                                    strabo_dataset column naming each spot's
+ *                                    dataset (round-trips back through the
+ *                                    Import page)
  *              Owner-only in both directions.
  *
  * @package    StraboSpot Web Site
@@ -91,12 +94,23 @@ if ($what === 'template' || $what === 'export') {
             if ($format === 'csv') { tw_stream_csv($twsvc, $export, $base); }
             tw_stream_workbook($twsvc, $export, true, $tpl['name'], $base);
         } else {
-            $datasetId = isset($_GET['dataset_id']) ? (int)$_GET['dataset_id'] : 0;
-            $export = $twsvc->exportLong($datasetId, $tpl['spec']);
+            $datasetIds = array();
+            if (isset($_GET['dataset_ids']) && is_array($_GET['dataset_ids'])) {
+                foreach ($_GET['dataset_ids'] as $raw) { $datasetIds[] = (int)$raw; }
+            } elseif (isset($_GET['dataset_id'])) {
+                $datasetIds[] = (int)$_GET['dataset_id'];
+            }
+            $export = $twsvc->exportLong($datasetIds, $tpl['spec']);
             if (empty($export['ok'])) {
                 $downloadError = $export['message'];
             } else {
-                $base = 'StraboSpot_' . tw_safe_name($export['dataset_name'] !== '' ? $export['dataset_name'] : ('dataset_' . $datasetId))
+                $nDs = count($export['dataset_names']);
+                if ($nDs === 1) {
+                    $stem = $export['dataset_name'] !== '' ? $export['dataset_name'] : ('dataset_' . $datasetIds[0]);
+                } else {
+                    $stem = $twsvc->projectNameOfDataset($datasetIds[0]) . '_' . $nDs . '_datasets';
+                }
+                $base = 'StraboSpot_' . tw_safe_name($stem)
                       . '_' . ($runId > 0 ? 'with_ids' : tw_safe_name($tpl['name']));
                 if ($format === 'csv') { tw_stream_csv($twsvc, $export, $base); }
                 tw_stream_workbook($twsvc, $export, false, $tpl['name'], $base);
@@ -143,13 +157,15 @@ include("includes/mheader.php");
 									The file uses one row per measurement and carries its template inside, so you can edit it locally and bring
 									it back through the <a href="review.php">Import page</a>: unchanged rows import as "unchanged", edited ones
 									as updates. Every spot exports; line/polygon spots show their centroid and keep their geometry.
+									Tick several datasets to get them in one sheet: the <em>strabo_dataset</em> column names each spot's
+									dataset (it is never imported), and every export of a template has the same columns.
 								</div>
 							</div>
 
 							<form method="get" id="exportForm">
 								<input type="hidden" name="what" value="export">
 								<div class="row gtr-uniform gtr-25">
-									<div class="col-3 col-12-small">
+									<div class="col-4 col-12-small">
 										<select id="tw-project">
 											<option value="">-- Project --</option>
 											<?php foreach ($myProjects as $p): ?>
@@ -157,12 +173,7 @@ include("includes/mheader.php");
 											<?php endforeach; ?>
 										</select>
 									</div>
-									<div class="col-3 col-12-small">
-										<select name="dataset_id" id="tw-dataset" data-selected="<?php echo htmlspecialchars($prefillDataset); ?>">
-											<option value="">-- pick a project first --</option>
-										</select>
-									</div>
-									<div class="col-3 col-12-small">
+									<div class="col-4 col-12-small">
 										<select name="template_id">
 											<option value="<?php echo FieldTabularService::BASIC_TEMPLATE_ID; ?>">Basic layout (built-in)</option>
 											<?php if (!empty($templates)): ?>
@@ -174,15 +185,20 @@ include("includes/mheader.php");
 											<?php endif; ?>
 										</select>
 									</div>
-									<div class="col-3 col-12-small">
+									<div class="col-4 col-12-small">
 										<select name="format">
 											<option value="xlsx">Excel (.xlsx)</option>
 											<option value="csv">CSV (.csv)</option>
 										</select>
 									</div>
 									<div class="col-12">
+										<div id="tw-datasets" data-selected="<?php echo htmlspecialchars($prefillDataset); ?>">
+											<p class="tw-hint" style="margin:0;">Pick a project to list its datasets.</p>
+										</div>
+									</div>
+									<div class="col-12">
 										<ul class="actions">
-											<li><input type="submit" class="primary" value="Download Export"></li>
+											<li><input type="submit" class="primary" value="Download Export" id="tw-export-btn"></li>
 											<li><a href="index.php" class="button">Back to Template Wizard</a></li>
 										</ul>
 									</div>
@@ -195,29 +211,62 @@ include("includes/mheader.php");
 						<script>
 							(function () {
 								var proj = document.getElementById('tw-project');
-								var ds   = document.getElementById('tw-dataset');
-								if (!proj || !ds) { return; }
+								var box  = document.getElementById('tw-datasets');
+								var btn  = document.getElementById('tw-export-btn');
+								var form = document.getElementById('exportForm');
+								if (!proj || !box) { return; }
+								function esc(t) {
+									return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+								}
+								function checks() { return box.querySelectorAll('input[name="dataset_ids[]"]'); }
+								function refresh() {
+									var any = false;
+									checks().forEach(function (c) { if (c.checked) { any = true; } });
+									btn.disabled = !any;
+								}
 								function loadDatasets() {
 									var pid = proj.value;
-									ds.innerHTML = '<option value="">loading…</option>';
+									btn.disabled = true;
 									if (pid === '') {
-										ds.innerHTML = '<option value="">-- pick a project first --</option>';
+										box.innerHTML = '<p class="tw-hint" style="margin:0;">Pick a project to list its datasets.</p>';
 										return;
 									}
+									box.innerHTML = '<p style="margin:0;">loading…</p>';
 									fetch('ajax.php?action=datasets&project_id=' + encodeURIComponent(pid), {credentials: 'same-origin'})
 										.then(function (r) { return r.json(); })
 										.then(function (res) {
-											var want = ds.getAttribute('data-selected') || '';
-											var html = '<option value="">-- Dataset --</option>';
-											(res.datasets || []).forEach(function (d) {
-												html += '<option value="' + d.id + '"' + (String(d.id) === want ? ' selected' : '') + '>'
-													 + d.name.replace(/</g, '&lt;') + '</option>';
+											var want = box.getAttribute('data-selected') || '';
+											var list = res.datasets || [];
+											if (!list.length) {
+												box.innerHTML = '<p style="margin:0;">This project has no datasets.</p>';
+												return;
+											}
+											var only = (list.length === 1);
+											var html = '<p style="margin:0 0 0.5em 0;"><strong>Datasets</strong> (one or more; several come out in one sheet)'
+												+ (only ? '' : ' &nbsp;<a href="#" id="tw-ds-all">all</a> &middot; <a href="#" id="tw-ds-none">none</a>') + '</p>';
+											list.forEach(function (d, i) {
+												var on = only || String(d.id) === want;
+												html += '<div><input type="checkbox" name="dataset_ids[]" id="tw-ds-' + i + '" value="' + esc(d.id) + '"'
+													+ (on ? ' checked' : '') + '><label for="tw-ds-' + i + '">' + esc(d.name) + '</label></div>';
 											});
-											ds.innerHTML = html;
+											box.innerHTML = html;
+											checks().forEach(function (c) { c.addEventListener('change', refresh); });
+											function setAll(v) { return function (e) { e.preventDefault(); checks().forEach(function (c) { c.checked = v; }); refresh(); }; }
+											if (!only) {
+												document.getElementById('tw-ds-all').addEventListener('click', setAll(true));
+												document.getElementById('tw-ds-none').addEventListener('click', setAll(false));
+											}
+											refresh();
 										})
-										.catch(function () { ds.innerHTML = '<option value="">could not load datasets</option>'; });
+										.catch(function () { box.innerHTML = '<p style="margin:0;">Could not load datasets.</p>'; });
 								}
-								proj.addEventListener('change', loadDatasets);
+								proj.addEventListener('change', function () { box.setAttribute('data-selected', ''); loadDatasets(); });
+								form.addEventListener('submit', function (e) {
+									var any = false;
+									checks().forEach(function (c) { if (c.checked) { any = true; } });
+									if (!any) { e.preventDefault(); }
+								});
+								btn.disabled = true;
 								if (proj.value !== '') { loadDatasets(); }
 							})();
 						</script>

@@ -35,9 +35,27 @@ field automatically (never user-managed). Actions: Save template (ajax.php
 save_template, then back to the landing page), Download blank (saves, then
 export.php?what=template), Cancel (unsaved-changes prompt). Data entry and
 the old paste-to-import path are gone: importing is the Import page's job.
+### Export (export.php)
+
+Pick a project, tick one or more datasets, a template and a format. Several
+datasets come out in one sheet (Christine Regalla, NAU, 2026-11-24: merging
+sample datasets by hand in Excel misaligned columns and lost the dataset
+name). Every export carries `strabo_dataset` (each spot's dataset, never
+imported), `geometry_type`, `geometry_wkt` and, with orientation columns,
+`orientation_role`, blank when unused, so all exports of one template have
+the same columns.
+
 ### Page 3: Import (review.php)
 
 Upload, target, review, commit. See the PRD; the prototype debug page is gone (2026-09-18).
+
+"Import as new spots" journals each copy's file id (`source_id` in
+`field_tabular_runs.rows`). A later upload into the same dataset finds those
+copies (`copiesInDataset`): a row whose spot is not itself in the target is
+matched to its copy (unchanged or updated), so a merged sheet with rows added
+creates only the new rows. A spot copied twice into one dataset is an error;
+a copy taken out of the dataset is not matched. Runs before 2026-11-24 have
+no source ids.
 
 ## Column Mappings
 
