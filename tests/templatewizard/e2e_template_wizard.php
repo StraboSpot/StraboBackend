@@ -19,7 +19,9 @@
  *                   -> all-unchanged plan (round trip over HTTP)
  *               8b. Exported workbook carries lat/lng on every row; "Import
  *                   as new spots" checkbox copies an export into a new
- *                   dataset (3 creates, originals untouched); off = refused
+ *                   dataset (3 creates, originals untouched); the same
+ *                   file again into that dataset matches the copies (on and
+ *                   off: 3 unchanged); export page with two datasets ticked
  *               8c. Polygon spot: export materializes geometry_type +
  *                   geometry_wkt, round trip all-unchanged, as-new copy
  *                   lands as a Polygon under a new id
@@ -420,7 +422,7 @@ try {
     $r = httpPostForm('/TemplateWizard/review.php', $sidOwner, array_merge(array('action' => 'plan', 'token' => $anToken), $anTarget));
     check('as-new plan: 3 new spots, 0 updated, note shown, checkbox stays ticked',
         strpos($r['body'], '3 new spots') !== false && strpos($r['body'], '0 updated') !== false
-        && strpos($r['body'], 'is on: every spot in this file will be created') !== false
+        && strpos($r['body'], 'is on: the spots in this file are created') !== false
         && preg_match('/name="as_new"[^>]*checked/', $r['body']) === 1
         && strpos($r['body'], 'Confirm &amp; Import') !== false);
     $r = httpPostForm('/TemplateWizard/review.php', $sidOwner, array_merge(array('action' => 'confirm', 'token' => $anToken), $anTarget));
@@ -442,17 +444,44 @@ try {
         $mNames === array('WZ-A', 'WZ-B', 'WZ-DIRTY') && !in_array($A, $mIds) && $mOrient === 3);
     check('as-new: source dataset still holds exactly its own spots',
         (int)$neodb->get_var("MATCH (d:Dataset {id: $DS, userpkey: $ownerPkey})-[:HAS_SPOT]->(s:Spot) RETURN count(s)") === 3);
-    // Checkbox off: the same file into the master dataset is refused per spot,
-    // and the error points at the checkbox.
-    $r = httpPostFile('/TemplateWizard/review.php', $sidOwner, array('action' => 'upload'),
-                      'tabfile', $bxPath, 'student_export.xlsx');
-    $offToken = extractToken($r['body']);
-    $r = httpPostForm('/TemplateWizard/review.php', $sidOwner, array('action' => 'plan', 'token' => $offToken,
-        'project_id' => $PROJECT_ID, 'dataset_choice' => 'existing', 'dataset_id' => $DSM));
-    check('checkbox off: ids from another dataset are refused and the error names the option',
-        strpos($r['body'], 'is not in the target dataset') !== false
-        && strpos($r['body'], 'Import as new spots') !== false
-        && strpos($r['body'], 'Confirm &amp; Import') === false);
+    // The same file again into the master dataset, which now holds copies of
+    // its spots (Christine Regalla, NAU, 2026-11-24: re-uploading a merged
+    // sheet to add forgotten rows). Checkbox off AND on: the rows match the
+    // copies (3 unchanged, nothing new), never refused, never copied twice.
+    foreach (array('off' => array(), 'on' => array('as_new' => '1')) as $mode => $extra) {
+        $r = httpPostFile('/TemplateWizard/review.php', $sidOwner, array('action' => 'upload'),
+                          'tabfile', $bxPath, 'student_export.xlsx');
+        $reToken = extractToken($r['body']);
+        $r = httpPostForm('/TemplateWizard/review.php', $sidOwner, array_merge(array('action' => 'plan', 'token' => $reToken,
+            'project_id' => $PROJECT_ID, 'dataset_choice' => 'existing', 'dataset_id' => $DSM), $extra));
+        check("checkbox $mode: same file into the dataset holding its copies = 3 unchanged, 0 new, copies note shown",
+            strpos($r['body'], '0 new spots') !== false && strpos($r['body'], '3 unchanged') !== false
+            && strpos($r['body'], 'copied into this dataset by an earlier import') !== false
+            && strpos($r['body'], 'Confirm &amp; Import') !== false);
+        httpPostForm('/TemplateWizard/review.php', $sidOwner, array('action' => 'cancel', 'token' => $reToken));
+    }
+    // (ids of another dataset with no copies in the target: smoke test 9b)
+    // Export page, several datasets ticked: one workbook, strabo_dataset on every row
+    $q = http_build_query(array('what' => 'export', 'dataset_ids' => array($DS, $DSM), 'template_id' => 'basic', 'format' => 'xlsx'));
+    $r = httpGet("/TemplateWizard/export.php?$q", $sidOwner);
+    $mvPath = tempnam(sys_get_temp_dir(), 'e2ewiz_') . '.xlsx';
+    $tmpFiles[] = $mvPath;
+    file_put_contents($mvPath, $r['body']);
+    $mvDs = array();
+    if (substr($r['body'], 0, 4) === "PK\x03\x04") {
+        $mvSh = PHPExcel_IOFactory::load($mvPath)->getSheetByName('Data');
+        $mvCol = null;
+        for ($c = 0; $c < 80; $c++) { if ((string)$mvSh->getCellByColumnAndRow($c, 2)->getValue() === 'strabo_dataset') { $mvCol = $c; break; } }
+        for ($rw = 3; $rw < 40 && $mvCol !== null; $rw++) {
+            $v = (string)$mvSh->getCellByColumnAndRow($mvCol, $rw)->getValue();
+            if ($v !== '') { $mvDs[$v] = true; }
+        }
+    }
+    check('export page with two datasets ticked: one workbook naming both datasets in strabo_dataset',
+        $r['status'] === 200 && count($mvDs) === 2 && isset($mvDs["e2ewiz MASTER $stamp"]));
+    $r = httpGet("/TemplateWizard/export.php", $sidOwner);
+    check('export page lists datasets as checkboxes (dataset_ids[])', strpos($r['body'], 'tw-datasets') !== false
+        && strpos($r['body'], 'dataset_ids[]') !== false);
     httpPostForm('/TemplateWizard/review.php', $sidOwner, array('action' => 'cancel', 'token' => $offToken));
 
     // ------------------------------------------------------------------
@@ -491,9 +520,10 @@ try {
         if ($nm === 'WZ-POLY') { $polyCell = (string)$shP->getCellByColumnAndRow($hdrP['geometry_wkt'], $rw)->getValue(); }
         if ($nm === 'WZ-B')    { $pointCell = (string)$shP->getCellByColumnAndRow($hdrP['geometry_wkt'], $rw)->getValue(); }
     }
-    check('export workbook materializes geometry_type + geometry_wkt after the id',
-        isset($hdrP['geometry_type'], $hdrP['geometry_wkt'])
-        && $hdrP['geometry_type'] === $hdrP['strabo_internal_id'] + 1 && $hdrP['geometry_wkt'] === $hdrP['geometry_type'] + 1);
+    check('export workbook has strabo_dataset, geometry_type, geometry_wkt after the id',
+        isset($hdrP['strabo_dataset'], $hdrP['geometry_type'], $hdrP['geometry_wkt'])
+        && $hdrP['strabo_dataset'] === $hdrP['strabo_internal_id'] + 1
+        && $hdrP['geometry_type'] === $hdrP['strabo_dataset'] + 1 && $hdrP['geometry_wkt'] === $hdrP['geometry_type'] + 1);
     check('polygon row carries its POLYGON wkt, point row a POINT wkt',
         $polyCell !== null && stripos($polyCell, 'POLYGON') === 0 && strpos($polyCell, '-118.6 34.1') !== false
         && $pointCell !== null && stripos($pointCell, 'POINT') === 0);
@@ -738,8 +768,12 @@ try {
     file_put_contents($ex2Path, $r['body']);
     $ex2Sheet = PHPExcel_IOFactory::load($ex2Path)->getSheetByName('Data');
     $ex2Labels = array();
+    $ex2FtCol = null;   // the export has more columns than the blank template (strabo_dataset, geometry)
+    for ($c = 0; $c < 80; $c++) {
+        if ((string)$ex2Sheet->getCellByColumnAndRow($c, 2)->getValue() === 'feature_type') { $ex2FtCol = $c; break; }
+    }
     for ($rr = 3; $rr <= 8; $rr++) {
-        $ex2Labels[] = (string)$ex2Sheet->getCellByColumnAndRow($hdrCol['feature_type'], $rr)->getValue();
+        $ex2Labels[] = (string)$ex2Sheet->getCellByColumnAndRow((int)$ex2FtCol, $rr)->getValue();
     }
     check('export over HTTP writes the form label "joint", never the stored name option_13',
         in_array('joint', $ex2Labels, true) && !in_array('option_13', $ex2Labels, true));

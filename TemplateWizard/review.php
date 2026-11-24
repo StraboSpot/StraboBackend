@@ -378,7 +378,8 @@ include("includes/mheader.php");
 										<p class="tw-hint" style="margin-top: 0.4em;">For a file exported from a different dataset or a different account, such as a student&rsquo;s.
 											Every spot in the file is created here as a new spot; the <code>strabo_internal_id</code> column only groups a spot&rsquo;s rows together.
 											The copies hold only what the spreadsheet holds: images, tags and any field not in the file do not come along.
-											Leave this off to update the spots a file was exported from (an update keeps everything the file does not mention).</p>
+											Leave this off to update the spots a file was exported from (an update keeps everything the file does not mention).
+											Uploading the same sheet again later, say with rows added, is safe: spots already copied here are matched to their copies and only the new rows are created.</p>
 									</div>
 									<div class="col-12">
 										<ul class="actions">
@@ -402,7 +403,10 @@ include("includes/mheader.php");
 									<?php endif; ?>
 								</p>
 								<?php if (!empty($plan['target']['as_new'])): ?>
-								<p class="tw-hint"><strong>Import as new spots</strong> is on: every spot in this file will be created in the target dataset, and the ids in the file are used only to group rows. Nothing existing is updated. The new spots contain only the columns in this file: images, tags and any field the file does not carry are not copied.</p>
+								<p class="tw-hint"><strong>Import as new spots</strong> is on: the spots in this file are created in the target dataset as new spots, and the ids in the file are used only to group rows. The new spots contain only the columns in this file: images, tags and any field the file does not carry are not copied.</p>
+								<?php endif; ?>
+								<?php $cp = isset($plan['counts']['copies']) ? (int)$plan['counts']['copies'] : 0; if ($cp > 0): ?>
+								<p class="tw-hint"><strong><?php echo $cp; ?> spot<?php echo $cp === 1 ? '' : 's'; ?> in this file <?php echo $cp === 1 ? 'was' : 'were'; ?> copied into this dataset by an earlier import.</strong> <?php echo $cp === 1 ? 'It is' : 'They are'; ?> matched to <?php echo $cp === 1 ? 'that copy' : 'those copies'; ?> (shown as unchanged or updated above), not copied again.</p>
 								<?php endif; ?>
 
 								<?php if (!empty($plan['hard_errors'])): ?>
@@ -412,7 +416,11 @@ include("includes/mheader.php");
 										<thead><tr><th>Row</th><th>Column</th><th>Problem</th></tr></thead>
 										<tbody>
 											<?php foreach (array_slice($plan['hard_errors'], 0, 200) as $e): ?>
+											<?php if ((int)$e['row'] === 0 && substr($e['code'], -8) === '_summary'): ?>
+											<tr><td colspan="3"><strong><?php echo htmlspecialchars($e['message']); ?></strong></td></tr>
+											<?php else: ?>
 											<tr><td><?php echo (int)$e['row']; ?></td><td><?php echo htmlspecialchars($e['column']); ?></td><td><?php echo htmlspecialchars($e['message']); ?></td></tr>
+											<?php endif; ?>
 											<?php endforeach; ?>
 										</tbody>
 									</table>
