@@ -25,7 +25,15 @@
  * was edited after the delete. A memo can be deleted only by its author (or,
  * for a memo with no author, by the project owner), as memo edits are.
  *
- *   GET /db/projectDeletions/{project id}  lists the recorded deletes.
+ *   GET /db/projectDeletions/{project id}  lists the recorded deletes, and
+ *   the spot delete marks as "spotMarks" (a client sees from that key that the
+ *   server keeps them).
+ *
+ * Spot delete marks (sql/spot_delete_marks.sql, 2026-11-24), for clients with
+ * nearby sharing: "spotMarks": [{"id": <spot id>, "mark": "<marker>",
+ * "deleted_at": ms}] says which versions a spot delete stands on (a deleted
+ * spot has no copy left to carry its marker). Recorded only; the spot is
+ * deleted by its dataset upload as before. The lists may then be empty.
  *
  * @package    StraboSpot Web Site
  * @author     Jason Ash <jasonash@ku.edu>
@@ -55,7 +63,11 @@ class ProjectDeletionsController extends MyController
 				$out[] = ['type' => $type, 'id' => (string)$id, 'deleted_at' => $at];
 			}
 		}
-		return ['deletions' => $out];
+		$marks = [];
+		foreach($this->strabo->getSpotDeleteMarks($projectid, $context->effectiveOwner) as $id => $mark){
+			$marks[] = ['id' => (string)$id, 'mark' => $mark];
+		}
+		return ['deletions' => $out, 'spotMarks' => $marks];
 	}
 
 	public function postAction($request) {
@@ -68,11 +80,12 @@ class ProjectDeletionsController extends MyController
 		$upload = $request->parameters;
 		$raw = isset($upload['deletions']) && is_array($upload['deletions']) ? $upload['deletions'] : [];
 		$rawRestored = isset($upload['restored']) && is_array($upload['restored']) ? $upload['restored'] : [];
-		if(count($raw) == 0 && count($rawRestored) == 0){
+		$rawMarks = isset($upload['spotMarks']) && is_array($upload['spotMarks']) ? $upload['spotMarks'] : [];
+		if(count($raw) == 0 && count($rawRestored) == 0 && count($rawMarks) == 0){
 			header("Bad Request", true, 400);
 			return ["Error" => "No deletions sent."];
 		}
-		if(count($raw) + count($rawRestored) > self::MAX_ITEMS){
+		if(count($raw) + count($rawRestored) + count($rawMarks) > self::MAX_ITEMS){
 			header("Bad Request", true, 400);
 			return ["Error" => "Too many deletions in one request (".self::MAX_ITEMS." at most)."];
 		}
@@ -104,6 +117,16 @@ class ProjectDeletionsController extends MyController
 			}
 		}
 
+		$marks = [];
+		foreach($rawMarks as $m){
+			$mark = $this->cleanMark($m, $now);
+			if($mark === null){
+				header("Bad Request", true, 400);
+				return ["Error" => "Each spot mark needs a spot id and a mark."];
+			}
+			$marks[] = $mark;
+		}
+
 		// The project as stored (under its owner).
 		if ($ownerPkey !== $uploaderPkey) $this->strabo->setuserpkey($ownerPkey);
 		$project = $this->strabo->getProject($projectid);
@@ -126,6 +149,7 @@ class ProjectDeletionsController extends MyController
 
 		$this->strabo->clearFieldDeletions($projectid, $ownerPkey, $restored);
 		$this->strabo->recordFieldDeletions($projectid, $ownerPkey, $uploaderPkey, $accepted);
+		$marked = count($marks) > 0 ? $this->strabo->recordSpotDeleteMarks($projectid, $ownerPkey, $uploaderPkey, $marks) : 0;
 
 		// Take them out now, through the normal project save (version first),
 		// so the website and the next download no longer show them.
@@ -159,7 +183,22 @@ class ProjectDeletionsController extends MyController
 			'restored' => count($restored),
 			'removed' => $removed,
 			'refused' => $refused,
+			'marked' => $marked,
 		];
+	}
+
+	/** One spot mark as ['id', 'mark', 'deleted_at'], or null when it is not valid. */
+	private function cleanMark($m, $now){
+		$m = (array)$m;
+		$raw = $m['id'] ?? null;
+		if(is_float($raw)) $id = sprintf('%.0f', $raw);
+		else if(is_string($raw) || is_int($raw)) $id = (string)$raw;
+		else $id = '';
+		$mark = isset($m['mark']) && is_string($m['mark']) ? $m['mark'] : '';
+		if(!preg_match('/^[0-9]{1,64}$/', $id) || $mark === '' || strlen($mark) > 1024 || !preg_match('#^[A-Za-z0-9:+@]+/[0-9a-f]{16}$#', $mark)) return null;
+		$at = isset($m['deleted_at']) && is_numeric($m['deleted_at']) ? (int)$m['deleted_at'] : 0;
+		if($at <= 0) $at = $now;
+		return ['id' => $id, 'mark' => $mark, 'deleted_at' => $at];
 	}
 
 	/** One list entry as ['type', 'id', 'deleted_at'], or null when it is not valid. */

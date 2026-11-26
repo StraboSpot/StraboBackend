@@ -4476,6 +4476,37 @@ public function getSpotName($id){
 		return $count;
 	}
 
+	// Spot delete marks (sql/spot_delete_marks.sql): which versions a spot
+	// delete stands on, for clients with nearby sharing. Advice only: nothing
+	// is deleted because of a mark. Returns [spot id => mark]; none without
+	// the table (the query only warns).
+	public function getSpotDeleteMarks($project_id, $owner_pkey){
+		$out = [];
+		$rows = $this->db->get_results_prepared(
+			"SELECT spot_id, mark FROM spot_delete_marks WHERE strabo_project_id = $1 AND project_owner_user_pkey = $2",
+			array((string)$project_id, (int)$owner_pkey));
+		foreach(($rows ?: []) as $row){
+			$out[(string)$row->spot_id] = (string)$row->mark;
+		}
+		return $out;
+	}
+
+	// Records spot delete marks; the newest sent for a spot replaces the one
+	// before. $items: list of ['id' => spot id, 'mark' => text, 'deleted_at' => ms].
+	public function recordSpotDeleteMarks($project_id, $owner_pkey, $deleted_by_pkey, $items){
+		$count = 0;
+		foreach($items as $item){
+			$this->db->prepare_query(
+				"INSERT INTO spot_delete_marks (strabo_project_id, project_owner_user_pkey, spot_id, mark, deleted_at, deleted_by_user_pkey)
+				 VALUES ($1, $2, $3, $4, $5, $6)
+				 ON CONFLICT (strabo_project_id, project_owner_user_pkey, spot_id)
+				 DO UPDATE SET mark = EXCLUDED.mark, deleted_at = EXCLUDED.deleted_at, deleted_by_user_pkey = EXCLUDED.deleted_by_user_pkey, recorded_at = now()",
+				array((string)$project_id, (int)$owner_pkey, (string)$item['id'], $item['mark'], (int)$item['deleted_at'], (int)$deleted_by_pkey));
+			$count++;
+		}
+		return $count;
+	}
+
 	// Takes deleted memos and tags out of a merged project (an object, changed
 	// in place). A memo whose copy was edited after its delete (newer
 	// modified_timestamp) stays, and its delete record is dropped: someone
