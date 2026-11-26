@@ -352,7 +352,34 @@ class DatasetSpotsController extends MyController
 
 			$feature_id = $request->url_elements[2];
 
-			$this->strabo->deleteDatasetSpots($feature_id);
+			// The id goes into Cypher: digits only.
+			if(!preg_match('/^[0-9]{1,20}$/', (string)$feature_id)){
+				header("Bad Request", true, 400);
+				$data["Error"] = "Bad Request.";
+				return $data;
+			}
+
+			// The same rule as an upload of the dataset's spots (postAction): only somebody who may
+			// change the dataset empties it. A collaborator's dataset lives under the project owner's
+			// key, so the delete runs under that key. Before 2026-11-26 it ran under the caller's own
+			// key: a collaborator emptying their own dataset got 204 and nothing was deleted (the
+			// spots came back at the next download), and an owner could empty a collaborator's dataset.
+			// Somebody who may not change the dataset still gets 204 and nothing is deleted, as
+			// collaborators always did (an upload from the app sends this for every empty dataset).
+			$original = $this->strabo->userpkey;
+			$context = $this->auth->getDatasetContext($original, (string)$feature_id);
+			if($context && $context->permissionLevel !== 'none'){
+				if($this->auth->canEditDataset($context, $context->datasetCreatedBy)){
+					if($context->effectiveOwner && $context->effectiveOwner !== $original){
+						$this->strabo->setuserpkey($context->effectiveOwner);
+					}
+					$this->strabo->deleteDatasetSpots($feature_id);
+					$this->strabo->setuserpkey($original);
+				}
+			}else{
+				// A dataset of the caller's own that is in no project: as before.
+				$this->strabo->deleteDatasetSpots($feature_id);
+			}
 
 			header("Spots deleted", true, 204);
 			$data['message']="Spots deleted.";
