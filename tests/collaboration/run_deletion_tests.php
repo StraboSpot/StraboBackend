@@ -180,7 +180,7 @@ test("X5b. Deleting the last memos (no deleted_at: server time) leaves none",
 // X6. Bad requests.
 $r1 = makeRequest('POST', "$baseUrl/projectDeletions/$projectSoloId", $ownerEmail, $testPassword, ['deletions' => []]);
 $r2 = makeRequest('POST', "$baseUrl/projectDeletions/$projectSoloId", $ownerEmail, $testPassword,
-    ['deletions' => [['type' => 'spot', 'id' => '1']]]);
+    ['deletions' => [['type' => 'dataset', 'id' => '1']]]);
 $r3 = makeRequest('POST', "$baseUrl/projectDeletions/abc", $ownerEmail, $testPassword, ['deletions' => [['type' => 'tag', 'id' => '1']]]);
 test("X6. Empty list, unknown type, bad project id: 400", $r1['code'] == 400 && $r2['code'] == 400 && $r3['code'] == 400,
     "{$r1['code']} {$r2['code']} {$r3['code']}");

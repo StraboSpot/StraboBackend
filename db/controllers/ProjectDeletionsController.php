@@ -1,7 +1,7 @@
 <?php
 /**
  * File: ProjectDeletionsController.php
- * Description: Explicit deletes of a project's memos (reports) and tags.
+ * Description: Explicit deletes of a project's memos (reports), tags and spots.
  *
  * A project upload keeps every memo and tag the upload leaves out (one account
  * on several devices looks like a solo user, and a replace let a stale device
@@ -28,6 +28,21 @@
  *   GET /db/projectDeletions/{project id}  lists the recorded deletes, and
  *   the spot delete marks as "spotMarks" (a client sees from that key that the
  *   server keeps them).
+ *
+ * Spots (2026-11-27): {"type": "spot", "id": <spot id>, "deleted_at": ms}.
+ * A spot is deleted by being left out of its dataset's upload, and nothing
+ * remembered that, so an older copy of the dataset on another device put the
+ * spot back at its next upload. A recorded spot delete is honored by every
+ * later dataset upload of the project: a copy of the spot last changed at or
+ * before the delete is not taken (and goes from the server if it is still
+ * there, as a spot left out does); a copy changed after the delete is taken
+ * and the delete forgotten. Nothing is deleted by the record itself. Only
+ * somebody who may change every dataset the spot is in can record one; for a
+ * spot no longer on the server, anybody who may edit in the project (not a
+ * collaborator while the collaboration is halted). "restored" with type spot
+ * forgets a delete (the client brought the spot back). GET names the types
+ * this server records as "types"; a client sends a spot delete only when
+ * "spot" is among them (a server from before 2026-11-27 answers 400 to one).
  *
  * Spot delete marks (sql/spot_delete_marks.sql, 2026-11-24), for clients with
  * nearby sharing: "spotMarks": [{"id": <spot id>, "mark": "<marker>",
@@ -67,7 +82,8 @@ class ProjectDeletionsController extends MyController
 		foreach($this->strabo->getSpotDeleteMarks($projectid, $context->effectiveOwner) as $id => $mark){
 			$marks[] = ['id' => (string)$id, 'mark' => $mark];
 		}
-		return ['deletions' => $out, 'spotMarks' => $marks];
+		// ("types": what this server records, so a client knows before it sends.)
+		return ['deletions' => $out, 'spotMarks' => $marks, 'types' => ['report', 'tag', 'tag_spot', 'spot']];
 	}
 
 	public function postAction($request) {
@@ -110,7 +126,7 @@ class ProjectDeletionsController extends MyController
 				$item = $this->cleanItem($d, $now);
 				if($item === null){
 					header("Bad Request", true, 400);
-					return ["Error" => "Each item needs a type (report, tag or tag_spot) and an id (tag_spot: \"<tag id>/<spot id>\")."];
+					return ["Error" => "Each item needs a type (report, tag, tag_spot or spot) and an id (tag_spot: \"<tag id>/<spot id>\"; spot: its number)."];
 				}
 				if($isDelete) $items[] = $item;
 				else $restored[] = $item;
@@ -143,6 +159,19 @@ class ProjectDeletionsController extends MyController
 			if($item['type'] === 'report' && isset($authors[$item['id']]) && $authors[$item['id']] !== $uploaderPkey){
 				$refused[] = ['type' => 'report', 'id' => $item['id'], 'reason' => 'Only the memo\'s author can delete it.'];
 				continue;
+			}
+			// A spot is deleted by somebody who may change its dataset, as its
+			// dataset upload is (every dataset, for a spot in several).
+			if($item['type'] === 'spot'){
+				$makers = $this->strabo->getSpotDatasetMakers($projectid, $item['id'], $ownerPkey);
+				$may = !($context->isHalted && !$context->isOwner());
+				foreach($makers as $maker){
+					if(!$this->auth->canEditDataset($context, (int)$maker)) $may = false;
+				}
+				if(!$may){
+					$refused[] = ['type' => 'spot', 'id' => $item['id'], 'reason' => 'Only somebody who may change the spot\'s dataset can delete it.'];
+					continue;
+				}
 			}
 			$accepted[] = $item;
 		}
@@ -209,7 +238,8 @@ class ProjectDeletionsController extends MyController
 		if(is_float($raw)) $id = sprintf('%.0f', $raw);
 		else if(is_string($raw) || is_int($raw)) $id = (string)$raw;
 		else $id = '';
-		if(!in_array($type, ['report', 'tag', 'tag_spot'], true) || $id === '' || strlen($id) > 64) return null;
+		if(!in_array($type, ['report', 'tag', 'tag_spot', 'spot'], true) || $id === '' || strlen($id) > 64) return null;
+		if($type === 'spot' && !preg_match('/^[0-9]{1,18}$/', $id)) return null;
 		if($type === 'tag_spot' && !preg_match('#^[^/]+/[^/]+$#', $id)) return null;
 		$at = isset($d['deleted_at']) && is_numeric($d['deleted_at']) ? (int)$d['deleted_at'] : 0;
 		if($at <= 0) $at = $now;

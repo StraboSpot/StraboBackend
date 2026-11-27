@@ -4431,14 +4431,16 @@ public function getSpotName($id){
 
 	}
 
-	// Explicit deletes of memos (reports) and tags (sql/field_deletions.sql).
+	// Explicit deletes of memos (reports), tags and spots (sql/field_deletions.sql).
 	// The merges above keep every item an upload leaves out, so an omission
 	// never deletes; a client that deleted an item records it through
 	// POST /db/projectDeletions/{id}. Returns ['report' => [id => deleted_at],
-	// 'tag' => [...], 'tag_spot' => ["tagid/spotid" => ...]] with string ids.
+	// 'tag' => [...], 'tag_spot' => ["tagid/spotid" => ...], 'spot' => [...]]
+	// with string ids. A spot delete is honored by the dataset upload
+	// (DatasetSpotsController): an older copy of the spot is not taken again.
 	// Without the table there are no known deletes (the query only warns).
 	public function getFieldDeletions($project_id, $owner_pkey){
-		$out = ['report' => [], 'tag' => [], 'tag_spot' => []];
+		$out = ['report' => [], 'tag' => [], 'tag_spot' => [], 'spot' => []];
 		$rows = $this->db->get_results_prepared(
 			"SELECT item_type, item_id, deleted_at FROM field_deletions WHERE strabo_project_id = $1 AND project_owner_user_pkey = $2",
 			array((string)$project_id, (int)$owner_pkey));
@@ -4446,6 +4448,22 @@ public function getSpotName($id){
 			if(isset($out[$row->item_type])){
 				$out[$row->item_type][(string)$row->item_id] = (int)$row->deleted_at;
 			}
+		}
+		return $out;
+	}
+
+	// The datasets of a project that hold a spot, as [dataset id => pkey of
+	// the dataset's maker] (the project owner for a dataset with no maker).
+	// Empty when the spot is not in the project. Ids must be digits.
+	public function getSpotDatasetMakers($project_id, $spot_id, $owner_pkey){
+		$out = [];
+		if(!preg_match('/^[0-9]{1,20}$/', (string)$project_id) || !preg_match('/^[0-9]{1,18}$/', (string)$spot_id)) return $out;
+		$owner_pkey = (int)$owner_pkey;
+		$records = $this->neodb->get_results("match (p:Project {userpkey:$owner_pkey})-[:HAS_DATASET]->(d:Dataset)-[:HAS_SPOT]->(s:Spot) where p.id = $project_id and s.id = $spot_id return d.id as id, d.created_by as cb");
+		foreach(($records ?: []) as $r){
+			$cb = $r->value('cb');
+			$id = $r->value('id');
+			$out[is_float($id) ? sprintf('%.0f', $id) : (string)$id] = $cb ? (int)$cb : $owner_pkey;
 		}
 		return $out;
 	}
@@ -4461,7 +4479,7 @@ public function getSpotName($id){
 	}
 
 	// Records deletes for a project and returns how many were new or changed.
-	// $items: list of ['type' => 'report'|'tag'|'tag_spot', 'id' => ..., 'deleted_at' => ms].
+	// $items: list of ['type' => 'report'|'tag'|'tag_spot'|'spot', 'id' => ..., 'deleted_at' => ms].
 	public function recordFieldDeletions($project_id, $owner_pkey, $deleted_by_pkey, $items){
 		$count = 0;
 		foreach($items as $item){
