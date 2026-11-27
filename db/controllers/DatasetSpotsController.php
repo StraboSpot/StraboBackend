@@ -220,6 +220,14 @@ class DatasetSpotsController extends MyController
 						$voiceSpots = $this->strabo->getVoiceSpotTimestamps($feature_id);
 						$keptVoiceSpots = array();
 
+						// Spots deleted on purpose (POST /db/projectDeletions, type
+						// "spot") stay deleted: a copy last changed at or before the
+						// delete is not taken from this upload, and goes from the
+						// server below if it is still there, as a spot left out does.
+						// A copy changed after the delete is taken, and the delete
+						// forgotten (an edit is never lost).
+						$deletedSpots = $projectStraboIdForSync ? $this->strabo->getFieldDeletions($projectStraboIdForSync, $ownerPkey)['spot'] : array();
+
 						foreach($features as $feature){
 
 							$spotid = $feature->properties->id;
@@ -231,6 +239,16 @@ class DatasetSpotsController extends MyController
 									$keptVoiceSpots[] = $spotid;
 									continue;
 								}
+							}
+
+							$spotkey = is_float($spotid) ? sprintf('%.0f', $spotid) : (string)$spotid;
+							if(isset($deletedSpots[$spotkey])){
+								$incomingts = isset($feature->properties->modified_timestamp) ? (float)$feature->properties->modified_timestamp : 0;
+								if($incomingts <= $deletedSpots[$spotkey]){
+									continue;
+								}
+								$this->strabo->clearFieldDeletions($projectStraboIdForSync, $ownerPkey, array(array('type' => 'spot', 'id' => $spotkey)));
+								unset($deletedSpots[$spotkey]);
 							}
 
 							$this->strabo->deleteSingleSpot($spotid);

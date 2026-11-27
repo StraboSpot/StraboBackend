@@ -29,7 +29,7 @@
 CREATE TABLE IF NOT EXISTS field_deletions (
     strabo_project_id        VARCHAR(64)  NOT NULL,
     project_owner_user_pkey  INTEGER      NOT NULL,
-    item_type                VARCHAR(16)  NOT NULL CHECK (item_type IN ('report','tag','tag_spot')),
+    item_type                VARCHAR(16)  NOT NULL CHECK (item_type IN ('report','tag','tag_spot','spot')),
     item_id                  VARCHAR(64)  NOT NULL,
     deleted_at               BIGINT       NOT NULL,   -- ms, the deleting device's clock
     deleted_by_user_pkey     INTEGER      NOT NULL,
