@@ -432,6 +432,7 @@ if (!$notFound) {
     }
 
     // Logged-out view: only what is already public (sample_public.php).
+    $privateLinks = array();
     if ($anonymous) {
         if (empty($publicVia['via_project'])) {
             // Public only through its IGSN: show what SESAR shows, no more.
@@ -449,6 +450,14 @@ if (!$notFound) {
                 $publicLinks[] = $l;   // Micro / Exp: view_href is set only for a public host (viewer owns nothing)
             }
         }
+        // What stays hidden is told only as a number per system (Jason 2026-11-29):
+        // "also used in 1 StraboMicro project that is not public", never a name.
+        foreach ($links as $l) {
+            if (!in_array($l, $publicLinks, true)) {
+                $privateLinks[$l['subsystem']] = (isset($privateLinks[$l['subsystem']]) ? $privateLinks[$l['subsystem']] : 0) + 1;
+            }
+        }
+        if ($privateLinks) $_SESSION['uri'] = $_SERVER['REQUEST_URI'];   // "Log in" returns here
         $links = $publicLinks;
         $collaborators = array();
         $rel = array();
@@ -577,6 +586,7 @@ if (!$notFound) {
         'family'        => $family,
         'permissions'   => array('isOwner' => $isOwner, 'canEdit' => $canEdit),
         'anonymous'     => $anonymous,
+        'private_links' => (object)$privateLinks,
     );
 }
 
@@ -1025,6 +1035,37 @@ a.sd-fc-chip:hover, a.sd-fc-chip:focus { border-color: #e44c65; color: #ffffff; 
 }
 .sd-view-btn-alt:hover, .sd-view-btn-alt:focus { background: #e44c65; color: #ffffff; }
 .sd-mc .sd-fc-photos { margin-top: 0; }
+/* ---- StraboExperimental card (2026-11-29) ---- */
+.sd-xc { display: flex; flex-direction: column; gap: 0.9em; }
+.sd-xc .sd-link-card-head { margin-bottom: 0; }
+.sd-xc-cols { display: flex; flex-wrap: wrap; gap: 1em 2.5em; }
+.sd-xc-col { flex: 1 1 280px; min-width: 0; }
+.sd-xc-row {
+    display: flex; justify-content: space-between; gap: 1em;
+    padding: 0.3em 0; border-bottom: 1px solid rgba(255,255,255,0.08);
+    font-size: 0.9em; line-height: 1.4;
+}
+.sd-xc-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.sd-xc-row small { display: block; color: rgba(255,255,255,0.62); font-size: 0.9em; }
+.sd-xc-row .sd-xc-val { white-space: nowrap; color: rgba(255,255,255,0.88); }
+.sd-xc-row a, .sd-xc-row a:link, .sd-xc-row a:visited { color: #f2849a; white-space: nowrap; }
+.sd-xc-row a:hover, .sd-xc-row a:focus { color: #ffffff; }
+.sd-xc .sd-fc-photos { margin-top: 0; }
+/* ---- "Also used in a project that is not public" (logged-out visitors) ---- */
+.sd-private-card {
+    border: 1px dashed rgba(255,255,255,0.25);
+    border-radius: 6px;
+    padding: 0.9em 1.2em;
+    margin-bottom: 0.9em;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em 0.9em;
+    color: rgba(255,255,255,0.78);
+    font-size: 0.92em;
+}
+.sd-private-card .sd-link-icon { width: 24px; height: 24px; opacity: 0.6; object-fit: contain; }
+.sd-private-card .sd-private-text { flex: 1 1 320px; min-width: 0; }
+.sd-private-card strong { color: #ffffff; font-weight: 600; }
+.sd-private-card a, .sd-private-card a:link, .sd-private-card a:visited { color: #f2849a; }
+.sd-private-card a:hover, .sd-private-card a:focus { color: #ffffff; }
 .sd-iv-none { font-size: 0.95em; color: rgba(255,255,255,0.62); padding: 0 2em; text-align: center; }
 .sd-iv-none[hidden] { display: none; }
 
@@ -1095,7 +1136,8 @@ a.sd-fc-chip:hover, a.sd-fc-chip:focus { border-color: #e44c65; color: #ffffff; 
 .sd-iv-open:hover, .sd-iv-open:focus { background: #f06880; color: #ffffff; }
 @media (max-width: 800px) {
     .sd-fc-mapcol { flex: 1 1 100%; }
-    .sd-fc .sd-link-card-head, .sd-mc .sd-link-card-head { flex-wrap: wrap; }
+    .sd-fc .sd-link-card-head, .sd-mc .sd-link-card-head, .sd-xc .sd-link-card-head { flex-wrap: wrap; }
+    .sd-xc .sd-link-card-head .sd-view-btn { margin-left: 0; }
     .sd-fc .sd-link-card-head .sd-view-btn { margin-left: 0; }
     .sd-mc .sd-card-btns { margin-left: 0; }
     .sd-fc-thumb { width: calc(50% - 0.35em); }
@@ -2631,15 +2673,35 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
     // is purely a render-layer change — links[] stays the same.
     // Every card is drawn once; the Type filter only shows and hides them
     // (the Field cards hold live maps, which a redraw would throw away).
+    var privateLinks = payload.private_links || {};
     function renderCards() {
-        return links.map(function(l) { return renderLinkCard(l); }).join('');
+        return links.map(function(l) { return renderLinkCard(l); }).join('') + renderPrivateCards();
+    }
+    // Logged out: a system's private projects are told as a number, nothing else.
+    function renderPrivateCards() {
+        return ['field', 'micro', 'experimental'].map(function(sub) {
+            var n = privateLinks[sub] || 0;
+            if (!n) return '';
+            var label = subsystemLabel(sub);
+            var what = sub === 'experimental' ? (n === 1 ? '1 ' + label + ' experiment that is' : n + ' ' + label + ' experiments that are')
+                                              : (n === 1 ? '1 ' + label + ' project that is' : n + ' ' + label + ' projects that are');
+            var shown = links.length > 0;
+            return '<div class="sd-link-card sd-private-card" data-subsystem="' + sub + '">'
+                + subsystemIcon(sub)
+                + '<span class="sd-private-text"><strong>' + escapeHtml(label) + '</strong><br>This sample is ' + (shown ? 'also ' : '')
+                + 'used in ' + escapeHtml(what) + ' not public. Nothing about ' + (n === 1 ? 'it' : 'them') + ' is shown here.</span>'
+                + '<a href="/login.php">Log in if ' + (n === 1 ? 'it is' : 'they are') + ' yours</a>'
+                + '</div>';
+        }).join('');
     }
     function emptyCardsHtml(typeFilter) {
-        if (!links.length) {
+        var hidden = (privateLinks.field || 0) + (privateLinks.micro || 0) + (privateLinks.experimental || 0);
+        if (!links.length && !hidden) {
             if (payload.anonymous) return '<div class="sd-empty-cards">No public project links.</div>';
             return '<div class="sd-empty-cards">No subsystem links yet. Upload a Field / Micro / Experimental project that references this sample.</div>';
         }
-        var n = links.filter(function(l) { return typeFilter === 'all' || l.subsystem === typeFilter; }).length;
+        var n = links.filter(function(l) { return typeFilter === 'all' || l.subsystem === typeFilter; }).length
+              + (typeFilter === 'all' ? hidden : (privateLinks[typeFilter] || 0));
         if (!n) return '<div class="sd-empty-cards">No ' + escapeHtml(subsystemLabel(typeFilter)) + ' links.</div>';
         return '';
     }
@@ -2673,6 +2735,7 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
         if (link.subsystem === 'field') return renderFieldCard(link, subData, viewBtnHtml);
         // Micro: the fuller card only for a project the viewer may open (view_href set).
         if (link.subsystem === 'micro' && link.view_href) return renderMicroCard(link, subData, viewBtnHtml);
+        if (link.subsystem === 'experimental' && link.view_href) return renderExpCard(link, subData, viewBtnHtml);
 
         var fieldsHtml = '';
         if (link.project_name)  fieldsHtml += field('Project',    link.project_name);
@@ -3076,6 +3139,134 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
             .catch(function() { fillAll(null); });
     }
 
+    // ---- StraboExperimental card (2026-11-29): the experiment run on the sample ----
+    // Same pattern again; details from /samples_exp_card.php, pictures through
+    // /samples_exp_image.php (the experiment's public / owner rule).
+    var XC_FILES_SHOWN = 6;
+    function renderExpCard(link, subData, viewBtnHtml) {
+        var fieldsHtml = '';
+        if (link.project_name)  fieldsHtml += field('Project',    link.project_name);
+        if (link.experiment_id) fieldsHtml += field('Experiment', link.experiment_id);
+        fieldsHtml += '<span data-xc="fields"></span>';
+        var subMaterial = subData.material_type || subData.materialtype;
+        if (subMaterial && subMaterial !== sample.display_sample_type) fieldsHtml += field('Material Type', vocabLabel('material', subMaterial));
+        return ''
+            + '<div class="sd-link-card sd-xc" data-subsystem="experimental" data-xc-key="' + escapeHtml(fieldCardKey(link)) + '">'
+            +   '<div class="sd-link-card-head">'
+            +     subsystemIcon('experimental')
+            +     '<span>StraboExperimental <span class="sd-card-what">&middot; Experiment on this sample &middot; Last Updated ' + escapeHtml(fmtDate(link.modified_at)) + '</span></span>'
+            +     viewBtnHtml
+            +   '</div>'
+            +   '<div class="sd-link-fields">' + fieldsHtml + '</div>'
+            +   '<div data-xc="counts"><span class="sd-fc-note">Loading the experiment&hellip;</span></div>'
+            +   '<div class="sd-xc-cols"><div class="sd-xc-col" data-xc="conditions"></div><div class="sd-xc-col" data-xc="files"></div></div>'
+            +   '<div data-xc="pictures"></div>'
+            + '</div>';
+    }
+    // A plain YYYY-MM-DD date, said in the reader's own format (no time zone shift).
+    function fmtDay(ymd) {
+        var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || '');
+        if (!m) return ymd || '';
+        return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(undefined, {year: 'numeric', month: 'short', day: 'numeric'});
+    }
+    function fillExpCard(el, link, card) {
+        function part(name) { return el.querySelector('[data-xc="' + name + '"]'); }
+        if (!card) {
+            part('counts').innerHTML = '<span class="sd-fc-note">More about this experiment could not be loaded.</span>';
+            return;
+        }
+        var fh = field('Facility', card.facility) + field('Apparatus', card.apparatus) + field('Test', card.test);
+        if (card.start_date) {
+            fh += field('Run on', fmtDay(card.start_date) + (card.end_date && card.end_date !== card.start_date ? ' to ' + fmtDay(card.end_date) : ''));
+        }
+        part('fields').innerHTML = fh;
+
+        var c = card.counts;
+        part('counts').innerHTML = '<div class="sd-fc-counts">'
+            + countHtml(c.steps, 'protocol step', 'protocol steps')
+            + countHtml(c.data_files, 'data file', 'data files')
+            + countHtml(c.documents, 'document', 'documents')
+            + '</div>';
+
+        if (card.conditions.length) {
+            var ch = '<div class="sd-fc-sub">Conditions</div>';
+            card.conditions.forEach(function(k) {
+                ch += '<div class="sd-xc-row"><span>' + escapeHtml(k.control) + '</span><span class="sd-xc-val">' + escapeHtml(k.value) + '</span></div>';
+            });
+            if (card.condition_count > card.conditions.length) {
+                ch += '<div class="sd-fc-note" style="margin-top:0.5em">and ' + (card.condition_count - card.conditions.length) + ' more in StraboExperimental</div>';
+            }
+            part('conditions').innerHTML = ch;
+        }
+
+        var files = card.files || [];
+        if (files.length) {
+            var total = c.data_files + c.documents;
+            var fl = '<div class="sd-fc-sub">Files</div>';
+            files.slice(0, XC_FILES_SHOWN).forEach(function(f) {
+                var kind = f.group === 'Data' ? (f.kind && f.kind !== 'Data' ? 'Data, ' + f.kind.toLowerCase() : 'Data') : f.group;
+                fl += '<div class="sd-xc-row"><span>' + escapeHtml(f.name) + '<small>' + escapeHtml(kind) + '</small></span>'
+                    + (f.href ? '<a target="_blank" rel="noopener" href="' + escapeHtml(f.href) + '">Open</a>' : '<span class="sd-xc-val"></span>')
+                    + '</div>';
+            });
+            if (total > XC_FILES_SHOWN) {
+                fl += '<div class="sd-fc-note" style="margin-top:0.5em">and ' + (total - XC_FILES_SHOWN) + ' more in StraboExperimental</div>';
+            }
+            part('files').innerHTML = fl;
+        }
+
+        var pics = files.filter(function(f) { return f.is_image && f.uuid; });
+        if (pics.length) {
+            var src = function(f, size) {
+                return '/samples_exp_image.php?e=' + encodeURIComponent(card.experiment_pkey) + '&f=' + encodeURIComponent(f.uuid) + '&s=' + size;
+            };
+            var h = '<div class="sd-fc-photos"><div class="sd-fc-sub">Pictures</div><div class="sd-fc-thumbs">';
+            pics.forEach(function(f, i) {
+                h += '<button type="button" class="sd-fc-thumb" data-i="' + i + '"' + (i >= FC_THUMBS_SHOWN ? ' hidden' : '') + '>'
+                    + '<img loading="lazy" alt="" src="' + escapeHtml(src(f, 't')) + '">'
+                    + '<span class="sd-fc-thumb-cap">' + escapeHtml(f.name) + '<small>' + escapeHtml(f.group === 'Data' ? 'Data picture' : f.group) + '</small></span></button>';
+            });
+            h += '</div>';
+            if (pics.length > FC_THUMBS_SHOWN) h += '<button type="button" class="sd-fc-more">Show all ' + pics.length + ' pictures</button>';
+            h += '</div>';
+            var $box = part('pictures');
+            $box.innerHTML = h;
+            wireThumbs($box, pics.map(function(f) {
+                var rows = [['Kind', f.group === 'Data' ? 'Data picture' : f.group]];
+                if (f.description) rows.push(['Description', f.description]);
+                if (f.rating)      rows.push(['Rating', f.rating]);
+                if (f.filename)    rows.push(['File', f.filename]);
+                if (link.experiment_id) rows.push(['Experiment', link.experiment_id]);
+                if (link.project_name)  rows.push(['Project', link.project_name]);
+                return {
+                    src: src(f, 'f'),
+                    title: f.name,
+                    subtitle: 'StraboExperimental picture, sample ' + (sample.name || sample.id),
+                    rows: rows,
+                    openHref: link.view_href,
+                    openText: 'Open this experiment in StraboExperimental'
+                };
+            }));
+        }
+    }
+    function loadExpCards() {
+        var els = $cards.querySelectorAll('.sd-xc');
+        if (!els.length) return;
+        function fillAll(cards) {
+            Array.prototype.forEach.call(els, function(el) {
+                var key = el.getAttribute('data-xc-key');
+                var link = null;
+                links.forEach(function(l) { if (l.subsystem === 'experimental' && fieldCardKey(l) === key) link = l; });
+                fillExpCard(el, link, cards && cards[key] ? cards[key] : null);
+            });
+        }
+        fetch('/samples_exp_card.php?owner=' + encodeURIComponent(sample.userpkey) + '&id=' + encodeURIComponent(sample.id),
+              {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(j) { fillAll(j && j.ok ? j.cards : null); })
+            .catch(function() { fillAll(null); });
+    }
+
     // ---- Larger image view: the picture, with its details beside it ----
     // items: [{src, title, subtitle, rows: [[label, value]], openHref, openText}]
     var iv = null;
@@ -3184,6 +3375,7 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
     applyFilter('all');
     loadFieldCards();
     loadMicroCards();
+    loadExpCards();
 
     // ---- Collaborator-management modal ----
     var $cmModal     = document.getElementById('cm-modal-overlay');
