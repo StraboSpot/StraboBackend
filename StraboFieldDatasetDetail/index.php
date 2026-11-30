@@ -85,6 +85,13 @@ if(!$dataset_id && $sample_id !== ''){
 	}
 }
 
+// ?dataset_id=..&spot_id=.. (the Sample Overview's "View this spot" button):
+// open the dataset with that spot selected. A spot id the dataset does not
+// hold is simply not found by the page script, and the dataset opens as usual.
+if($dataset_id && $highlight_spot_id === null && isset($_GET['spot_id']) && ctype_digit((string)$_GET['spot_id'])){
+	$highlight_spot_id = (int)$_GET['spot_id'];
+}
+
 if($error_message){
 	// Sample lookup already failed — fall through to the error page.
 }elseif(!$dataset_id){

@@ -48,7 +48,10 @@ function showFile($filename){
 	global $db;
 	global $thumbSize;
 
-	$old_image = imagecreatefromjpeg($filename);
+	// A file that is not a readable JPEG used to end in a fatal error sent as
+	// a "200" page of text; answer with the not-found picture instead.
+	$old_image = @imagecreatefromjpeg($filename);
+	if(!$old_image) showNotFound();
 
 	$width  = imagesx($old_image);
 	$height = imagesy($old_image);
