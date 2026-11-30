@@ -1001,6 +1001,32 @@ a.sd-fc-chip:hover, a.sd-fc-chip:focus { border-color: #e44c65; color: #ffffff; 
 }
 .sd-fc-more:hover, .sd-fc-more:focus { color: #ffffff; background: none; box-shadow: none; }
 .sd-fc-note { font-size: 0.85em; color: rgba(255,255,255,0.62); }
+.sd-fc-thumb-none {
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    height: 105px; padding: 0 0.6em;
+    background: rgba(255,255,255,0.07);
+    font-size: 0.8em; color: rgba(255,255,255,0.62);
+}
+/* ---- StraboMicro card: micrographs (2026-11-29) ---- */
+.sd-mc { display: flex; flex-direction: column; gap: 0.9em; }
+.sd-mc .sd-link-card-head { margin-bottom: 0; }
+.sd-card-btns { margin-left: auto; display: flex; flex-wrap: wrap; gap: 0.5em; align-items: center; }
+.sd-link-card-head .sd-card-btns .sd-view-btn { margin-left: 0; }
+.sd-view-btn-alt,
+.sd-view-btn-alt:link,
+.sd-view-btn-alt:visited {
+    background: transparent;
+    color: #f2849a;
+    border: 1px solid #e44c65;
+    border-radius: 4px;
+    padding: calc(0.4em - 1px) 0.85em;
+    font-size: 0.85em;
+    text-decoration: none;
+}
+.sd-view-btn-alt:hover, .sd-view-btn-alt:focus { background: #e44c65; color: #ffffff; }
+.sd-mc .sd-fc-photos { margin-top: 0; }
+.sd-iv-none { font-size: 0.95em; color: rgba(255,255,255,0.62); padding: 0 2em; text-align: center; }
+.sd-iv-none[hidden] { display: none; }
 
 /* ---- Larger image view (photos now; micrographs later) ---- */
 .sd-iv-overlay {
@@ -1069,8 +1095,9 @@ a.sd-fc-chip:hover, a.sd-fc-chip:focus { border-color: #e44c65; color: #ffffff; 
 .sd-iv-open:hover, .sd-iv-open:focus { background: #f06880; color: #ffffff; }
 @media (max-width: 800px) {
     .sd-fc-mapcol { flex: 1 1 100%; }
-    .sd-fc .sd-link-card-head { flex-wrap: wrap; }
+    .sd-fc .sd-link-card-head, .sd-mc .sd-link-card-head { flex-wrap: wrap; }
     .sd-fc .sd-link-card-head .sd-view-btn { margin-left: 0; }
+    .sd-mc .sd-card-btns { margin-left: 0; }
     .sd-fc-thumb { width: calc(50% - 0.35em); }
     .sd-iv-overlay { padding: 0.6em; }
     .sd-iv { flex-direction: column; overflow-y: auto; }
@@ -2644,6 +2671,8 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
             viewBtnHtml = '<span class="sd-view-btn sd-view-btn-disabled" title="' + escapeHtml(reason) + '">' + escapeHtml(viewText) + '</span>';
         }
         if (link.subsystem === 'field') return renderFieldCard(link, subData, viewBtnHtml);
+        // Micro: the fuller card only for a project the viewer may open (view_href set).
+        if (link.subsystem === 'micro' && link.view_href) return renderMicroCard(link, subData, viewBtnHtml);
 
         var fieldsHtml = '';
         if (link.project_name)  fieldsHtml += field('Project',    link.project_name);
@@ -2772,7 +2801,7 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
         // ---- Photos ----
         if (card.photos.length) {
             var ph = '<div class="sd-fc-photos"><div class="sd-fc-sub">'
-                + (c.photos === 1 ? '1 photo at this spot' : c.photos + ' photos at this spot') + '</div><div class="sd-fc-thumbs">';
+                + 'Photos at this spot</div><div class="sd-fc-thumbs">';
             card.photos.forEach(function(p, i) {
                 var title = p.title || 'Photo ' + (i + 1);
                 ph += '<button type="button" class="sd-fc-thumb" data-i="' + i + '"' + (i >= FC_THUMBS_SHOWN ? ' hidden' : '') + '>'
@@ -2791,11 +2820,6 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
             ph += '</div>';
             var $ph = part('photos');
             $ph.innerHTML = ph;
-            var more = $ph.querySelector('.sd-fc-more');
-            if (more) more.addEventListener('click', function() {
-                Array.prototype.forEach.call($ph.querySelectorAll('.sd-fc-thumb[hidden]'), function(b) { b.hidden = false; });
-                more.parentNode.removeChild(more);
-            });
             var items = card.photos.map(function(p, i) {
                 var rows = [];
                 if (p.caption)    rows.push(['Caption', p.caption]);
@@ -2812,9 +2836,7 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
                     openText: 'Open this spot in StraboField'
                 };
             });
-            Array.prototype.forEach.call($ph.querySelectorAll('.sd-fc-thumb'), function(b) {
-                b.addEventListener('click', function() { openImageViewer(items, parseInt(b.getAttribute('data-i'), 10), b); });
-            });
+            wireThumbs($ph, items);
         }
 
         // ---- Map ----
@@ -2914,6 +2936,146 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
             .catch(function() { fillAll(null); });
     }
 
+    // ---- StraboMicro card (2026-11-29): the micrographs made of the sample ----
+    // Same pattern as the Field card: drawn at once, details from
+    // /samples_micro_card.php afterwards. Pictures come through
+    // /samples_micro_image.php, which applies the project's public / owner rule.
+    function renderMicroCard(link, subData, viewBtnHtml) {
+        var fieldsHtml = '';
+        if (link.project_name) fieldsHtml += field('Project', link.project_name);
+        if (link.dataset_name) fieldsHtml += field('Dataset', link.dataset_name);
+        var subMaterial = subData.material_type || subData.materialtype;
+        // ("other" is the form's switch for a typed material, which Sample Metadata already shows)
+        if (subMaterial && subMaterial !== 'other' && subMaterial !== sample.display_sample_type) fieldsHtml += field('Material Type', vocabLabel('material', subMaterial));
+        fieldsHtml += '<span data-mc="instruments"></span>';
+        return ''
+            + '<div class="sd-link-card sd-mc" data-subsystem="micro" data-mc-key="' + escapeHtml(fieldCardKey(link)) + '">'
+            +   '<div class="sd-link-card-head">'
+            +     subsystemIcon('micro')
+            +     '<span>StraboMicro <span class="sd-card-what">&middot; Microscopy on this sample &middot; Last Updated ' + escapeHtml(fmtDate(link.modified_at)) + '</span></span>'
+            +     '<span class="sd-card-btns"><span data-mc="pdf"></span>' + viewBtnHtml + '</span>'
+            +   '</div>'
+            +   '<div class="sd-link-fields">' + fieldsHtml + '</div>'
+            +   '<div data-mc="counts"><span class="sd-fc-note">Loading the micrographs&hellip;</span></div>'
+            +   '<div data-mc="micrographs"></div>'
+            + '</div>';
+    }
+    // A length in centimetres, in the unit a person would say it in.
+    function fmtLength(cm) {
+        var units = [[1e-7, 'nm'], [1e-4, 'µm'], [0.1, 'mm'], [1, 'cm']];
+        var u = units[0];
+        for (var i = 0; i < units.length; i++) { if (cm >= units[i][0]) u = units[i]; }
+        var v = cm / u[0];
+        return (v >= 100 ? Math.round(v) : v >= 10 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100) + ' ' + u[1];
+    }
+    function microImgSrc(card, m, size) {
+        return '/samples_micro_image.php?p=' + encodeURIComponent(card.project_pkey) + '&id=' + encodeURIComponent(m.id) + '&s=' + size;
+    }
+    function fillMicroCard(el, link, card) {
+        function part(name) { return el.querySelector('[data-mc="' + name + '"]'); }
+        if (!card) {
+            part('counts').innerHTML = '<span class="sd-fc-note">More about this project could not be loaded.</span>';
+            return;
+        }
+        var ins = card.instruments || [];
+        var ih = '';
+        if (ins.length === 1) {
+            ih += field('Instrument', ins[0].instrument) + field('Lab', ins[0].lab);
+        } else if (ins.length > 1) {
+            var seen = {}, list = [];
+            ins.forEach(function(x) { var t = x.instrument || x.lab; if (t && !seen[t]) { seen[t] = 1; list.push(t); } });
+            ih += field('Instruments', list.slice(0, 4).join('; ') + (list.length > 4 ? '; and ' + (list.length - 4) + ' more' : ''));
+        }
+        part('instruments').innerHTML = ih;
+
+        var c = card.counts;
+        part('counts').innerHTML = '<div class="sd-fc-counts">'
+            + countHtml(c.micrographs, 'micrograph', 'micrographs')
+            + countHtml(c.spots, 'annotated spot', 'annotated spots')
+            + countHtml(c.files, 'attached file', 'attached files')
+            + '</div>';
+        if (card.has_pdf) {
+            part('pdf').innerHTML = '<a class="sd-view-btn-alt" href="/download_micro_pdf?project_id=' + encodeURIComponent(card.project_pkey) + '">Download PDF</a>';
+        }
+
+        var ms = card.micrographs || [];
+        if (!ms.length) return;
+        var kids = {};
+        ms.forEach(function(m) { if (m.parent) (kids[m.parent.id] = kids[m.parent.id] || []).push(m.name || 'Unnamed'); });
+        var h = '<div class="sd-fc-photos"><div class="sd-fc-sub">'
+            + 'Micrographs</div><div class="sd-fc-thumbs">';
+        ms.forEach(function(m, i) {
+            var name = m.name || 'Micrograph ' + (i + 1);
+            var line2 = m.parent ? 'inside ' + (m.parent.name || 'another micrograph')
+                      : (m.width && m.height ? m.width + ' × ' + m.height + ' px' : '');
+            h += '<button type="button" class="sd-fc-thumb" data-i="' + i + '"' + (i >= FC_THUMBS_SHOWN ? ' hidden' : '') + '>'
+                + (m.has_image ? '<img loading="lazy" alt="" src="' + escapeHtml(microImgSrc(card, m, 't')) + '">'
+                               : '<span class="sd-fc-thumb-none">No picture on the server</span>')
+                + '<span class="sd-fc-thumb-cap">' + escapeHtml(name)
+                + (m.image_type ? '<small>' + escapeHtml(m.image_type) + '</small>' : '')
+                + (line2 ? '<small>' + escapeHtml(line2) + '</small>' : '')
+                + '</span></button>';
+        });
+        h += '</div>';
+        if (ms.length > FC_THUMBS_SHOWN) h += '<button type="button" class="sd-fc-more">Show all ' + ms.length + ' micrographs</button>';
+        if (c.micrographs > ms.length) h += '<div class="sd-fc-note">The first ' + ms.length + ' of ' + c.micrographs + ' are listed here. StraboMicro has them all.</div>';
+        h += '</div>';
+        var $box = part('micrographs');
+        $box.innerHTML = h;
+        var items = ms.map(function(m, i) {
+            var rows = [];
+            if (m.image_type) rows.push(['Image type', m.image_type]);
+            if (m.width && m.height) rows.push(['Size', m.width + ' × ' + m.height + ' px']);
+            if (m.px_per_cm && m.width) rows.push(['Width of view', fmtLength(m.width / m.px_per_cm)]);
+            var sits = [];
+            if (m.parent) sits.push('Inside ' + (m.parent.name || 'another micrograph'));
+            if (kids[m.id]) sits.push('Contains ' + kids[m.id].join(', '));
+            if (sits.length) rows.push(['Where it sits', sits.join(' · ')]);
+            rows.push(['Annotated spots', String(m.spots)]);
+            if (m.instrument) rows.push(['Instrument', m.instrument]);
+            if (m.detectors && m.detectors.length) rows.push(['Detectors', m.detectors.join(', ')]);
+            if (m.lab) rows.push(['Lab', m.lab]);
+            if (link.project_name) rows.push(['Project', link.project_name + (link.dataset_name ? ' · ' + link.dataset_name : '')]);
+            return {
+                src: m.has_image ? microImgSrc(card, m, 'f') : null,
+                title: m.name || 'Micrograph ' + (i + 1),
+                subtitle: 'Micrograph of sample ' + (sample.name || sample.id),
+                rows: rows,
+                openHref: link.view_href,
+                openText: 'Open this project in StraboMicro'
+            };
+        });
+        wireThumbs($box, items);
+    }
+    // Thumbnail strip behaviour shared by photos and micrographs.
+    function wireThumbs($box, items) {
+        var more = $box.querySelector('.sd-fc-more');
+        if (more) more.addEventListener('click', function() {
+            Array.prototype.forEach.call($box.querySelectorAll('.sd-fc-thumb[hidden]'), function(b) { b.hidden = false; });
+            more.parentNode.removeChild(more);
+        });
+        Array.prototype.forEach.call($box.querySelectorAll('.sd-fc-thumb'), function(b) {
+            b.addEventListener('click', function() { openImageViewer(items, parseInt(b.getAttribute('data-i'), 10), b); });
+        });
+    }
+    function loadMicroCards() {
+        var els = $cards.querySelectorAll('.sd-mc');
+        if (!els.length) return;
+        function fillAll(cards) {
+            Array.prototype.forEach.call(els, function(el) {
+                var key = el.getAttribute('data-mc-key');
+                var link = null;
+                links.forEach(function(l) { if (l.subsystem === 'micro' && fieldCardKey(l) === key) link = l; });
+                fillMicroCard(el, link, cards && cards[key] ? cards[key] : null);
+            });
+        }
+        fetch('/samples_micro_card.php?owner=' + encodeURIComponent(sample.userpkey) + '&id=' + encodeURIComponent(sample.id),
+              {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(j) { fillAll(j && j.ok ? j.cards : null); })
+            .catch(function() { fillAll(null); });
+    }
+
     // ---- Larger image view: the picture, with its details beside it ----
     // items: [{src, title, subtitle, rows: [[label, value]], openHref, openText}]
     var iv = null;
@@ -2926,6 +3088,7 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
             + '<div class="sd-iv" role="dialog" aria-modal="true" aria-labelledby="sd-iv-title">'
             +   '<div class="sd-iv-stage">'
             +     '<img id="sd-iv-img" alt="">'
+            +     '<span class="sd-iv-none" id="sd-iv-none" hidden>The picture is not on the server.</span>'
             +     '<button type="button" class="sd-iv-nav sd-iv-prev" aria-label="Previous image">' + arrow('M15 5 L8 12 L15 19') + '</button>'
             +     '<button type="button" class="sd-iv-nav sd-iv-next" aria-label="Next image">' + arrow('M9 5 L16 12 L9 19') + '</button>'
             +     '<span class="sd-iv-count" id="sd-iv-count"></span>'
@@ -2961,7 +3124,9 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
     function showImageViewerItem() {
         var it = iv.items[iv.i], el = iv.el;
         var img = el.querySelector('#sd-iv-img');
-        img.src = it.src;
+        if (it.src) { img.src = it.src; img.style.display = ''; }
+        else { img.removeAttribute('src'); img.style.display = 'none'; }
+        el.querySelector('#sd-iv-none').hidden = !!it.src;
         img.alt = it.title || 'Image';
         el.querySelector('#sd-iv-title').textContent = it.title || 'Image';
         el.querySelector('#sd-iv-subtitle').textContent = it.subtitle || '';
@@ -3018,6 +3183,7 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
     $cards.parentNode.insertBefore($cardsEmpty, $cards.nextSibling);
     applyFilter('all');
     loadFieldCards();
+    loadMicroCards();
 
     // ---- Collaborator-management modal ----
     var $cmModal     = document.getElementById('cm-modal-overlay');
