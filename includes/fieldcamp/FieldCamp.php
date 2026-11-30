@@ -43,6 +43,17 @@ class FieldCamp
 
 	const DELIVERIES = array('shared', 'per_student');
 
+	/**
+	 * Field Project Wizard (2026-11-30): the same wizard without accounts, for any user. A row of
+	 * fieldcamp with kind 'project' is one person's own prepared project: no camp accounts, no student
+	 * work, no co-instructors; its package is offered to its owner's own account at sign-in
+	 * (FieldCampPackage::preparedProjects). Open to every account but the dedicated camp accounts.
+	 */
+	const KINDS = array('camp', 'project');
+
+	/** Most prepared projects one account may hold at a time (deleting one makes room). Provisional. */
+	const MAX_PROJECTS = 10;
+
 	private static $tablesChecked = null;
 
 	// -------------------------------------------------------------------
@@ -65,6 +76,48 @@ class FieldCamp
 	public static function isAdmin($userpkey)
 	{
 		return (int)$userpkey === self::ADMIN_USERPKEY;
+	}
+
+	private static $kindChecked = null;
+
+	/** True once fieldcamp.kind exists (sql/fieldcamp.sql, 2026-11-30); without it there is no Field Project Wizard. */
+	public static function projectsInstalled($db)
+	{
+		if (self::$kindChecked === null) {
+			$n = (int)$db->get_var_prepared("select count(*) from information_schema.columns
+				where table_name = 'fieldcamp' and column_name = 'kind'", array());
+			self::$kindChecked = ($n > 0);
+		}
+		return self::$kindChecked;
+	}
+
+	/** Is this row a Field Project Wizard project (one person's own), not a field camp? */
+	public static function isProject($camp)
+	{
+		return $camp && (string)($camp->kind ?? 'camp') === 'project';
+	}
+
+	/** 'project' or 'camp'. */
+	public static function kindOf($camp)
+	{
+		return self::isProject($camp) ? 'project' : 'camp';
+	}
+
+	/**
+	 * May this account use the Field Project Wizard? Every signed-in account, except the dedicated camp
+	 * accounts (they get their camp's project and belong to the instructor).
+	 */
+	public static function canUseProjects($db, $userpkey)
+	{
+		$userpkey = (int)$userpkey;
+		if ($userpkey <= 0 || !$db || !self::installed($db) || !self::projectsInstalled($db)) return false;
+		return !self::isCampAccount($db, $userpkey);
+	}
+
+	/** May this account start a new one of this kind? */
+	public static function canStart($db, $userpkey, $kind)
+	{
+		return $kind === 'project' ? self::canUseProjects($db, $userpkey) : self::canSetUp($db, $userpkey);
 	}
 
 	/**
@@ -128,6 +181,8 @@ class FieldCamp
 	 */
 	public static function canRun($db, $camp, $userpkey)
 	{
+		// A Field Project Wizard project: its owner (any account that may use that wizard), or the admin.
+		if (self::isProject($camp)) return self::canManage($camp, $userpkey) && self::canUseProjects($db, $userpkey);
 		return self::canManage($camp, $userpkey) && self::canSetUp($db, $userpkey);
 	}
 
@@ -230,7 +285,47 @@ class FieldCamp
 		$rows = $db->get_results_prepared("
 			select fc.*, (select email from users where pkey = fc.owner_user_pkey) as owner_email,
 				(select count(*) from fieldcamp_account fa where fa.fieldcamp_pkey = fc.pkey and fa.removed_date = fc.deleted_date) as accountcount
-			from fieldcamp fc where fc.deleted_date is not null order by fc.deleted_date desc", array());
+			from fieldcamp fc where fc.deleted_date is not null" . self::kindSql($db, 'camp') . " order by fc.deleted_date desc", array());
+		return $rows ? $rows : array();
+	}
+
+	/** " and fc.kind = '...'" once the column exists ('' before: every row is a camp then). */
+	private static function kindSql($db, $kind)
+	{
+		return self::projectsInstalled($db) ? " and fc.kind = '" . ($kind === 'project' ? 'project' : 'camp') . "'" : "";
+	}
+
+	// -------------------------------------------------------------------
+	// Field Project Wizard: one person's own prepared projects
+	// -------------------------------------------------------------------
+
+	/** The live prepared projects of an account, newest first. */
+	public static function listProjects($db, $userpkey)
+	{
+		if (!self::projectsInstalled($db)) return array();
+		$rows = $db->get_results_prepared("
+			select fc.*, 0 as accountcount, 0 as inactivecount
+			from fieldcamp fc
+			where fc.kind = 'project' and fc.owner_user_pkey = $1 and fc.deleted_date is null
+			order by fc.created_date desc, fc.pkey desc", array((int)$userpkey));
+		return $rows ? $rows : array();
+	}
+
+	/** How many live prepared projects an account holds (against MAX_PROJECTS). */
+	public static function countProjects($db, $userpkey)
+	{
+		if (!self::projectsInstalled($db)) return 0;
+		return (int)$db->get_var_prepared("select count(*) from fieldcamp
+			where kind = 'project' and owner_user_pkey = $1 and deleted_date is null", array((int)$userpkey));
+	}
+
+	/** Deleted prepared projects, newest first, for the admin's restore list. */
+	public static function listDeletedProjects($db)
+	{
+		if (!self::projectsInstalled($db) || !self::canDeleteCamps($db)) return array();
+		$rows = $db->get_results_prepared("
+			select fc.*, (select email from users where pkey = fc.owner_user_pkey) as owner_email, 0 as accountcount
+			from fieldcamp fc where fc.deleted_date is not null and fc.kind = 'project' order by fc.deleted_date desc", array());
 		return $rows ? $rows : array();
 	}
 
@@ -246,7 +341,10 @@ class FieldCamp
 		if (!self::canDeleteCamps($db)) return "Field camps cannot be deleted on this server yet.";
 		require_once __DIR__ . '/FieldCampTiles.php';
 		$tiles = FieldCampTiles::installed($db);
-		if ($tiles && FieldCampTiles::isBuilding($camp)) return "The offline maps of this camp are being built. Delete the camp when the build is done.";
+		if ($tiles && FieldCampTiles::isBuilding($camp)) {
+			return self::isProject($camp) ? "The offline maps of this project are being built. Delete it when the build is done."
+				: "The offline maps of this camp are being built. Delete the camp when the build is done.";
+		}
 		$when = $db->get_var_prepared("select now()", array());
 		foreach (self::listAccounts($db, $camp->pkey) as $a) self::removeAccount($db, $neodb, $camp, (int)$a->user_pkey, $when);
 		if ($tiles) {
@@ -291,6 +389,7 @@ class FieldCamp
 		$where = self::isAdmin($userpkey) ? "true"
 			: "($own or exists (select 1 from fieldcamp_viewer fv where fv.fieldcamp_pkey = fc.pkey and fv.user_pkey = $1))";
 		if (self::canDeleteCamps($db)) $where .= " and fc.deleted_date is null";
+		$where .= self::kindSql($db, 'camp');   // Field Project Wizard projects have their own list (listProjects)
 		$params = self::isAdmin($userpkey) ? array() : array((int)$userpkey);
 		$rows = $db->get_results_prepared("
 			select fc.*,
@@ -329,11 +428,12 @@ class FieldCamp
 
 		$accounts = (int)($camp->accountcount ?? 0); $inactive = (int)($camp->inactivecount ?? 0);
 		$missing = array();
+		$project = self::isProject($camp);   // no accounts: ready once it has a study area and its offline maps
 		if ($camp->bbox_west === null || $camp->bbox_west === '') $missing[] = 'no study area yet';
-		if ($accounts === 0) $missing[] = 'no accounts yet';
+		if (!$project && $accounts === 0) $missing[] = 'no accounts yet';
 		if ($missing) return array('key' => 'setup', 'label' => 'Setting up', 'note' => ucfirst(implode(', ', $missing)));
 
-		if ($inactive === $accounts) return array('key' => 'closed', 'label' => 'Closed', 'note' => 'All accounts are deactivated');
+		if (!$project && $inactive === $accounts) return array('key' => 'closed', 'label' => 'Closed', 'note' => 'All accounts are deactivated');
 
 		if ($tiles) {
 			$layers = FieldCampTiles::campLayers($db, $camp);
@@ -350,25 +450,31 @@ class FieldCamp
 	 * Check the Basics step.
 	 * @return array [clean values, list of problems]
 	 */
-	public static function validateBasics($in)
+	public static function validateBasics($in, $kind = 'camp')
 	{
 		$errors = array();
 		$name = trim((string)($in['camp_name'] ?? ''));
 		$project = trim((string)($in['project_name'] ?? ''));
 		$year = trim((string)($in['camp_year'] ?? ''));
+		if ($kind === 'project') {
+			// One name, no year: the row's camp name is the project name, its year the year it was made.
+			$name = $project !== '' ? $project : 'x';
+			$year = preg_match('/^\d{4}$/', $year) ? $year : date('Y');
+		}
 		$start = trim((string)($in['start_date'] ?? ''));
 		$end = trim((string)($in['end_date'] ?? ''));
 
 		if ($name === '') $errors[] = "Enter a name for the field camp.";
 		elseif (mb_strlen($name) > 120) $errors[] = "The field camp name is too long (120 characters at most).";
 
-		if ($project === '') $errors[] = "Enter the project name students will see in StraboField.";
+		if ($project === '') $errors[] = $kind === 'project' ? "Enter a name for the project." : "Enter the project name students will see in StraboField.";
 		elseif (mb_strlen($project) > 120) $errors[] = "The project name is too long (120 characters at most).";
 
 		if (!preg_match('/^\d{4}$/', $year) || (int)$year < 2000 || (int)$year > 2100) {
 			$errors[] = "Enter the year of the camp (four digits).";
 		}
 
+		if ($kind === 'project') $name = $project;
 		foreach (array('start' => $start, 'end' => $end) as $label => $value) {
 			if ($value !== '' && !self::isDate($value)) $errors[] = "The $label date is not a valid date.";
 		}
@@ -387,9 +493,17 @@ class FieldCamp
 	}
 
 	/** @return int the new camp's pkey */
-	public static function createCamp($db, $ownerpkey, $clean)
+	public static function createCamp($db, $ownerpkey, $clean, $kind = 'camp')
 	{
 		$pkey = (int)$db->get_var_prepared("select nextval('fieldcamp_pkey_seq')", array());
+		if ($kind === 'project') {
+			$db->prepare_query("
+				insert into fieldcamp (pkey, owner_user_pkey, camp_name, camp_year, start_date, end_date, project_name, kind)
+				values ($1, $2, $3, $4, $5, $6, $7, 'project')
+				", array($pkey, (int)$ownerpkey, $clean['camp_name'], $clean['camp_year'],
+					$clean['start_date'], $clean['end_date'], $clean['project_name']));
+			return $pkey;
+		}
 		$db->prepare_query("
 			insert into fieldcamp (pkey, owner_user_pkey, camp_name, camp_year, start_date, end_date, project_name)
 			values ($1, $2, $3, $4, $5, $6, $7)
@@ -447,7 +561,7 @@ class FieldCamp
 		$list = json_decode((string)$in['areas_json'], true);
 		if (!is_array($list) || !array_is_list($list)) return array(array(), array("The study areas could not be read. Please try again."));
 		if (!$list) return array(array(), array("Draw at least one study area on the map."));
-		if (count($list) > self::MAX_AREAS) return array(array(), array("A camp can have at most " . self::MAX_AREAS . " study areas."));
+		if (count($list) > self::MAX_AREAS) return array(array(), array("There can be at most " . self::MAX_AREAS . " study areas."));
 		$out = array(); $errors = array();
 		foreach ($list as $i => $a) {
 			if (!is_array($a)) return array(array(), array("The study areas could not be read. Please try again."));
