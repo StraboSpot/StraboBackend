@@ -226,6 +226,8 @@ if (!$notFound) {
         if ($l['subsystem'] === 'field') {
             if (!empty($meta['dataset_id'])) {
                 $l['view_href'] = '/StraboFieldDatasetDetail/?dataset_id=' . rawurlencode((string)$meta['dataset_id']);
+                // Open on the sample's own spot (the dataset page selects and zooms to it).
+                if (ctype_digit((string)$l['reference_id'])) $l['view_href'] .= '&spot_id=' . $l['reference_id'];
             }
         } elseif ($l['subsystem'] === 'micro') {
             $sid = isset($meta['project_strabo_id']) ? $meta['project_strabo_id'] : null;
@@ -926,6 +928,155 @@ include("includes/mheader.php");
 .sd-view-btn-disabled:hover {
     background: rgba(255,255,255,0.08);
     color: rgba(255,255,255,0.45);
+}
+
+/* ---- StraboField card: map, counts, photos (2026-11-29) ---- */
+.sd-card-what { color: rgba(255,255,255,0.62); }
+.sd-fc-row { display: flex; flex-wrap: wrap; gap: 1.2em 1.5em; }
+.sd-fc-mapcol { flex: 0 0 260px; max-width: 100%; }
+.sd-fc-map {
+    height: 180px;
+    border-radius: 5px;
+    background: rgba(255,255,255,0.07);
+    overflow: hidden;
+    position: relative;
+}
+.sd-fc-map .sd-fc-wait {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    text-align: center; padding: 0 1em;
+    font-size: 0.85em; color: rgba(255,255,255,0.62);
+}
+.sd-fc-map .ol-zoom { top: 6px; left: 6px; }
+.sd-fc-coords { font-size: 0.82em; color: rgba(255,255,255,0.66); margin-top: 0.35em; }
+.sd-fc-info { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 0.9em; }
+.sd-fc-sub {
+    font-size: 0.78em; letter-spacing: 0.06em; text-transform: uppercase;
+    color: rgba(255,255,255,0.62); font-weight: 600; margin-bottom: 0.45em;
+}
+.sd-fc-counts { display: flex; flex-wrap: wrap; gap: 0.7em 1.7em; }
+.sd-fc-count { display: flex; flex-direction: column; min-width: 5.2em; }
+.sd-fc-count b { font-size: 1.4em; font-weight: 700; color: #ffffff; line-height: 1.2; }
+.sd-fc-count.zero b { color: rgba(255,255,255,0.5); }
+.sd-fc-count span { font-size: 0.82em; color: rgba(255,255,255,0.66); }
+.sd-fc-chips { display: flex; flex-wrap: wrap; gap: 0.4em; }
+.sd-fc-chip,
+.sd-fc-chip:link,
+.sd-fc-chip:visited {
+    display: inline-block;
+    border: 1px solid rgba(255,255,255,0.22);
+    border-radius: 999px;
+    padding: 0.15em 0.8em;
+    font-size: 0.85em;
+    color: rgba(255,255,255,0.88);
+    text-decoration: none;
+}
+a.sd-fc-chip:hover, a.sd-fc-chip:focus { border-color: #e44c65; color: #ffffff; }
+.sd-fc-photos { margin-top: 1.1em; }
+.sd-fc-thumbs { display: flex; flex-wrap: wrap; gap: 0.7em; align-items: flex-start; }
+.sd-fc-thumb {
+    width: 150px;
+    padding: 0;
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 5px;
+    background: rgba(255,255,255,0.05);
+    color: #ffffff;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    overflow: hidden;
+    /* the site theme styles every button: undo what does not fit a tile */
+    height: auto; line-height: 1.35; letter-spacing: 0; text-transform: none;
+    box-shadow: none; white-space: normal;
+}
+.sd-fc-thumb:hover, .sd-fc-thumb:focus { border-color: #e44c65; background: rgba(255,255,255,0.09); box-shadow: none; }
+.sd-fc-thumb img { display: block; width: 100%; height: 105px; object-fit: cover; background: rgba(255,255,255,0.07); }
+.sd-fc-thumb-cap { display: block; padding: 0.4em 0.55em; font-size: 0.82em; overflow-wrap: anywhere; }
+.sd-fc-thumb-cap small { display: block; color: rgba(255,255,255,0.66); font-size: 0.92em; }
+.sd-fc-thumb[hidden] { display: none; }
+.sd-fc-more {
+    background: none; border: none; box-shadow: none; padding: 0; margin-top: 0.7em; height: auto;
+    color: #f2849a; font: inherit; font-size: 0.88em; cursor: pointer; text-decoration: underline;
+    text-underline-offset: 2px; letter-spacing: 0; text-transform: none; line-height: 1.4;
+}
+.sd-fc-more:hover, .sd-fc-more:focus { color: #ffffff; background: none; box-shadow: none; }
+.sd-fc-note { font-size: 0.85em; color: rgba(255,255,255,0.62); }
+
+/* ---- Larger image view (photos now; micrographs later) ---- */
+.sd-iv-overlay {
+    position: fixed; inset: 0; z-index: 10000;
+    background: rgba(8, 9, 12, 0.9);
+    display: flex; align-items: stretch; justify-content: center;
+    padding: 2.2em;
+}
+.sd-iv-overlay[hidden] { display: none; }
+.sd-iv {
+    flex: 1 1 auto; max-width: 1280px; min-width: 0;
+    background: #1c1d26;
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 8px;
+    display: flex; overflow: hidden;
+    color: #ffffff;
+}
+.sd-iv-stage {
+    flex: 1 1 auto; min-width: 0; position: relative;
+    background: #111218;
+    display: flex; align-items: center; justify-content: center;
+}
+.sd-iv-stage img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.sd-iv-count {
+    position: absolute; left: 0; right: 0; bottom: 0.7em;
+    text-align: center; font-size: 0.82em; color: rgba(255,255,255,0.75);
+    pointer-events: none; text-shadow: 0 1px 3px #000;
+}
+.sd-iv-nav, .sd-iv-close {
+    width: 44px; height: 44px; min-width: 44px; padding: 0;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.3);
+    background: rgba(28,29,38,0.85);
+    color: #ffffff;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; box-shadow: none; line-height: 1; letter-spacing: 0;
+}
+.sd-iv-nav:hover, .sd-iv-nav:focus, .sd-iv-close:hover, .sd-iv-close:focus { background: #e44c65; border-color: #e44c65; box-shadow: none; }
+.sd-iv-nav { position: absolute; top: 50%; margin-top: -22px; }
+.sd-iv-prev { left: 0.8em; }
+.sd-iv-next { right: 0.8em; }
+.sd-iv-nav[hidden] { display: none; }
+.sd-iv-side {
+    flex: 0 0 320px; box-sizing: border-box;
+    padding: 1.3em 1.4em;
+    border-left: 1px solid rgba(255,255,255,0.12);
+    display: flex; flex-direction: column; gap: 0.9em;
+    overflow-y: auto;
+}
+.sd-iv-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.8em; }
+.sd-iv-title { margin: 0; font-size: 1.25em; font-weight: 600; color: #ffffff; overflow-wrap: anywhere; line-height: 1.3; }
+.sd-iv-subtitle { margin: 0.2em 0 0 0; font-size: 0.85em; color: rgba(255,255,255,0.7); }
+.sd-iv-k {
+    display: block; font-size: 0.75em; letter-spacing: 0.05em; text-transform: uppercase;
+    color: rgba(255,255,255,0.62); font-weight: 600;
+}
+.sd-iv-v { margin: 0.1em 0 0 0; font-size: 0.92em; line-height: 1.45; overflow-wrap: anywhere; }
+.sd-iv-open,
+.sd-iv-open:link,
+.sd-iv-open:visited {
+    margin-top: auto;
+    background: #e44c65; color: #ffffff;
+    border-radius: 4px; padding: 0.7em 0.9em;
+    font-size: 0.9em; text-align: center; text-decoration: none;
+}
+.sd-iv-open:hover, .sd-iv-open:focus { background: #f06880; color: #ffffff; }
+@media (max-width: 800px) {
+    .sd-fc-mapcol { flex: 1 1 100%; }
+    .sd-fc .sd-link-card-head { flex-wrap: wrap; }
+    .sd-fc .sd-link-card-head .sd-view-btn { margin-left: 0; }
+    .sd-fc-thumb { width: calc(50% - 0.35em); }
+    .sd-iv-overlay { padding: 0.6em; }
+    .sd-iv { flex-direction: column; overflow-y: auto; }
+    .sd-iv-stage { flex: 0 0 auto; min-height: 45vh; }
+    .sd-iv-stage img { max-height: 60vh; }
+    .sd-iv-side { flex: 0 0 auto; border-left: none; border-top: 1px solid rgba(255,255,255,0.12); overflow-y: visible; }
 }
 
 .sd-empty-cards {
@@ -2451,18 +2602,19 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
     // The render contract: takes a flat list of {subsystem, reference_id, ...}
     // and emits one card per row. Swapping to card-per-subsystem + picker
     // is purely a render-layer change — links[] stays the same.
-    function renderCards(typeFilter) {
-        var visible = links.filter(function(l) {
-            return typeFilter === 'all' || l.subsystem === typeFilter;
-        });
+    // Every card is drawn once; the Type filter only shows and hides them
+    // (the Field cards hold live maps, which a redraw would throw away).
+    function renderCards() {
+        return links.map(function(l) { return renderLinkCard(l); }).join('');
+    }
+    function emptyCardsHtml(typeFilter) {
         if (!links.length) {
             if (payload.anonymous) return '<div class="sd-empty-cards">No public project links.</div>';
             return '<div class="sd-empty-cards">No subsystem links yet. Upload a Field / Micro / Experimental project that references this sample.</div>';
         }
-        if (!visible.length) {
-            return '<div class="sd-empty-cards">No ' + escapeHtml(subsystemLabel(typeFilter)) + ' links.</div>';
-        }
-        return visible.map(function(l) { return renderLinkCard(l); }).join('');
+        var n = links.filter(function(l) { return typeFilter === 'all' || l.subsystem === typeFilter; }).length;
+        if (!n) return '<div class="sd-empty-cards">No ' + escapeHtml(subsystemLabel(typeFilter)) + ' links.</div>';
+        return '';
     }
 
     function renderLinkCard(link) {
@@ -2483,12 +2635,15 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
         // window.opener (defensive — the linked pages are first-party,
         // but the rel hardening is cheap).
         var viewBtnHtml;
+        var viewText = (link.subsystem === 'field' && link.view_href && link.view_href.indexOf('spot_id=') !== -1)
+                     ? 'View this spot in StraboField' : 'View ' + label;
         if (link.view_href) {
-            viewBtnHtml = '<a class="sd-view-btn" target="_blank" rel="noopener" href="' + escapeHtml(link.view_href) + '">View ' + escapeHtml(label) + '</a>';
+            viewBtnHtml = '<a class="sd-view-btn" target="_blank" rel="noopener" href="' + escapeHtml(link.view_href) + '">' + escapeHtml(viewText) + '</a>';
         } else {
             var reason = link.view_unavailable || 'View page is not available for this link.';
-            viewBtnHtml = '<span class="sd-view-btn sd-view-btn-disabled" title="' + escapeHtml(reason) + '">View ' + escapeHtml(label) + '</span>';
+            viewBtnHtml = '<span class="sd-view-btn sd-view-btn-disabled" title="' + escapeHtml(reason) + '">' + escapeHtml(viewText) + '</span>';
         }
+        if (link.subsystem === 'field') return renderFieldCard(link, subData, viewBtnHtml);
 
         var fieldsHtml = '';
         if (link.project_name)  fieldsHtml += field('Project',    link.project_name);
@@ -2519,14 +2674,350 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
 
     var $cards = document.getElementById('sd-cards');
     var $tabs  = document.querySelectorAll('.sd-tab');
+    // ---- StraboField card (2026-11-29): the spot the sample was collected at ----
+    // Drawn at once with what the page already knows (project, dataset); the
+    // map, counts, tags, same-spot samples and photos arrive from
+    // /samples_field_card.php and are filled in afterwards.
+    function fieldCardKey(link) { return link.reference_userpkey + '|' + link.reference_id; }
+
+    function renderFieldCard(link, subData, viewBtnHtml) {
+        var fieldsHtml = '';
+        if (link.project_name) fieldsHtml += field('Project', link.project_name);
+        if (link.dataset_name) fieldsHtml += field('Dataset', link.dataset_name);
+        fieldsHtml += '<span data-fc="spotfields"></span>';
+        // The sample's own values are in Sample Metadata above: repeat one
+        // here only when StraboField holds something different.
+        var subMaterial = subData.material_type || subData.materialtype;
+        if (subMaterial && subMaterial !== sample.display_sample_type) fieldsHtml += field('Material Type', vocabLabel('material', subMaterial));
+        if (subData.sample_id_name && subData.sample_id_name !== sample.name) fieldsHtml += field('Sample Label', subData.sample_id_name);
+        var subInplace = subData.inplaceness_of_sample || subData.inplaceness;
+        var subNotes   = subData.notes || subData.sample_notes;
+        if (subInplace) fieldsHtml += field('In-place-ness', vocabLabel('inplaceness', subInplace));
+        if (subNotes)   fieldsHtml += field('Notes', subNotes);
+
+        return ''
+            + '<div class="sd-link-card sd-fc" data-subsystem="field" data-fc-key="' + escapeHtml(fieldCardKey(link)) + '">'
+            +   '<div class="sd-link-card-head">'
+            +     subsystemIcon('field')
+            +     '<span>StraboField <span class="sd-card-what">&middot; Where the sample was collected &middot; Last Updated ' + escapeHtml(fmtDate(link.modified_at)) + '</span></span>'
+            +     viewBtnHtml
+            +   '</div>'
+            +   '<div class="sd-fc-row">'
+            +     '<div class="sd-fc-mapcol">'
+            +       '<div class="sd-fc-map" data-fc="map"><span class="sd-fc-wait">Loading map&hellip;</span></div>'
+            +       '<div class="sd-fc-coords" data-fc="coords"></div>'
+            +     '</div>'
+            +     '<div class="sd-fc-info">'
+            +       '<div class="sd-link-fields">' + fieldsHtml + '</div>'
+            +       '<div data-fc="counts"><span class="sd-fc-note">Loading what was recorded at this spot&hellip;</span></div>'
+            +       '<div data-fc="tags"></div>'
+            +       '<div data-fc="siblings"></div>'
+            +     '</div>'
+            +   '</div>'
+            +   '<div data-fc="photos"></div>'
+            + '</div>';
+    }
+
+    function humanize(v) {
+        if (v == null || v === '') return '';
+        var t = String(v).replace(/_+/g, ' ').trim();
+        return t.charAt(0).toUpperCase() + t.slice(1);
+    }
+    function countHtml(n, one, many) {
+        return '<div class="sd-fc-count' + (n ? '' : ' zero') + '"><b>' + n + '</b><span>' + (n === 1 ? one : many) + '</span></div>';
+    }
+    var FC_THUMBS_SHOWN = 8;
+    var fieldMaps = [];
+
+    function fillFieldCard(el, link, card) {
+        function part(name) { return el.querySelector('[data-fc="' + name + '"]'); }
+        if (!card) {
+            // The spot is not in StraboField any more, or the lookup failed.
+            el.querySelector('.sd-fc-mapcol').style.display = 'none';
+            part('counts').innerHTML = '<span class="sd-fc-note">More about this spot could not be loaded.</span>';
+            return;
+        }
+        var sf = '';
+        if (card.spot.name) sf += field('Spot', card.spot.name);
+        if (card.spot.date) sf += field('Collected', fmtDate(card.spot.date));
+        part('spotfields').innerHTML = sf;
+
+        var c = card.counts;
+        part('counts').innerHTML = '<div class="sd-fc-sub">Recorded at this spot</div><div class="sd-fc-counts">'
+            + countHtml(c.photos, 'photo', 'photos')
+            + countHtml(c.orientations, 'orientation', 'orientations')
+            + countHtml(c.samples, 'sample', 'samples')
+            + countHtml(c.tags, 'tag', 'tags')
+            + '</div>';
+
+        if (card.tags.length) {
+            var MAX_TAGS = 12;
+            var th = card.tags.slice(0, MAX_TAGS).map(function(t) {
+                return '<span class="sd-fc-chip"' + (t.type ? ' title="' + escapeHtml(humanize(t.type)) + '"' : '') + '>' + escapeHtml(t.name) + '</span>';
+            }).join('');
+            if (card.tags.length > MAX_TAGS) th += '<span class="sd-fc-note">and ' + (card.tags.length - MAX_TAGS) + ' more</span>';
+            part('tags').innerHTML = '<div class="sd-fc-sub">Tags</div><div class="sd-fc-chips">' + th + '</div>';
+        }
+        if (card.siblings.length) {
+            part('siblings').innerHTML = '<div class="sd-fc-sub">Also collected here</div><div class="sd-fc-chips">'
+                + card.siblings.map(function(s) {
+                    var bits = [s.name || s.id];
+                    if (s.type)    bits.push(vocabLabel('material', s.type));
+                    if (s.purpose) bits.push(vocabLabel('purpose', s.purpose));
+                    return '<a class="sd-fc-chip" href="/samples/' + encodeURIComponent(s.userpkey) + '/' + encodeURIComponent(s.id) + '">'
+                        + escapeHtml(bits.join(' · ')) + '</a>';
+                }).join('') + '</div>';
+        }
+
+        // ---- Photos ----
+        if (card.photos.length) {
+            var ph = '<div class="sd-fc-photos"><div class="sd-fc-sub">'
+                + (c.photos === 1 ? '1 photo at this spot' : c.photos + ' photos at this spot') + '</div><div class="sd-fc-thumbs">';
+            card.photos.forEach(function(p, i) {
+                var title = p.title || 'Photo ' + (i + 1);
+                ph += '<button type="button" class="sd-fc-thumb" data-i="' + i + '"' + (i >= FC_THUMBS_SHOWN ? ' hidden' : '') + '>'
+                    + '<img loading="lazy" alt="" src="/pi_basemap/300/' + encodeURIComponent(p.id) + '">'
+                    + '<span class="sd-fc-thumb-cap">' + escapeHtml(title)
+                    + (p.image_type ? '<small>' + escapeHtml(humanize(p.image_type)) + '</small>' : '')
+                    + '</span></button>';
+            });
+            ph += '</div>';
+            if (card.photos.length > FC_THUMBS_SHOWN) {
+                ph += '<button type="button" class="sd-fc-more">Show all ' + card.photos.length + ' photos</button>';
+            }
+            if (c.photos > card.photos.length) {
+                ph += '<div class="sd-fc-note">The first ' + card.photos.length + ' of ' + c.photos + ' are listed here. StraboField has them all.</div>';
+            }
+            ph += '</div>';
+            var $ph = part('photos');
+            $ph.innerHTML = ph;
+            var more = $ph.querySelector('.sd-fc-more');
+            if (more) more.addEventListener('click', function() {
+                Array.prototype.forEach.call($ph.querySelectorAll('.sd-fc-thumb[hidden]'), function(b) { b.hidden = false; });
+                more.parentNode.removeChild(more);
+            });
+            var items = card.photos.map(function(p, i) {
+                var rows = [];
+                if (p.caption)    rows.push(['Caption', p.caption]);
+                if (p.image_type) rows.push(['Type', humanize(p.image_type)]);
+                if (p.width && p.height) rows.push(['Size', p.width + ' × ' + p.height + ' px']);
+                if (card.spot.name)    rows.push(['Spot', card.spot.name]);
+                if (link.project_name) rows.push(['Project', link.project_name + (link.dataset_name ? ' · ' + link.dataset_name : '')]);
+                return {
+                    src: '/pi/' + encodeURIComponent(p.id),
+                    title: p.title || 'Photo ' + (i + 1),
+                    subtitle: 'StraboField photo, sample ' + (sample.name || sample.id),
+                    rows: rows,
+                    openHref: link.view_href,
+                    openText: 'Open this spot in StraboField'
+                };
+            });
+            Array.prototype.forEach.call($ph.querySelectorAll('.sd-fc-thumb'), function(b) {
+                b.addEventListener('click', function() { openImageViewer(items, parseInt(b.getAttribute('data-i'), 10), b); });
+            });
+        }
+
+        // ---- Map ----
+        var $map = part('map'), $coords = part('coords');
+        var geom = card.geometry, note = '';
+        if (!geom && sample.latitude !== null && sample.longitude !== null) {
+            // The spot has no place on the map of its own: fall back to the sample's location.
+            geom = {type: 'Point', coordinates: [sample.longitude, sample.latitude]};
+            note = card.drawn_on === 'photo' ? 'Sample location (the spot is drawn on a photo)'
+                 : card.drawn_on === 'strat_section' ? 'Sample location (the spot is drawn on a strat section)'
+                 : 'Sample location';
+        }
+        if (!geom) {
+            $map.innerHTML = '<span class="sd-fc-wait">'
+                + (card.drawn_on === 'photo' ? 'This spot is drawn on a photo, not on the map.'
+                 : card.drawn_on === 'strat_section' ? 'This spot is drawn on a strat section, not on the map.'
+                 : 'No map location is recorded for this spot.') + '</span>';
+            return;
+        }
+        if (geom.type === 'Point') {
+            $coords.textContent = (note ? note + ': ' : '') + Number(geom.coordinates[1]).toFixed(6) + ', ' + Number(geom.coordinates[0]).toFixed(6);
+        } else {
+            $coords.textContent = note || (/Polygon/.test(geom.type) ? 'The spot is an area' : /Line/.test(geom.type) ? 'The spot is a line' : '');
+        }
+        loadOpenLayers(function(ok) {
+            if (!ok) { $map.innerHTML = '<span class="sd-fc-wait">The map could not be loaded.</span>'; return; }
+            try { drawFieldMap($map, geom); }
+            catch (e) { $map.innerHTML = '<span class="sd-fc-wait">The map could not be drawn.</span>'; }
+        });
+    }
+
+    // OpenLayers (the build the StraboField dataset page uses) is fetched only
+    // when a card has something to put on a map.
+    var olWaiting = null;
+    function loadOpenLayers(cb) {
+        if (window.ol) { cb(true); return; }
+        if (olWaiting) { olWaiting.push(cb); return; }
+        olWaiting = [cb];
+        var css = document.createElement('link');
+        css.rel = 'stylesheet';
+        css.href = 'https://cdn.jsdelivr.net/npm/ol@10.4.0/ol.css';
+        document.head.appendChild(css);
+        var js = document.createElement('script');
+        js.src = 'https://cdn.jsdelivr.net/npm/ol@10.4.0/dist/ol.js';
+        function done(ok) { var w = olWaiting; olWaiting = []; w.forEach(function(f) { f(ok); }); olWaiting = null; }
+        js.onload  = function() { done(!!window.ol); };
+        js.onerror = function() { done(false); };
+        document.head.appendChild(js);
+    }
+    function drawFieldMap($map, geom) {
+        $map.innerHTML = '';
+        $map.setAttribute('role', 'img');
+        $map.setAttribute('aria-label', 'Map with the spot marked');
+        var source = new ol.source.Vector({
+            features: new ol.format.GeoJSON().readFeatures(
+                {type: 'Feature', geometry: geom, properties: {}},
+                {featureProjection: 'EPSG:3857', dataProjection: 'EPSG:4326'})
+        });
+        var red = '#e44c65';
+        var map = new ol.Map({
+            target: $map,
+            controls: ol.control.defaults.defaults({rotate: false}),
+            // The wheel scrolls the page; zoom with the buttons, a double click or a pinch.
+            interactions: ol.interaction.defaults.defaults({mouseWheelZoom: false, altShiftDragRotate: false, pinchRotate: false}),
+            layers: [
+                new ol.layer.Tile({source: new ol.source.XYZ({
+                    url: 'https://tiles.strabospot.org/v5/mapbox.outdoors/{z}/{x}/{y}.png',
+                    attributions: '&copy; Mapbox &copy; OpenStreetMap'
+                })}),
+                new ol.layer.Vector({source: source, style: new ol.style.Style({
+                    image: new ol.style.Circle({radius: 8, fill: new ol.style.Fill({color: red}), stroke: new ol.style.Stroke({color: '#ffffff', width: 2})}),
+                    stroke: new ol.style.Stroke({color: red, width: 3}),
+                    fill: new ol.style.Fill({color: 'rgba(228, 76, 101, 0.25)'})
+                })})
+            ],
+            view: new ol.View({center: [0, 0], zoom: 2, maxZoom: 19})
+        });
+        map.getView().fit(source.getExtent(), {padding: [30, 30, 30, 30], maxZoom: 12});
+        fieldMaps.push(map);
+    }
+
+    function loadFieldCards() {
+        var els = $cards.querySelectorAll('.sd-fc');
+        if (!els.length) return;
+        function fillAll(cards) {
+            Array.prototype.forEach.call(els, function(el) {
+                var key = el.getAttribute('data-fc-key');
+                var link = null;
+                links.forEach(function(l) { if (l.subsystem === 'field' && fieldCardKey(l) === key) link = l; });
+                fillFieldCard(el, link, cards && cards[key] ? cards[key] : null);
+            });
+        }
+        fetch('/samples_field_card.php?owner=' + encodeURIComponent(sample.userpkey) + '&id=' + encodeURIComponent(sample.id),
+              {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(j) { fillAll(j && j.ok ? j.cards : null); })
+            .catch(function() { fillAll(null); });
+    }
+
+    // ---- Larger image view: the picture, with its details beside it ----
+    // items: [{src, title, subtitle, rows: [[label, value]], openHref, openText}]
+    var iv = null;
+    function buildImageViewer() {
+        var o = document.createElement('div');
+        o.className = 'sd-iv-overlay';
+        o.hidden = true;
+        var arrow = function(d) { return '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="' + d + '"></path></svg>'; };
+        o.innerHTML = ''
+            + '<div class="sd-iv" role="dialog" aria-modal="true" aria-labelledby="sd-iv-title">'
+            +   '<div class="sd-iv-stage">'
+            +     '<img id="sd-iv-img" alt="">'
+            +     '<button type="button" class="sd-iv-nav sd-iv-prev" aria-label="Previous image">' + arrow('M15 5 L8 12 L15 19') + '</button>'
+            +     '<button type="button" class="sd-iv-nav sd-iv-next" aria-label="Next image">' + arrow('M9 5 L16 12 L9 19') + '</button>'
+            +     '<span class="sd-iv-count" id="sd-iv-count"></span>'
+            +   '</div>'
+            +   '<div class="sd-iv-side">'
+            +     '<div class="sd-iv-top"><div><h2 class="sd-iv-title" id="sd-iv-title"></h2><p class="sd-iv-subtitle" id="sd-iv-subtitle"></p></div>'
+            +       '<button type="button" class="sd-iv-close" aria-label="Close">' + arrow('M6 6 L18 18 M18 6 L6 18') + '</button></div>'
+            +     '<div id="sd-iv-rows"></div>'
+            +     '<a class="sd-iv-open" id="sd-iv-open" target="_blank" rel="noopener" href="#"></a>'
+            +   '</div>'
+            + '</div>';
+        document.body.appendChild(o);
+        iv = {el: o, items: [], i: 0, opener: null, overflow: ''};
+        o.querySelector('.sd-iv-prev').addEventListener('click', function() { stepImageViewer(-1); });
+        o.querySelector('.sd-iv-next').addEventListener('click', function() { stepImageViewer(1); });
+        o.querySelector('.sd-iv-close').addEventListener('click', closeImageViewer);
+        o.addEventListener('click', function(e) { if (e.target === o) closeImageViewer(); });
+        document.addEventListener('keydown', function(e) {
+            if (!iv || iv.el.hidden) return;
+            if (e.key === 'Escape') { e.preventDefault(); closeImageViewer(); }
+            else if (e.key === 'ArrowLeft')  { e.preventDefault(); stepImageViewer(-1); }
+            else if (e.key === 'ArrowRight') { e.preventDefault(); stepImageViewer(1); }
+            else if (e.key === 'Tab') {
+                // keep the keyboard inside the dialog
+                var f = Array.prototype.filter.call(iv.el.querySelectorAll('button, a[href]'), function(n) { return !n.hidden && n.offsetParent !== null; });
+                if (!f.length) return;
+                var first = f[0], last = f[f.length - 1];
+                if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+                else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+            }
+        });
+    }
+    function showImageViewerItem() {
+        var it = iv.items[iv.i], el = iv.el;
+        var img = el.querySelector('#sd-iv-img');
+        img.src = it.src;
+        img.alt = it.title || 'Image';
+        el.querySelector('#sd-iv-title').textContent = it.title || 'Image';
+        el.querySelector('#sd-iv-subtitle').textContent = it.subtitle || '';
+        el.querySelector('#sd-iv-rows').innerHTML = (it.rows || []).map(function(r) {
+            return '<div style="margin-bottom:0.8em"><span class="sd-iv-k">' + escapeHtml(r[0]) + '</span><p class="sd-iv-v">' + escapeHtml(r[1]) + '</p></div>';
+        }).join('');
+        var open = el.querySelector('#sd-iv-open');
+        if (it.openHref) { open.href = it.openHref; open.textContent = it.openText || 'Open'; open.style.display = ''; }
+        else open.style.display = 'none';
+        var many = iv.items.length > 1;
+        el.querySelector('.sd-iv-prev').hidden = !many;
+        el.querySelector('.sd-iv-next').hidden = !many;
+        el.querySelector('#sd-iv-count').textContent = many ? (iv.i + 1) + ' of ' + iv.items.length : '';
+    }
+    function stepImageViewer(d) {
+        if (iv.items.length < 2) return;
+        iv.i = (iv.i + d + iv.items.length) % iv.items.length;
+        showImageViewerItem();
+    }
+    function openImageViewer(items, index, opener) {
+        if (!items || !items.length) return;
+        if (!iv) buildImageViewer();
+        iv.items = items;
+        iv.i = Math.max(0, Math.min(items.length - 1, index || 0));
+        iv.opener = opener || null;
+        iv.overflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        showImageViewerItem();
+        iv.el.hidden = false;
+        iv.el.querySelector('.sd-iv-close').focus();
+    }
+    function closeImageViewer() {
+        if (!iv || iv.el.hidden) return;
+        iv.el.hidden = true;
+        iv.el.querySelector('#sd-iv-img').removeAttribute('src');
+        document.body.style.overflow = iv.overflow;
+        if (iv.opener && iv.opener.focus) iv.opener.focus();
+    }
+
+    var $cardsEmpty = document.createElement('div');
     function applyFilter(type) {
         $tabs.forEach(function(b) { b.classList.toggle('active', b.getAttribute('data-type') === type); });
-        $cards.innerHTML = renderCards(type);
+        Array.prototype.forEach.call($cards.querySelectorAll('.sd-link-card'), function(c) {
+            c.style.display = (type === 'all' || c.getAttribute('data-subsystem') === type) ? '' : 'none';
+        });
+        $cardsEmpty.innerHTML = emptyCardsHtml(type);
+        // A map that was hidden has to measure itself again.
+        fieldMaps.forEach(function(m) { m.updateSize(); });
     }
     $tabs.forEach(function(b) {
         b.addEventListener('click', function() { applyFilter(b.getAttribute('data-type')); });
     });
+    $cards.innerHTML = renderCards();
+    $cards.parentNode.insertBefore($cardsEmpty, $cards.nextSibling);
     applyFilter('all');
+    loadFieldCards();
 
     // ---- Collaborator-management modal ----
     var $cmModal     = document.getElementById('cm-modal-overlay');
