@@ -87,9 +87,21 @@ function zipPdf($path) {
 	$z->close();
 	return $out;
 }
+// The PDF download is for the project's owner (or anyone, when the project is public),
+// since 2026-11-29: ask as the owner, through a session made for this one request.
 function servedPdf($pid) {
-	global $HOST;
-	return http_req('GET', "$HOST/download_micro_pdf.php?project_id=$pid")['raw'];
+	global $HOST, $db;
+	$owner = (int)$db->get_var_prepared("SELECT userpkey FROM micro_projectmetadata WHERE id = $1", array((int)$pid));
+	$sid = substr(bin2hex(random_bytes(16)), 0, 26);
+	$path = '/var/lib/php/sessions/sess_' . $sid;
+	file_put_contents($path, 'loggedin|s:3:"yes";userpkey|i:' . $owner . ';LAST_ACTIVITY|i:' . time() . ';');
+	chmod($path, 0600); @chown($path, 'www-data'); @chgrp($path, 'www-data');
+	$ch = curl_init("$HOST/download_micro_pdf.php?project_id=$pid");
+	curl_setopt_array($ch, array(CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => array('Cookie: PHPSESSID=' . $sid)));
+	$raw = curl_exec($ch);
+	curl_close($ch);
+	@unlink($path);
+	return $raw;
 }
 function zipIndex($path) {
 	$z = new ZipArchive();

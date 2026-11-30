@@ -75,12 +75,24 @@ echo "owner=$ownerPkey\n";
 // HTTP GET (these endpoints need no session)
 // -------------------------------------------------------------------------
 
-function httpGet($path) {
+// $asUser: ask as that signed-in user (the PDF download is for the project's owner,
+// or anyone when the project is public, since 2026-11-29).
+function httpGet($path, $asUser = null) {
     $bodyFile = tempnam(sys_get_temp_dir(), 'e2emi_body_');
-    $args = "-s -o " . escapeshellarg($bodyFile) . " -w '%{http_code}' " . escapeshellarg("http://localhost" . $path);
+    $cookie = '';
+    $sessFile = null;
+    if ($asUser !== null) {
+        $sid = substr(bin2hex(random_bytes(16)), 0, 26);
+        $sessFile = '/var/lib/php/sessions/sess_' . $sid;
+        file_put_contents($sessFile, 'loggedin|s:3:"yes";userpkey|i:' . (int)$asUser . ';LAST_ACTIVITY|i:' . time() . ';');
+        chmod($sessFile, 0600); @chown($sessFile, 'www-data'); @chgrp($sessFile, 'www-data');
+        $cookie = "-H " . escapeshellarg('Cookie: PHPSESSID=' . $sid) . " ";
+    }
+    $args = "-s " . $cookie . "-o " . escapeshellarg($bodyFile) . " -w '%{http_code}' " . escapeshellarg("http://localhost" . $path);
     $status = (int)shell_exec("curl $args");
     $body   = file_get_contents($bodyFile);
     @unlink($bodyFile);
+    if ($sessFile !== null) @unlink($sessFile);
     return array('status' => $status, 'body' => $body);
 }
 
@@ -233,7 +245,7 @@ try {
     $db->prepare_query("UPDATE micro_projectmetadata SET pdf_dirty=TRUE WHERE id=$1", array($projId));
     $oldMtime = filemtime("$filesDir/project.pdf");
     sleep(1);
-    $r = httpGet("/download_micro_pdf.php?project_id=$projId");
+    $r = httpGet("/download_micro_pdf.php?project_id=$projId", $ownerPkey);
     clearstatcache();
     $newMtime = filemtime("$filesDir/project.pdf");
     note("HTTP {$r['status']}, " . strlen($r['body']) . " bytes, magic=" . substr($r['body'], 0, 5));
@@ -251,7 +263,7 @@ try {
     clearstatcache();
     $cleanBefore = filemtime("$filesDir/project.pdf");
     sleep(1);
-    $r = httpGet("/download_micro_pdf.php?project_id=$projId");
+    $r = httpGet("/download_micro_pdf.php?project_id=$projId", $ownerPkey);
     clearstatcache();
     $cleanAfter = filemtime("$filesDir/project.pdf");
     note("HTTP {$r['status']}");
