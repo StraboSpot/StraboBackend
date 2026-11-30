@@ -60,10 +60,13 @@ if($_SESSION['userpkey']!=""){
 // dedicated camp accounts lose the password / email / delete entries (they
 // share one password that the instructor owns).
 $showfieldcamp = false;
+$showfieldproject = false;
 $iscampaccount = false;
 if($_SESSION['userpkey']!="" && $db){
 	require_once(__DIR__ . "/fieldcamp/FieldCamp.php");
 	$showfieldcamp = FieldCamp::canUse($db, (int)$_SESSION['userpkey']);
+	// Field Project Wizard (2026-11-30): every account but the camp accounts.
+	$showfieldproject = FieldCamp::canUseProjects($db, (int)$_SESSION['userpkey']);
 	$iscampaccount = FieldCamp::isCampAccount($db, (int)$_SESSION['userpkey']);
 }
 
@@ -221,6 +224,13 @@ if($showcollaborationsxxx){
 									<li><a href="/load_shapefile">Load Shapefile</a></li>
 									<li><a href="/load_geopackage">Load GeoPackage</a></li>
 									<li><a href="/TemplateWizard/">Field Template Wizard</a></li>
+<?php
+if($showfieldproject){
+?>
+									<li><a href="/field_project_wizard">Field Project Wizard</a></li>
+<?php
+}
+?>
 <?php
 if($showfieldcamp){
 ?>

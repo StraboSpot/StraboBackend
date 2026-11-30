@@ -12,6 +12,11 @@
  *              token, an account on the instructor list, and (except create) a
  *              camp that account may manage.
  *
+ *              Field Project Wizard (2026-11-30): the same posts serve a row of
+ *              kind 'project' (create with kind=project, Basics, study area,
+ *              maps, offline maps, rock units, delete), for its owner; the
+ *              account posts are refused for it.
+ *
  * @package    StraboSpot Web Site
  * @author     Jason Ash <jasonash@ku.edu>
  * @copyright  2026 StraboSpot
@@ -28,7 +33,9 @@ require_once __DIR__ . '/includes/fieldcamp/FieldCampTiles.php';
 
 // Changes are for whoever may set up camps. A co-instructor of someone's camp (FieldCamp::isViewer) can
 // open the wizard to look at its student work and has nothing to post here.
-if(!FieldCamp::canSetUp($db, $userpkey)){
+// Field Project Wizard (2026-11-30): the same posts for a row of kind 'project', from any account that
+// may use that wizard; which rule applies is decided per request below (FieldCamp::canStart, canRun).
+if(!FieldCamp::canSetUp($db, $userpkey) && !FieldCamp::canUseProjects($db, $userpkey)){
 	header("HTTP/1.0 404 Not Found");
 	exit("Not found.");
 }
@@ -50,20 +57,46 @@ function fc_saved($here, $step, $ok = ''){
 	fc_back($here . $goto, $goto === $step ? $ok : '');
 }
 
+// Where "back to the list" goes before a row is known: the wizard the account can open.
+$list = FieldCamp::canSetUp($db, $userpkey) ? "/field_camp_wizard" : "/field_project_wizard";
 if($_SERVER['REQUEST_METHOD'] !== 'POST'){
-	header("Location: /field_camp_wizard");
+	header("Location: $list");
 	exit();
 }
 if(!FieldCamp::tokenOk($_POST['csrf'] ?? null)){
-	fc_back("/field_camp_wizard", '', "The page had expired. Please try again.");
+	fc_back(($_POST['kind'] ?? '') === 'project' ? "/field_project_wizard" : $list, '', "The page had expired. Please try again.");
 }
 
 $action = (string)($_POST['action'] ?? '');
 
 // ---------------------------------------------------------------------------
+// Create a prepared project (Field Project Wizard)
+// ---------------------------------------------------------------------------
+if($action === 'create' && ($_POST['kind'] ?? '') === 'project'){
+	if(!FieldCamp::canStart($db, $userpkey, 'project')){
+		header("HTTP/1.0 404 Not Found");
+		exit("Not found.");
+	}
+	if(FieldCamp::countProjects($db, $userpkey) >= FieldCamp::MAX_PROJECTS){
+		fc_back("/field_project_wizard", '', "You have " . FieldCamp::MAX_PROJECTS . " prepared projects, the most an account can hold. Delete one you no longer need to make room.");
+	}
+	list($clean, $errors) = FieldCamp::validateBasics($_POST, 'project');
+	if($errors){
+		fc_back("/field_project?new=1", '', $errors, array_intersect_key($_POST,
+			array_flip(array('start_date', 'end_date', 'project_name'))));
+	}
+	$pkey = FieldCamp::createCamp($db, $userpkey, $clean, 'project');
+	fc_back("/field_project?id=$pkey&step=area", "Project created. Next, choose the study area.");
+}
+
+// ---------------------------------------------------------------------------
 // Create a camp
 // ---------------------------------------------------------------------------
 if($action === 'create'){
+	if(!FieldCamp::canStart($db, $userpkey, 'camp')){
+		header("HTTP/1.0 404 Not Found");
+		exit("Not found.");
+	}
 	list($clean, $errors) = FieldCamp::validateBasics($_POST);
 	if($errors){
 		fc_back("/field_camp?new=1", '', $errors, array_intersect_key($_POST,
@@ -81,6 +114,12 @@ if($action === 'camp_restore'){
 		header("HTTP/1.0 404 Not Found");
 		exit("Not found.");
 	}
+	$gone = FieldCamp::getCamp($db, (int)($_POST['id'] ?? 0), true);
+	if(FieldCamp::isProject($gone)){
+		$n = FieldCamp::restoreCamp($db, (int)$gone->pkey);
+		if($n === null) fc_back("/field_project_wizard?deleted=1", '', "That project is not among the deleted ones.");
+		fc_back("/field_project_wizard?deleted=1", "The prepared project \"" . $gone->project_name . "\" was restored for its owner. Its offline maps have to be built again.");
+	}
 	$n = FieldCamp::restoreCamp($db, (int)($_POST['id'] ?? 0));
 	if($n === null) fc_back("/field_camp_wizard", '', "That field camp is not among the deleted ones.");
 	fc_back("/field_camp_wizard", "Field camp restored" . ($n > 0 ? ", with $n account" . ($n === 1 ? '' : 's') . " (deactivated; reactivate them on the Accounts step)" : '')
@@ -91,16 +130,24 @@ if($action === 'camp_restore'){
 // Everything else works on one camp
 // ---------------------------------------------------------------------------
 $camp = FieldCamp::getCamp($db, (int)($_POST['id'] ?? 0));
-if(!$camp || !FieldCamp::canManage($camp, $userpkey)){
+if(!$camp || !FieldCamp::canRun($db, $camp, $userpkey)){
 	header("HTTP/1.0 404 Not Found");
 	exit("Not found.");
 }
 $id = (int)$camp->pkey;
-$here = "/field_camp?id=$id&step=";
+$isProject = FieldCamp::isProject($camp);
+$here = ($isProject ? "/field_project" : "/field_camp") . "?id=$id&step=";
+$list = $isProject ? "/field_project_wizard" : "/field_camp_wizard";
+$fcThis = $isProject ? 'project' : 'camp';
+// A project has no accounts, student work or co-instructors: those posts are not for it.
+if($isProject && !in_array($action, array('basics', 'area', 'maps_save', 'tiles_build', 'tiles_save', 'units_fetch', 'units_save', 'camp_delete'), true)){
+	header("HTTP/1.0 404 Not Found");
+	exit("Not found.");
+}
 
 if($action === 'basics'){
 
-	list($clean, $errors) = FieldCamp::validateBasics($_POST);
+	list($clean, $errors) = FieldCamp::validateBasics($_POST, $isProject ? 'project' : 'camp');
 	if($errors){
 		fc_back($here . "basics", '', $errors, array_intersect_key($_POST,
 			array_flip(array('camp_name', 'camp_year', 'start_date', 'end_date', 'project_name'))));
@@ -134,7 +181,7 @@ if($action === 'basics'){
 	if(!FieldCampPackage::installed($db) || !FieldCampTiles::installed($db)) fc_back($here . "basics");
 	if(FieldCampTiles::isBuilding($camp)){
 		if($action === 'tiles_save') fc_saved($here, "tiles");   // the running build keeps its own choice
-		fc_back($here . "tiles", '', "The tiles for this camp are being built already.");
+		fc_back($here . "tiles", '', "The tiles for this $fcThis are being built already.");
 	}
 	$layers = FieldCampTiles::campLayers($db, $camp);
 	if((string)($_POST['offline'] ?? '1') === '0'){
@@ -277,7 +324,7 @@ if($action === 'basics'){
 
 	$back = $here . "basics&delete=1" . (($_POST['from'] ?? '') === 'list' ? "&from=list" : "") . "#fcDelete";
 	if(trim((string)($_POST['confirm'] ?? '')) !== trim((string)$camp->camp_name)){
-		fc_back($back, '', "The name you typed does not match this camp. Nothing was deleted.");
+		fc_back($back, '', "The name you typed does not match this $fcThis. Nothing was deleted.");
 	}
 	require_once __DIR__ . '/includes/fieldcamp/FieldCampCopy.php';
 	$uncopied = 0;
@@ -287,7 +334,7 @@ if($action === 'basics'){
 	}
 	$problem = FieldCamp::deleteCamp($db, $neodb, $camp, $userpkey);
 	if($problem !== '') fc_back($back, '', $problem);
-	fc_back("/field_camp_wizard", "The field camp \"" . $camp->camp_name . "\" was deleted.");
+	fc_back($list, $isProject ? "The prepared project \"" . $camp->camp_name . "\" was deleted." : "The field camp \"" . $camp->camp_name . "\" was deleted.");
 
 }elseif($action === 'copy_account'){
 
@@ -325,4 +372,4 @@ if($action === 'basics'){
 
 }
 
-fc_back("/field_camp_wizard");
+fc_back($list);

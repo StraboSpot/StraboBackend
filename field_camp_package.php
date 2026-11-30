@@ -19,8 +19,9 @@ include("prepare_connections.php");
 require_once __DIR__ . '/includes/fieldcamp/FieldCamp.php';
 require_once __DIR__ . '/includes/fieldcamp/FieldCampPackage.php';
 
-$camp = FieldCamp::canSetUp($db, $userpkey) ? FieldCamp::getCamp($db, (int)($_GET['id'] ?? 0)) : null;
-if(!$camp || !FieldCamp::canManage($camp, $userpkey) || !FieldCampPackage::installed($db)){
+// canRun: a camp's owner while an instructor, a Field Project Wizard project's owner, or the admin.
+$camp = FieldCamp::getCamp($db, (int)($_GET['id'] ?? 0));
+if(!$camp || !FieldCamp::canRun($db, $camp, $userpkey) || !FieldCampPackage::installed($db)){
 	header("HTTP/1.0 404 Not Found");
 	exit("Not found.");
 }
@@ -29,7 +30,7 @@ if(!$camp || !FieldCamp::canManage($camp, $userpkey) || !FieldCampPackage::insta
 require_once __DIR__ . '/includes/fieldcamp/FieldCampTiles.php';
 if(FieldCampTiles::installed($db) && FieldCampTiles::isBuilding($camp)){
 	$_SESSION['fieldcamp_flash'] = array('ok' => '', 'err' => array("The offline maps are still being built. The package can be downloaded as soon as they are done."), 'form' => array());
-	header("Location: /field_camp?id=" . (int)$camp->pkey . "&step=package");
+	header("Location: " . (FieldCamp::isProject($camp) ? "/field_project" : "/field_camp") . "?id=" . (int)$camp->pkey . "&step=package");
 	exit();
 }
 
@@ -39,7 +40,7 @@ $result = FieldCampPackage::buildZip($db, $camp, $tmp);
 if($result['error'] !== ''){
 	@unlink($tmp);
 	$_SESSION['fieldcamp_flash'] = array('ok' => '', 'err' => array($result['error']), 'form' => array());
-	header("Location: /field_camp?id=" . (int)$camp->pkey . "&step=package");
+	header("Location: " . (FieldCamp::isProject($camp) ? "/field_project" : "/field_camp") . "?id=" . (int)$camp->pkey . "&step=package");
 	exit();
 }
 

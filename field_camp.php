@@ -24,6 +24,14 @@
  *              FieldCamp::isViewer) gets the Student work step alone, read-only
  *              ($viewOnly): no other step, no ajax answer, no copy button.
  *
+ *              Field Project Wizard (2026-11-30): a row of kind 'project'
+ *              (FieldCamp::isProject) is one person's own prepared project.
+ *              It gets the same steps without Accounts and Student work, its
+ *              own wording, and the addresses /field_project and
+ *              /field_project_wizard ($fcBase, $fcList); field_project.php
+ *              includes this file. Open to its owner (any account but a camp
+ *              account) and the admin.
+ *
  * @package    StraboSpot Web Site
  * @author     Jason Ash <jasonash@ku.edu>
  * @copyright  2026 StraboSpot
@@ -39,11 +47,10 @@ require_once __DIR__ . '/includes/fieldcamp/FieldCampPackage.php';
 require_once __DIR__ . '/includes/fieldcamp/FieldCampTiles.php';
 require_once __DIR__ . '/includes/fieldcamp/FieldCampRoster.php';
 
-if(!FieldCamp::canUse($db, $userpkey)){
-	header("HTTP/1.0 404 Not Found");
-	exit("Not found.");
-}
-
+// Which wizard. The Field Project Wizard (2026-11-30) is this page without the Accounts and Student work
+// steps, for any user: field_project.php sets $fcEntry = 'project' and includes this file. An existing
+// row says itself which it is (FieldCamp::isProject), whichever address it was opened by.
+$fcEntry = (isset($fcEntry) && $fcEntry === 'project') ? 'project' : 'camp';
 $isNew = isset($_GET['new']);
 $camp = null;
 if(!$isNew){
@@ -52,9 +59,20 @@ if(!$isNew){
 		header("HTTP/1.0 404 Not Found");
 		exit("Not found.");
 	}
-}elseif(!FieldCamp::canSetUp($db, $userpkey)){
+}elseif(!FieldCamp::canStart($db, $userpkey, $fcEntry)){
 	header("HTTP/1.0 404 Not Found");
 	exit("Not found.");
+}
+$isProject = $camp ? FieldCamp::isProject($camp) : ($fcEntry === 'project');
+$fcBase = $isProject ? '/field_project' : '/field_camp';
+$fcList = $isProject ? '/field_project_wizard' : '/field_camp_wizard';
+// Wording that differs between the two wizards.
+$fcThis = $isProject ? 'project' : 'camp';            // "this camp" / "this project"
+$fcWho = $isProject ? 'you' : 'students';             // who works in the field
+if($isNew && $isProject && FieldCamp::countProjects($db, $userpkey) >= FieldCamp::MAX_PROJECTS){
+	$_SESSION['fieldcamp_flash'] = array('ok' => '', 'err' => array("You have " . FieldCamp::MAX_PROJECTS . " prepared projects, the most an account can hold. Delete one you no longer need to make room."), 'form' => array());
+	header("Location: $fcList");
+	exit();
 }
 // A co-instructor: Student work only, nothing to change.
 $viewOnly = $camp && !FieldCamp::canRun($db, $camp, $userpkey);
@@ -66,6 +84,9 @@ if($camp && isset($_GET['ajax'])){
 	header('Content-Type: application/json');
 	if($viewOnly){
 		// Nothing here is for a co-instructor, the camp password least of all.
+		echo json_encode(array());
+	}elseif($isProject && $_GET['ajax'] !== 'build'){
+		// A project has no accounts: only the tile build answers.
 		echo json_encode(array());
 	}elseif($_GET['ajax'] === 'password'){
 		// The camp's shared password, for the eye button on the Accounts step. Only sent when asked for.
@@ -94,6 +115,7 @@ function fc_next($steps, $key){
 	if($i === false || !isset($keys[$i + 1])) return null;
 	return array($keys[$i + 1], $steps[$keys[$i + 1]]);
 }
+if($isProject){ unset($steps['accounts']); unset($steps['roster']); }
 if($viewOnly) $steps = array('roster' => 'Student work');
 $step = (string)($_GET['step'] ?? 'basics');
 if($isNew || !isset($steps[$step])) $step = $viewOnly ? 'roster' : 'basics';
@@ -161,7 +183,7 @@ $deleteAsk = ($camp && $step === 'basics' && isset($_GET['delete']) && FieldCamp
 $deleteFacts = null;
 // Opened from "Delete..." on the camp list: Cancel goes back to the list.
 $deleteFromList = ($deleteAsk && ($_GET['from'] ?? '') === 'list');
-$deleteCancel = $camp ? ($deleteFromList ? '/field_camp_wizard' : '/field_camp?id=' . (int)$camp->pkey . '&amp;step=basics') : '';
+$deleteCancel = $camp ? ($deleteFromList ? $fcList : $fcBase . '?id=' . (int)$camp->pkey . '&amp;step=basics') : '';
 if($deleteAsk){
 	require_once __DIR__ . '/includes/fieldcamp/FieldCampCopy.php';
 	$all = FieldCamp::listAccounts($db, $camp->pkey);
@@ -271,11 +293,11 @@ include("includes/fieldcamp/fieldcamp_style.php");
 	<div class="container">
 
 		<header class="major">
-			<h2><?php echo $isNew ? 'New Field Camp' : htmlspecialchars($camp->camp_name); ?></h2>
+			<h2><?php echo $isNew ? ($isProject ? 'New Field Project' : 'New Field Camp') : htmlspecialchars($camp->camp_name); ?></h2>
 		</header>
 
 		<ul class="fc-steps">
-			<li><a href="/field_camp_wizard">&laquo; All field camps</a></li>
+			<li><a href="<?php echo $fcList; ?>">&laquo; <?php echo $isProject ? 'All projects' : 'All field camps'; ?></a></li>
 <?php foreach($steps as $key => $label){ ?>
 			<li><?php
 				if($isNew && $key !== 'basics'){
@@ -283,7 +305,7 @@ include("includes/fieldcamp/fieldcamp_style.php");
 				}elseif($isNew){
 					echo '<span class="fc-step-on">' . $label . '</span>';
 				}else{
-					echo '<a href="/field_camp?id=' . (int)$camp->pkey . '&amp;step=' . $key . '"'
+					echo '<a href="' . $fcBase . '?id=' . (int)$camp->pkey . '&amp;step=' . $key . '"'
 						. ($key === $step ? ' class="fc-step-on"' : '') . '>' . $label . '</a>';
 				}
 			?></li>
@@ -334,6 +356,30 @@ if($step === 'basics'){
 			<h4>Basics</h4>
 			<form method="post" action="/field_camp_action"<?php echo $isNew ? '' : ' data-fc-save="basics"'; ?>>
 				<?php echo fc_hidden($csrf, $isNew ? 'create' : 'basics', $camp); ?>
+<?php if($isNew){ ?>
+				<input type="hidden" name="kind" value="<?php echo $isProject ? 'project' : 'camp'; ?>">
+<?php } ?>
+<?php if($isProject){ ?>
+				<div class="fc-field">
+					<label for="fcProject">Project name</label>
+					<input type="text" name="project_name" id="fcProject" maxlength="120"
+						value="<?php echo htmlspecialchars(fc_val($form, $camp, 'project_name')); ?>"
+						placeholder="e.g. Baraboo Mapping 2027">
+					<div class="fc-hint">The name of the StraboField project you will work in.</div>
+				</div>
+				<div class="fc-row">
+					<div class="fc-field">
+						<label for="fcStart">Start date (optional)</label>
+						<input type="date" name="start_date" id="fcStart"
+							value="<?php echo htmlspecialchars(fc_val($form, $camp, 'start_date')); ?>">
+					</div>
+					<div class="fc-field">
+						<label for="fcEnd">End date (optional)</label>
+						<input type="date" name="end_date" id="fcEnd"
+							value="<?php echo htmlspecialchars(fc_val($form, $camp, 'end_date')); ?>">
+					</div>
+				</div>
+<?php }else{ ?>
 				<div class="fc-field">
 					<label for="fcName">Field camp name</label>
 					<input type="text" name="camp_name" id="fcName" maxlength="120"
@@ -365,16 +411,17 @@ if($step === 'basics'){
 					<div class="fc-hint">The name of the StraboField project the students will work in.<?php
 						echo $isNew ? ' It follows the camp name and year until you change it here.' : ''; ?></div>
 				</div>
+<?php } ?>
 				<div class="fc-buttons">
 <?php if($isNew){ ?>
-					<button type="submit" class="button primary small">Create field camp</button>
+					<button type="submit" class="button primary small"><?php echo $isProject ? 'Create project' : 'Create field camp'; ?></button>
 <?php }else{ ?>
 					<button type="submit" class="button primary small" data-fc-next="area">Next: Study area</button>
 <?php } ?>
 				</div>
 			</form>
 		</div>
-<?php if($isNew){ ?>
+<?php if($isNew && !$isProject){ ?>
 		<script>
 		// A new camp: the project name follows "camp name + year" (the year is not added when the name already
 		// ends with it) until the user types a project name of their own. Emptying the field hands it back.
@@ -400,18 +447,23 @@ if($step === 'basics'){
 <?php } ?>
 <?php if(!$isNew && FieldCamp::canDeleteCamps($db)){ ?>
 		<div class="fc-panel fc-danger" id="fcDelete">
-			<h4>Delete this field camp</h4>
+			<h4><?php echo $isProject ? 'Delete this prepared project' : 'Delete this field camp'; ?></h4>
 <?php 	if(!$deleteAsk){ ?>
-			<div class="fc-mapnote">Removes the camp and all of its accounts. You are asked to confirm first, and shown what would go.</div>
+			<div class="fc-mapnote"><?php echo $isProject ? 'Removes it from this wizard, with its offline map tiles. You are asked to confirm first, and shown what would go.' : 'Removes the camp and all of its accounts. You are asked to confirm first, and shown what would go.'; ?></div>
 			<div class="fc-buttons">
-				<a href="/field_camp?id=<?php echo (int)$camp->pkey; ?>&amp;step=basics&amp;delete=1#fcDelete" class="button small">Delete this field camp...</a>
+				<a href="<?php echo $fcBase; ?>?id=<?php echo (int)$camp->pkey; ?>&amp;step=basics&amp;delete=1#fcDelete" class="button small"><?php echo $isProject ? 'Delete this prepared project...' : 'Delete this field camp...'; ?></a>
 			</div>
 <?php 	}elseif($tileStatus['status'] === 'building'){ ?>
-			<div class="fc-mapnote">The offline maps of this camp are being built right now. The camp can be deleted when the build is done.</div>
+			<div class="fc-mapnote">The offline maps of this <?php echo $fcThis; ?> are being built right now. It can be deleted when the build is done.</div>
 			<div class="fc-buttons"><a href="<?php echo $deleteCancel; ?>" class="button small">Cancel</a></div>
 <?php 	}else{ $f = $deleteFacts; ?>
 			<div class="fc-mapnote">Deleting <strong><?php echo htmlspecialchars($camp->camp_name); ?></strong> does this:</div>
 			<ul class="fc-facts">
+<?php 		if($isProject){ ?>
+				<li>It disappears from your list here, with its study area, maps, rock units and offline map tiles, and StraboField no longer offers it at sign-in.</li>
+				<li>A copy already loaded on a device stays there, and so does everything you have uploaded: your project on My Field Data is not touched.</li>
+				<li>Nothing is erased from the server: the StraboSpot team can bring it back if this turns out to be a mistake.</li>
+<?php 		}else{ ?>
 				<li>The camp disappears from your list, with its study area, maps, rock units and offline map tiles.</li>
 <?php 		if($f['accounts'] > 0){ ?>
 				<li><strong><?php echo (int)$f['accounts']; ?> account<?php echo $f['accounts'] === 1 ? '' : 's'; ?></strong> <?php echo $f['accounts'] === 1 ? 'is' : 'are'; ?> closed for good<?php
@@ -425,6 +477,7 @@ if($step === 'basics'){
 <?php 		} ?>
 				<li>Copies of student work in <?php echo $ownsCamp ? 'your own account' : "the camp owner's account"; ?> are kept.</li>
 				<li>Nothing is erased from the server: the StraboSpot team can bring the camp and its accounts back if this turns out to be a mistake.</li>
+<?php 		} ?>
 			</ul>
 			<form method="post" action="/field_camp_action" data-fc-confirm="<?php echo htmlspecialchars(trim((string)$camp->camp_name)); ?>">
 				<?php echo fc_hidden($csrf, 'camp_delete', $camp); ?>
@@ -435,16 +488,16 @@ if($step === 'basics'){
 				<div class="fc-flash-err">
 					<strong><?php echo (int)$f['uncopied']; ?> account<?php echo $f['uncopied'] === 1 ? ' holds' : 's hold'; ?> work that has not been copied to <?php echo $ownsCamp ? 'you' : 'the owner'; ?></strong>
 					(or that has changed since the copy). Copy it first:
-					<a href="/field_camp?id=<?php echo (int)$camp->pkey; ?>&amp;step=roster">go to Student work</a>.
+					<a href="<?php echo $fcBase; ?>?id=<?php echo (int)$camp->pkey; ?>&amp;step=roster">go to Student work</a>.
 					<div style="margin-top:0.5em;"><input type="checkbox" name="nocopy" value="1" id="fcDelNoCopy" data-fc-need><label for="fcDelNoCopy">I do not need this work</label></div>
 				</div>
 <?php 		} ?>
 				<div class="fc-field">
-					<label for="fcDelConfirm">To confirm, type the name of this camp: <strong><?php echo htmlspecialchars($camp->camp_name); ?></strong></label>
+					<label for="fcDelConfirm">To confirm, type the name of this <?php echo $fcThis; ?>: <strong><?php echo htmlspecialchars($camp->camp_name); ?></strong></label>
 					<input type="text" name="confirm" id="fcDelConfirm" autocomplete="off" data-fc-typed>
 				</div>
 				<div class="fc-buttons">
-					<button type="submit" class="button primary small">Delete this field camp</button>
+					<button type="submit" class="button primary small"><?php echo $isProject ? 'Delete this prepared project' : 'Delete this field camp'; ?></button>
 					<a href="<?php echo $deleteCancel; ?>" class="button small">Cancel</a>
 				</div>
 			</form>
@@ -482,15 +535,15 @@ if($step === 'area'){
 		<div class="fc-panel">
 			<h4>Study areas</h4>
 			<div class="fc-mapnote">
-				Move and zoom the map to where the camp will work, then click <strong>Add a study area</strong> and drag a box
-				around it. A camp can have up to <?php echo FieldCamp::MAX_AREAS; ?> study areas, for example the mapping area and the
+				Move and zoom the map to where <?php echo $isProject ? 'you' : 'the camp'; ?> will work, then click <strong>Add a study area</strong> and drag a box
+				around it. A <?php echo $fcThis; ?> can have up to <?php echo FieldCamp::MAX_AREAS; ?> study areas, for example the mapping area and the
 				places of day trips; the maps, offline tiles and rock units cover all of them. To move a box, drag it. To change its
 				size, drag a corner or the middle of a side.
 			</div>
 			<div class="fc-buttons" style="margin-bottom:0.75em;">
 				<button type="button" class="button small" id="fcDrawBtn">Add a study area</button>
 				<span class="fc-small" id="fcDrawHint" style="display:none;">Drag a box on the map: press where one corner should be and let go at the opposite corner.</span>
-				<span class="fc-small" id="fcAreaFull" style="display:none;">This camp has <?php echo FieldCamp::MAX_AREAS; ?> study areas, the most it can have. Delete one to add another.</span>
+				<span class="fc-small" id="fcAreaFull" style="display:none;">This <?php echo $fcThis; ?> has <?php echo FieldCamp::MAX_AREAS; ?> study areas, the most it can have. Delete one to add another.</span>
 			</div>
 			<div id="fcMap" class="fc-map"></div>
 			<form method="post" action="/field_camp_action" id="fcAreaForm" data-fc-save="area">
@@ -779,12 +832,12 @@ if($step === 'maps'){
 			<div class="fc-mapnote">
 				Maps that cover <?php echo $theArea; ?>: your own from <a href="/geotiff">My Maps</a>, and maps other people have
 				made public on <a href="/publicmaps" target="_blank" rel="noopener">Public Maps</a>. Each map you select is
-				added to the students' project as a custom map, under the title you give it here.
-				<?php echo $ownsCamp ? '' : 'These are the maps of the owner of the camp.'; ?>
+				added to the <?php echo $isProject ? '' : "students' "; ?>project as a custom map, under the title you give it here.
+				<?php echo $ownsCamp ? '' : 'These are the maps of the owner of the ' . $fcThis . '.'; ?>
 			</div>
 <?php if(!$hasArea){ ?>
 			<div class="fc-small" style="margin-bottom:0.75em;">No study area is saved yet, so every map of your own is listed and no public maps.
-				<a href="/field_camp?id=<?php echo (int)$camp->pkey; ?>&amp;step=area">Choose the study area</a> to see which maps cover it.</div>
+				<a href="<?php echo $fcBase; ?>?id=<?php echo (int)$camp->pkey; ?>&amp;step=area">Choose the study area</a> to see which maps cover it.</div>
 <?php } ?>
 <?php if(!$myMaps){ ?>
 			<div class="fc-mapnote" style="margin:0;">No map covers <?php echo $theArea; ?>, and there are no maps in My Maps yet.
@@ -856,7 +909,7 @@ if($step === 'maps'){
 <?php }else{ ?>
 <?php $next = fc_next($steps, 'maps'); ?>
 			<div class="fc-buttons" style="margin-top:1em;">
-				<a href="/field_camp?id=<?php echo (int)$camp->pkey; ?>&amp;step=<?php echo $next[0]; ?>" class="button small">Next: <?php echo $next[1]; ?></a>
+				<a href="<?php echo $fcBase; ?>?id=<?php echo (int)$camp->pkey; ?>&amp;step=<?php echo $next[0]; ?>" class="button small">Next: <?php echo $next[1]; ?></a>
 			</div>
 <?php } ?>
 		</div>
@@ -877,7 +930,7 @@ if($step === 'tiles'){
 			<h4>Offline maps</h4>
 			<div class="fc-mapnote">Choose the study area first. The offline maps are made for that area.</div>
 			<div class="fc-buttons">
-				<a href="/field_camp?id=<?php echo (int)$camp->pkey; ?>&amp;step=area" class="button primary small">Go to Study area</a>
+				<a href="<?php echo $fcBase; ?>?id=<?php echo (int)$camp->pkey; ?>&amp;step=area" class="button primary small">Go to Study area</a>
 			</div>
 		</div>
 <?php }else{ ?>
@@ -885,7 +938,7 @@ if($step === 'tiles'){
 			<h4>Offline maps</h4>
 			<div class="fc-mapnote">
 				Map tiles that go into the project package, so the maps work in the field without a connection. Choose
-				the maps and how far students can zoom in. Each deeper zoom level shows more detail and takes about four
+				the maps and how far <?php echo $fcWho; ?> can zoom in. Each deeper zoom level shows more detail and takes about four
 				times the tiles.
 			</div>
 
@@ -951,7 +1004,7 @@ if($step === 'tiles'){
 						<option value="<?php echo $z; ?>"<?php echo $z === (int)$tileZoom ? ' selected' : ''; ?>>Zoom <?php echo $z; ?> (1:<?php echo number_format($tileScales[$z]); ?>)</option>
 <?php } ?>
 					</select>
-					<span class="fc-small">The closest view students get without a connection. Each deeper zoom shows more detail and
+					<span class="fc-small">The closest view <?php echo $fcWho; ?> get without a connection. Each deeper zoom shows more detail and
 						takes about four times the tiles. A map stops at its own deepest zoom; a map can also have a zoom of its own below.</span>
 				</div>
 
@@ -980,12 +1033,12 @@ if($step === 'tiles'){
 <?php } ?>
 				</div>
 <?php if(count($tileLayers) === count(FieldCampTiles::BASEMAPS)){ ?>
-				<div class="fc-small" style="margin-top:0.5em;">Custom maps selected on the <a href="/field_camp?id=<?php echo (int)$camp->pkey; ?>&amp;step=maps">Maps</a> step are listed here too.</div>
+				<div class="fc-small" style="margin-top:0.5em;">Custom maps selected on the <a href="<?php echo $fcBase; ?>?id=<?php echo (int)$camp->pkey; ?>&amp;step=maps">Maps</a> step are listed here too.</div>
 <?php } ?>
 				<div class="fc-small" id="fcTileWhy" style="margin-top:0.5em;"></div>
 
 				<div class="fc-maphead">Preview</div>
-				<div class="fc-small" style="margin-bottom:0.5em;">The closest view students will have without a connection, on
+				<div class="fc-small" style="margin-bottom:0.5em;">The closest view <?php echo $fcWho; ?> will have without a connection, on
 					<strong id="fcTilePreviewName"></strong> at zoom <strong id="fcTilePreviewZoom"></strong>. <?php echo count($campAreaList) > 1 ? "The outlines are the study areas; tiles are saved for everything inside them." : "The outline is the study area; tiles are saved for everything inside it."; ?></div>
 				<div id="fcTileMap" class="fc-map" style="height:420px;"></div>
 
@@ -1164,7 +1217,7 @@ if($step === 'package'){
 		<div class="fc-panel">
 			<h4>Project package</h4>
 			<div class="fc-mapnote">
-				One file that sets up the project on a student's device. It is the same kind of file StraboField makes
+				One file that sets up the project on <?php echo $isProject ? 'your device' : "a student's device"; ?>. It is the same kind of file StraboField makes
 				with "Backup", "Save &amp; Zip", so it loads the same way.
 			</div>
 			<div class="strabotable" style="margin-left:0px;">
@@ -1172,7 +1225,7 @@ if($step === 'package'){
 					<tr><td>Project name</td><td><?php echo htmlspecialchars($camp->project_name); ?></td></tr>
 					<tr><td>Dataset</td><td>Default (empty)</td></tr>
 					<tr><td>Geologic unit tags</td><td><?php echo (int)$packageTags; ?><?php
-						echo $packageTags === 0 ? ' &nbsp; <a href="/field_camp?id=' . (int)$camp->pkey . '&amp;step=units">Choose rock units</a>' : ''; ?></td></tr>
+						echo $packageTags === 0 ? ' &nbsp; <a href="' . $fcBase . '?id=' . (int)$camp->pkey . '&amp;step=units">Choose rock units</a>' : ''; ?></td></tr>
 					<tr><td>Custom maps</td><td><?php echo count($packageMaps); ?><?php
 						$t = array(); foreach($packageMaps as $m){ $t[] = htmlspecialchars($m->title); }
 						echo $t ? ': ' . implode(', ', $t) : ''; ?></td></tr>
@@ -1193,14 +1246,14 @@ if($step === 'package'){
 						}else{
 							echo 'None';
 						}
-						if(isset($steps['tiles'])) echo ' &nbsp; <a href="/field_camp?id=' . (int)$camp->pkey . '&amp;step=tiles">Offline maps</a>';
+						if(isset($steps['tiles'])) echo ' &nbsp; <a href="' . $fcBase . '?id=' . (int)$camp->pkey . '&amp;step=tiles">Offline maps</a>';
 					?></td></tr>
 				</table>
 			</div>
 <?php
 	// The offline maps decide what the download button offers: wait while they are built, and say so
 	// plainly when the package would come without them or with older ones.
-	$tilesUrl = '/field_camp?id=' . (int)$camp->pkey . '&amp;step=tiles';
+	$tilesUrl = $fcBase . '?id=' . (int)$camp->pkey . '&amp;step=tiles';
 	if($tileStatus['status'] === 'building'){ ?>
 			<div class="fc-buttons" style="margin-top:1em;">
 				<button type="button" class="button primary small" id="fcPackageWait" disabled>Download the project package</button>
@@ -1224,12 +1277,52 @@ if($step === 'package'){
 			</div>
 <?php } ?>
 			<div class="fc-small" style="margin-top:1em;">
+<?php if($isProject){ ?>
+				The package always holds what is saved on the other steps. If you change the rock units or maps after
+				loading it, load it again: a device that already holds the project keeps the older version until then.
+<?php }else{ ?>
 				The package always holds what is saved on the other steps at the moment you download it. If you change the
 				rock units or maps after students have loaded it, download it again; devices that already hold the project
 				keep the older version.
+<?php } ?>
 			</div>
 		</div>
 
+<?php if($isProject){ ?>
+		<div class="fc-panel" id="fcPackageHowTo">
+			<h4>Getting the project onto your device</h4>
+			<div class="fc-maphead">StraboField offers it when you sign in</div>
+			<ol class="fc-steps-list">
+				<li><strong>Sign in to StraboField</strong> on your device with this account. If you are signed in already, the
+					project is offered the next time the app checks your account.</li>
+				<li>StraboField says that <strong><?php echo htmlspecialchars($camp->project_name); ?></strong> has been prepared
+					on the website and asks whether to download it.</li>
+				<li>One tap downloads the package and loads it: project, unit tags, custom maps and offline maps. With offline
+					maps the download can be large, so do this on a good connection before you leave for the field.</li>
+			</ol>
+			<div class="fc-maphead">If StraboField does not ask: load the package by hand</div>
+			<div class="fc-mapnote">
+				A version of StraboField from before this feature does not ask. The package loads the same way a backup does.
+			</div>
+			<ol class="fc-steps-list">
+				<li><strong>Download the package</strong> with the button above. It is one .zip file. Do not unzip it.</li>
+				<li><strong>Send it to your device.</strong> From a Mac, AirDrop it to the iPad and choose "Save to Files" when the
+					iPad asks what to do with it. Any other way of getting a file onto the device works too: a cloud folder, a link, a cable.</li>
+				<li><strong>Load it in StraboField</strong>, signed in with this account. Open the main menu, choose StraboField
+					Projects and, under "Load a Project", choose <strong>Import</strong>. Pick the .zip file, then choose
+					<strong>Unzip and Save</strong>.</li>
+				<li><strong>Open the project.</strong> Choose "Go to saved projects" and open
+					<strong><?php echo htmlspecialchars($camp->project_name); ?></strong>.</li>
+			</ol>
+			<div class="fc-maphead">Before you go out</div>
+			<div class="fc-mapnote" style="margin-bottom:0;">
+				Check that the geologic unit tags are there, the custom maps are listed, and the offline maps show with the
+				connection switched off. Stay signed in while you are in the field: signing out removes the offline maps from the
+				device and can lose work that has not been uploaded. The project shows on
+				<a href="/my_field_data">My Field Data</a> after your first upload from StraboField.
+			</div>
+		</div>
+<?php }else{ ?>
 		<div class="fc-panel" id="fcPackageHowTo">
 			<h4>Getting the project onto the students' devices</h4>
 			<div class="fc-mapnote">
@@ -1242,7 +1335,7 @@ if($step === 'package'){
 					what to do with it. Any other way of getting a file onto the device works too: a shared cloud folder, a link, a cable.
 					With offline maps the file can be large, so do this on a good connection before the camp leaves for the field.</li>
 				<li><strong>Sign in to StraboField on the device</strong> with that student's camp account: the username from the
-					<a href="/field_camp?id=<?php echo (int)$camp->pkey; ?>&amp;step=accounts">Accounts</a> step and the camp password.
+					<a href="<?php echo $fcBase; ?>?id=<?php echo (int)$camp->pkey; ?>&amp;step=accounts">Accounts</a> step and the camp password.
 					Sign in before loading the package, and stay signed in for the whole camp: signing out removes the offline maps
 					from the device and can lose work that has not been uploaded.</li>
 				<li><strong>Load the package in StraboField.</strong> Open the main menu, choose StraboField Projects and, under
@@ -1252,7 +1345,7 @@ if($step === 'package'){
 				<li><strong>Check it</strong> before going out: the geologic unit tags are there, the custom maps are listed, and the
 					offline maps show with the connection switched off.</li>
 				<li><strong>During the camp</strong> students upload their project from StraboField whenever they have a connection.
-					What they have uploaded shows on the <a href="/field_camp?id=<?php echo (int)$camp->pkey; ?>&amp;step=roster">Student work</a> step.</li>
+					What they have uploaded shows on the <a href="<?php echo $fcBase; ?>?id=<?php echo (int)$camp->pkey; ?>&amp;step=roster">Student work</a> step.</li>
 			</ol>
 			<div class="fc-maphead">How it is meant to work: StraboField offers the project at sign-in</div>
 			<div class="fc-mapnote">
@@ -1263,7 +1356,7 @@ if($step === 'package'){
 				<li>StraboField sees that this account belongs to a field camp and asks: "Your instructor has prepared the project
 					<?php echo htmlspecialchars($camp->project_name); ?>. Download it now?"</li>
 				<li>One tap downloads the package from StraboSpot and loads it: project, unit tags, custom maps and offline maps.</li>
-				<li>The <a href="/field_camp?id=<?php echo (int)$camp->pkey; ?>&amp;step=roster">Student work</a> step then shows which students have loaded the project, and whether anyone still holds an older package.</li>
+				<li>The <a href="<?php echo $fcBase; ?>?id=<?php echo (int)$camp->pkey; ?>&amp;step=roster">Student work</a> step then shows which students have loaded the project, and whether anyone still holds an older package.</li>
 			</ol>
 			<div class="fc-mapnote" style="margin-bottom:0;">
 				<strong>Where this stands:</strong> StraboSpot already offers the package to the app this way, for every account of this camp.
@@ -1271,6 +1364,7 @@ if($step === 'package'){
 				Nothing has to be set up again when the app update arrives: the same accounts and the same package are used.
 			</div>
 		</div>
+<?php } ?>
 <?php
 }
 
@@ -1291,7 +1385,7 @@ if($step === 'roster'){
 			<div class="fc-mapnote" style="margin:0;">This camp has no student accounts yet.</div>
 <?php }elseif(!$roster['rows']){ ?>
 			<div class="fc-mapnote" style="margin:0;">This camp has no accounts yet. Create them on the
-				<a href="/field_camp?id=<?php echo (int)$camp->pkey; ?>&amp;step=accounts">Accounts</a> step.</div>
+				<a href="<?php echo $fcBase; ?>?id=<?php echo (int)$camp->pkey; ?>&amp;step=accounts">Accounts</a> step.</div>
 <?php }else{ ?>
 			<div class="fc-mapnote">
 				<strong><?php echo (int)$roster['uploaded']; ?></strong> of <?php echo (int)$roster['total']; ?> students have uploaded the camp project:
@@ -1436,13 +1530,13 @@ if($step === 'units'){
 <?php if(!$hasArea){ ?>
 			<div class="fc-mapnote">Choose the study area first. The rock units are looked up for that area.</div>
 			<div class="fc-buttons">
-				<a href="/field_camp?id=<?php echo (int)$camp->pkey; ?>&amp;step=area" class="button primary small">Go to Study area</a>
+				<a href="<?php echo $fcBase; ?>?id=<?php echo (int)$camp->pkey; ?>&amp;step=area" class="button primary small">Go to Study area</a>
 			</div>
 <?php }else{ ?>
 			<div class="fc-mapnote">
 				The rock units that geologic maps show inside <?php echo $theArea; ?>, from
 				<a href="https://macrostrat.org" target="_blank" rel="noopener">Macrostrat</a>.
-				Each unit you select becomes a geologic unit tag in the students' project, with its age,
+				Each unit you select becomes a geologic unit tag in the <?php echo $isProject ? '' : "students' "; ?>project, with its age,
 				rock type, description and map color filled in.
 			</div>
 <?php if($areaChanged){ ?>
@@ -1613,7 +1707,7 @@ if($step === 'accounts'){
 							eye.setAttribute('aria-label', 'Show the password'); eye.title = 'Show the password';
 							return;
 						}
-						fetch('/field_camp?id=<?php echo (int)$camp->pkey; ?>&ajax=password', {credentials: 'same-origin'})
+						fetch('<?php echo $fcBase; ?>?id=<?php echo (int)$camp->pkey; ?>&ajax=password', {credentials: 'same-origin'})
 							.then(function(r){ return r.json(); })
 							.then(function(j){
 								if(!j.password) return;
@@ -1638,7 +1732,7 @@ if($step === 'accounts'){
 						<td><?php echo FieldCamp::truthy($a->active) ? 'Active' : 'Deactivated'; ?></td>
 						<td><?php echo (int)($projectCounts[(int)$a->user_pkey] ?? 0); ?></td>
 						<td><?php echo (int)($copiedCounts[(int)$a->user_pkey] ?? 0); ?></td>
-						<td><a href="/field_camp?id=<?php echo (int)$camp->pkey; ?>&amp;step=accounts&amp;remove=<?php echo (int)$a->user_pkey; ?>#fcRemove" class="fc-small">Remove...</a></td>
+						<td><a href="<?php echo $fcBase; ?>?id=<?php echo (int)$camp->pkey; ?>&amp;step=accounts&amp;remove=<?php echo (int)$a->user_pkey; ?>#fcRemove" class="fc-small">Remove...</a></td>
 					</tr>
 <?php } ?>
 				</table>
@@ -1649,7 +1743,7 @@ if($step === 'accounts'){
 <?php if($removeAccount){
 	$rpk = (int)$removeAccount->user_pkey;
 	$h = $holdings[$rpk] ?? array('projects' => 0, 'spots' => 0, 'photos' => 0, 'uncopied' => 0);
-	$stay = '/field_camp?id=' . (int)$camp->pkey . '&amp;step=accounts';
+	$stay = $fcBase . '?id=' . (int)$camp->pkey . '&amp;step=accounts';
 ?>
 		<div class="fc-panel fc-danger" id="fcRemove">
 			<h4>Remove the account <?php echo htmlspecialchars($removeAccount->username); ?></h4>
@@ -1943,7 +2037,7 @@ if($step === 'accounts'){
 
 <?php if(isset($steps['package'])){ ?>
 		<div class="fc-buttons" style="margin-bottom:1.5em;">
-			<a href="/field_camp?id=<?php echo (int)$camp->pkey; ?>&amp;step=package" class="button small">Next: Package</a>
+			<a href="<?php echo $fcBase; ?>?id=<?php echo (int)$camp->pkey; ?>&amp;step=package" class="button small">Next: Package</a>
 		</div>
 <?php } ?>
 
@@ -1966,7 +2060,7 @@ if($step === 'accounts'){
 			function preview(){
 				var t = tpl.value.trim(), n = parseInt(count.value, 10);
 				if(!t || !n){ box.style.display = 'none'; msg.textContent = ''; return; }
-				fetch('/field_camp?id=<?php echo (int)$camp->pkey; ?>&ajax=plan&template=' + encodeURIComponent(t) + '&count=' + n)
+				fetch('<?php echo $fcBase; ?>?id=<?php echo (int)$camp->pkey; ?>&ajax=plan&template=' + encodeURIComponent(t) + '&count=' + n)
 					.then(function(r){ return r.json(); })
 					.then(function(plan){
 						if(plan.error){
@@ -2029,7 +2123,7 @@ if($step === 'accounts'){
 			function clock(){ if(!done) document.getElementById('fcBuildTime').textContent = fmt(elapsed + (Date.now() - tick) / 1000); }
 			function finish(s){
 				done = true;
-				if(step === 'tiles' || step === 'package'){ window.location.href = '/field_camp?id=' + campId + '&step=' + step; return; }
+				if(step === 'tiles' || step === 'package'){ window.location.href = '<?php echo $fcBase; ?>?id=' + campId + '&step=' + step; return; }
 				var ok = s.status === 'ready';
 				box.className = ok ? 'fc-flash' : 'fc-flash-err';
 				box.innerHTML = '';
@@ -2038,12 +2132,12 @@ if($step === 'accounts'){
 				box.appendChild(b);
 				box.appendChild(document.createTextNode((s.message || '') + ' '));
 				var a = document.createElement('a');
-				a.href = '/field_camp?id=' + campId + '&step=' + (ok ? 'package' : 'tiles');
+				a.href = '<?php echo $fcBase; ?>?id=' + campId + '&step=' + (ok ? 'package' : 'tiles');
 				a.textContent = ok ? 'Go to Package' : 'Go to Offline maps';
 				box.appendChild(a);
 			}
 			function poll(){
-				fetch('/field_camp?id=' + campId + '&ajax=build&_=' + Date.now(), {credentials: 'same-origin'})
+				fetch('<?php echo $fcBase; ?>?id=' + campId + '&ajax=build&_=' + Date.now(), {credentials: 'same-origin'})
 					.then(function(r){ return r.json(); })
 					.then(function(s){
 						if(s.status !== 'building'){ finish(s); return; }

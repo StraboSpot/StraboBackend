@@ -3,10 +3,10 @@
  * File: ProjectPackageController.php
  * Description: Projects prepared for an account on the web, for the app.
  *              GET /db/profile lists them under "prepared_projects"
- *              (ProfileController), each with an id. Today the only kind is
- *              a field camp account's camp package (Field Camp Wizard); the
- *              API is generic so a later wizard for single users needs no
- *              second app change (2026-11-17).
+ *              (ProfileController), each with an id: a field camp account's
+ *              camp package (Field Camp Wizard, kind "field_camp", id "c..."),
+ *              or an ordinary account's own prepared projects (Field Project
+ *              Wizard, 2026-11-30, kind "field_project", id "p...").
  *
  *                GET  /db/projectPackage                  {"prepared_projects": [...]}
  *                GET  /db/projectPackage/{id}             the zip (the same file the
@@ -134,7 +134,7 @@ class ProjectPackageController extends MyController
 			return $this->fail(400, "Bad Request", "Bad Request.");
 		}
 		$version = strtolower(trim((string)($request->parameters['version'] ?? '')));
-		if (!FieldCampPackage::recordInstall($this->strabo->db, $this->strabo->userpkey, $version)) {
+		if (!FieldCampPackage::recordInstall($this->strabo->db, $this->strabo->userpkey, $version, $pair[1])) {
 			return $this->fail(400, "Bad Request", "Send the version of the package that was loaded, as {\"version\": \"...\"}.");
 		}
 		return array('installed_version' => $version);

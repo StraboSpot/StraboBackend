@@ -248,6 +248,20 @@ ALTER TABLE fieldcamp ALTER COLUMN units_bbox TYPE TEXT;
 ALTER TABLE fieldcamp ADD COLUMN IF NOT EXISTS tiles_layer_zooms TEXT;
 
 -- ---------------------------------------------------------------------------
+-- Field Project Wizard (2026-11-30): the same wizard without accounts, for any
+-- user. kind 'project' = one person's own prepared project (no rows in
+-- fieldcamp_account, fieldcamp_viewer or fieldcamp_copy); its package is
+-- offered to its owner's own account at sign-in (id "p<pkey>" in
+-- prepared_projects). camp_name holds the project name, camp_year the year it
+-- was made. package_version / package_installed_date: what the owner's app
+-- reported it loaded (a camp keeps that per account, in fieldcamp_account).
+-- ---------------------------------------------------------------------------
+ALTER TABLE fieldcamp ADD COLUMN IF NOT EXISTS kind VARCHAR(20) NOT NULL DEFAULT 'camp';
+ALTER TABLE fieldcamp ADD COLUMN IF NOT EXISTS package_version VARCHAR(40);
+ALTER TABLE fieldcamp ADD COLUMN IF NOT EXISTS package_installed_date TIMESTAMP WITH TIME ZONE;
+CREATE INDEX IF NOT EXISTS fieldcamp_kind_owner_idx ON fieldcamp (kind, owner_user_pkey);
+
+-- ---------------------------------------------------------------------------
 -- Privileges. Tables are created by the superuser (postgres) but the web app
 -- connects as strabodbuser, with a readonly role for reporting.
 -- (GRANT is idempotent, so this is safe to re-run.)

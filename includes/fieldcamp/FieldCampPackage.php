@@ -320,7 +320,8 @@ class FieldCampPackage
 			'project_name' => (string)$camp->project_name,
 		);
 		if ((string)$camp->end_date !== '') $description['end_date'] = substr((string)$camp->end_date, 0, 10) . 'T12:00:00.000Z';
-		$notes = (string)$camp->camp_name . " " . (int)$camp->camp_year . ". Project made with the StraboSpot Field Camp Wizard.";
+		$notes = FieldCamp::isProject($camp) ? "Project made with the StraboSpot Field Project Wizard."
+			: (string)$camp->camp_name . " " . (int)$camp->camp_year . ". Project made with the StraboSpot Field Camp Wizard.";
 		if ($tags) $notes .= " Geologic unit tags from Macrostrat (macrostrat.org, CC-BY 4.0).";
 		$description['notes'] = $notes;
 
@@ -394,7 +395,7 @@ class FieldCampPackage
 	{
 		$name = preg_replace('/[^A-Za-z0-9]+/', '_', (string)$camp->project_name);
 		$name = trim($name, '_');
-		if ($name === '') $name = 'Field_Camp';
+		if ($name === '') $name = FieldCamp::isProject($camp) ? 'Field_Project' : 'Field_Camp';
 		return date('Y-m-d', $time === null ? time() : $time) . '_' . substr($name, 0, 60);
 	}
 
@@ -520,8 +521,34 @@ class FieldCampPackage
 	public static function preparedProjects($db, $userpkey, $base)
 	{
 		$pair = self::accountCamp($db, $userpkey);
-		if (!$pair) return array();
-		list($account, $camp) = $pair;
+		if ($pair) {
+			list($account, $camp) = $pair;
+			$installed = (self::canRecordInstall($db) && (string)($account->package_version ?? '') !== '') ? (string)$account->package_version : null;
+			return array(self::preparedEntry($db, $camp, $base, $installed));
+		}
+		// Field Project Wizard (2026-11-30): the account's own prepared projects, newest first. One still
+		// without a study area is not listed: there is nothing to offer and nothing being built.
+		$out = array();
+		foreach (self::ownProjects($db, $userpkey) as $camp) {
+			if ($camp->bbox_west === null || $camp->bbox_west === '') continue;
+			$installed = (string)($camp->package_version ?? '') !== '' ? (string)$camp->package_version : null;
+			$out[] = self::preparedEntry($db, $camp, $base, $installed);
+		}
+		return $out;
+	}
+
+	/** The live Field Project Wizard projects of an ordinary, active account ([] for everyone else). */
+	public static function ownProjects($db, $userpkey)
+	{
+		$userpkey = (int)$userpkey;
+		if ($userpkey <= 0 || !FieldCamp::installed($db) || !self::installed($db) || !FieldCamp::canUseProjects($db, $userpkey)) return array();
+		$ok = (int)$db->get_var_prepared("select count(*) from users where pkey = $1 and active = true and deleted = false", array($userpkey));
+		return $ok > 0 ? FieldCamp::listProjects($db, $userpkey) : array();
+	}
+
+	/** One entry of "prepared_projects". $installed: the version the account's app reported, or null. */
+	private static function preparedEntry($db, $camp, $base, $installed)
+	{
 		$id = self::packageId($camp);
 		$status = self::offerStatus($db, $camp);
 		$package = array('status' => $status);
@@ -540,29 +567,33 @@ class FieldCampPackage
 				'tags' => count($data['projectDb']['project']['tags']),
 			);
 		}
-		$package['installed_version'] = (self::canRecordInstall($db) && (string)($account->package_version ?? '') !== '') ? (string)$account->package_version : null;
-		return array(array(
+		$package['installed_version'] = $installed;
+		return array(
 			'id' => $id,
-			'kind' => 'field_camp',
+			'kind' => FieldCamp::isProject($camp) ? 'field_project' : 'field_camp',
 			'title' => (string)$camp->camp_name,
 			'project_id' => $camp->project_id !== null && $camp->project_id !== '' ? (string)$camp->project_id : null,
 			'project_name' => (string)$camp->project_name,
 			'package' => $package,
-		));
+		);
 	}
 
-	/** The id a camp's package has in the API ("c" + the camp's key; a Field Project Wizard project would get its own letter). */
+	/** The id a package has in the API: "c" + the key for a camp's, "p" + the key for a Field Project Wizard project's. */
 	public static function packageId($camp)
 	{
-		return 'c' . (int)$camp->pkey;
+		return (FieldCamp::isProject($camp) ? 'p' : 'c') . (int)$camp->pkey;
 	}
 
 	/** The camp behind a package id, when the account may have it: [account row, camp row] or null. */
 	public static function packageFor($db, $userpkey, $id)
 	{
 		$pair = self::accountCamp($db, $userpkey);
-		if (!$pair || (string)$id !== self::packageId($pair[1])) return null;
-		return $pair;
+		if ($pair) return (string)$id === self::packageId($pair[1]) ? $pair : null;
+		// An ordinary account: one of its own Field Project Wizard projects (no account row: null).
+		foreach (self::ownProjects($db, $userpkey) as $camp) {
+			if ((string)$id === self::packageId($camp)) return array(null, $camp);
+		}
+		return null;
 	}
 
 	/**
@@ -599,9 +630,16 @@ class FieldCampPackage
 	}
 
 	/** Record which package version an account has loaded. @return bool */
-	public static function recordInstall($db, $userpkey, $version)
+	public static function recordInstall($db, $userpkey, $version, $camp = null)
 	{
 		if (!self::canRecordInstall($db) || !preg_match('/^[a-f0-9]{6,40}$/', (string)$version)) return false;
+		if (FieldCamp::isProject($camp)) {
+			// The owner's own project: kept on its row (modified_date untouched: it feeds the package's "updated").
+			$db->prepare_query("update fieldcamp set package_version = $2, package_installed_date = now()
+				where pkey = $1 and kind = 'project' and owner_user_pkey = $3 and deleted_date is null",
+				array((int)$camp->pkey, (string)$version, (int)$userpkey));
+			return true;
+		}
 		$db->prepare_query("update fieldcamp_account set package_version = $2, package_installed_date = now() where user_pkey = $1 and removed_date is null",
 			array((int)$userpkey, (string)$version));
 		return true;
