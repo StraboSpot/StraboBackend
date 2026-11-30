@@ -19,6 +19,13 @@
  *              may manage the camp (FieldCampRoster::book). The build then
  *              runs as that account; nothing in the URL is trusted.
  *
+ *              Third door (My Field Data project menu, 2026-11-30):
+ *              ?projectid= builds one book of every dataset in the project.
+ *              The datasets are looked up on the server under the rule of the
+ *              project GeoPackage download (StraboSpot::exportProjectParams:
+ *              the owner, or a collaborator, run as the owner), then the build
+ *              is the usual door's, with the same key as that list of dsids.
+ *
  * @package    StraboSpot Web Site
  * @author     Jason Ash <jasonash@ku.edu>
  * @copyright  2026 StraboSpot
@@ -34,11 +41,20 @@ $h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 $params = FieldbookBuild::params($_GET);
 // Field Camp Wizard door: a student's project, for the camp's owner or the admin.
 $campDoor = null; $viaCamp = isset($_GET['camp']);
+$viaProject = !$viaCamp && isset($_GET['projectid']) && $params['dsids'] === '';
 if ($viaCamp) {
 	require_once("includes/fieldcamp/FieldCampRoster.php");
 	$campDoor = FieldCampRoster::book($db, $neodb, $userpkey, (int)$_GET['camp'], (int)($_GET['account'] ?? 0), (string)($_GET['project'] ?? ''));
 	$params['dsids'] = $campDoor ? implode(',', $campDoor['dsids']) : '';
 	$params['userpkey'] = $campDoor ? (int)$campDoor['run_as'] : 0;
+}
+// Project door: every dataset of a project this session may export, as the project's owner.
+elseif ($viaProject) {
+	$access = $strabo->exportProjectParams((string)$_GET['projectid']);
+	$list = $access['dsids'] === '0' ? array() : array_map('strval', explode(',', $access['dsids']));
+	sort($list, SORT_NUMERIC);   // FieldbookBuild::params order, so the key matches the dsids door's
+	$params['dsids'] = implode(',', $list);
+	$params['userpkey'] = (int)$access['userpkey'];
 }
 // Access check (2026-10-21, docs/Export_Access_Fix.md): run only on the datasets this session may
 // export, as their owner; the URL's userpkey is never trusted.
@@ -108,7 +124,7 @@ include("includes/mheader.php");
 
 <?php if ($mode === 'nodata') { ?>
 						<div class="fb-card warn" id="fb-nodata">
-							<p><?php echo $viaCamp ? 'There is no work on the server for this Field Book.' : 'No dataset was given for this Field Book.'; ?></p>
+							<p><?php echo $viaCamp ? 'There is no work on the server for this Field Book.' : ($viaProject ? 'This project has no datasets for a Field Book.' : 'No dataset was given for this Field Book.'); ?></p>
 						</div>
 						<ul class="actions"><li><a href="<?php echo $h($campDoor ? $backUrl : '/my_field_data'); ?>" class="button primary"><?php echo $campDoor ? 'Back to Student work' : 'Go to My StraboField Data'; ?></a></li></ul>
 <?php } else { ?>

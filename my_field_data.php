@@ -168,6 +168,9 @@ include("includes/mheader.php");
 			case "sample_list":
 				window.location='/searchdownload?type=sample_list&projectid='+pid;
 				break;
+			case "fieldbook":
+				window.open('/fieldbook_build?projectid='+pid);   // progress page, then one PDF of every dataset in the project (fieldbook_build.php)
+				break;
 			case "geologic_units":
 				window.location='/project_geologic_units?p='+pid;
 				break;
@@ -456,6 +459,7 @@ if($collaboration_level == "editttt"){ //Turn this option off for now per reques
 													<option value="field">Download/Share StraboMobile Project File</option>
 													<option value="json">Download Project in Strabo JSON Format</option>
 													<option value="gpkg">Download Project as GeoPackage</option>
+													<option value="fieldbook">Download Project Field Book</option>
 													<option value="sample_list">Download Project Sample List</option>
 													<option value="geologic_units">Download Geologic Units</option>
 												</select>
@@ -661,6 +665,7 @@ if(in_array($userpkey, $acollaboration_testing_pkeys)){
 ?>													
 													<option value="json">Download Project in Strabo JSON Format</option>
 													<option value="gpkg">Download Project as GeoPackage</option>
+													<option value="fieldbook">Download Project Field Book</option>
 													<option value="sample_list">Download Project Sample List</option>
 													<option value="geologic_units">Download Geologic Units</option>
 <?php
