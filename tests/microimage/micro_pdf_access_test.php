@@ -132,6 +132,45 @@ check('a public project without a PDF -> 404, empty (no warning text)', refused(
 $r = get("/download_micro_pdf?project_id=$PRIV", $sidOther);
 check('nothing of the private project in the refusal', strpos($r['body'], 'Private') === false && !isset($r['h']['content-disposition']));
 
+// The StraboField app downloads a Micro project's PDF through the API
+// (GET /microdb/projectPDF/{id} with its Basic login: a zip holding project.json and
+// project.pdf, read from disk on the server). It never asks for the file path or for
+// download_micro_pdf, so the rule above must not touch it.
+section('the StraboField app download (/microdb/projectPDF)');
+$appOwner = (int)$db->get_var_prepared("SELECT pkey FROM users WHERE email = $1 AND active = TRUE AND deleted = FALSE", array('owner@test.strabospot.org'));
+if (!$appOwner) {
+	check('test account owner@test.strabospot.org exists (run setup_test_data.php)', false);
+} else {
+	$db->prepare_query("INSERT INTO micro_projectmetadata (strabo_id, userpkey, name, ispublic) VALUES ('mpdf-app', $1, 'App download', 'f')", array($appOwner));
+	$APP = (int)$db->get_var_prepared("SELECT id FROM micro_projectmetadata WHERE strabo_id = 'mpdf-app' AND userpkey = $1", array($appOwner));
+	$dirs[$APP] = true;
+	@mkdir("$ROOT/straboMicroFiles/$APP", 0777, true);
+	file_put_contents("$ROOT/straboMicroFiles/$APP/project.pdf", "%PDF-1.4\n% fixture mpdf-app\n");
+	file_put_contents("$ROOT/straboMicroFiles/$APP/project.json", '{"id":"mpdf-app","name":"App download","datasets":[]}');
+	exec('chmod -R a+rwX ' . escapeshellarg("$ROOT/straboMicroFiles/$APP"));
+	$api = function ($cred) {
+		$ch = curl_init('http://localhost/microdb/projectPDF/mpdf-app');
+		curl_setopt_array($ch, array(CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 120, CURLOPT_USERPWD => $cred));
+		$body = (string)curl_exec($ch);
+		$code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+		curl_close($ch);
+		return array('code' => $code, 'body' => $body);
+	};
+	$r = $api('owner@test.strabospot.org:testpass123');
+	$pdf = null;
+	if ($r['code'] === 200 && strncmp($r['body'], "PK", 2) === 0) {
+		$tmp = tempnam(sys_get_temp_dir(), 'mpdf_') . '.zip';
+		file_put_contents($tmp, $r['body']);
+		$z = new ZipArchive();
+		if ($z->open($tmp) === true) { $pdf = $z->getFromName('mpdf-app/project.pdf'); $z->close(); }
+		@unlink($tmp);
+	}
+	check('owner, with the app\'s login: a zip comes back', $r['code'] === 200 && strncmp($r['body'], "PK", 2) === 0, $r['code'] . ' ' . substr($r['body'], 0, 80));
+	check('the zip holds the project\'s PDF, byte for byte', $pdf === "%PDF-1.4\n% fixture mpdf-app\n", $pdf === false || $pdf === null ? 'no project.pdf in the zip' : $pdf);
+	check('another account through the API -> 404 (as before)', $api('outsider@test.strabospot.org:testpass123')['code'] === 404);
+	check('the same private PDF by its file path, logged out -> 404', refused(get("/straboMicroFiles/$APP/project.pdf")));
+}
+
 section('what is not changed here');
 check("the project's other files are served as before (project.json)", get("/straboMicroFiles/$PUB/project.json")['code'] === 200);
 
