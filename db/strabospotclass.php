@@ -2231,7 +2231,7 @@ class StraboSpot
 	// dsids "0" (same no-data answer).
 	public function exportProjectParams($projectid){
 		require_once __DIR__ . "/../exportjobs/lib/ExportAccess.php";
-		$pid = preg_match('/^[0-9]+$/', (string)$projectid) ? (string)$projectid : "";
+		$pid = preg_match('/^[0-9]{1,18}$/', (string)$projectid) ? (string)$projectid : "";   // 18 digits: a longer number is "integer is too large" to Neo4j
 		$none = array('userpkey' => (int)$this->userpkey, 'dsids' => "0");
 		if($pid == "") return $none;
 		$me = ((int)$this->userpkey == 99999) ? 0 : (int)$this->userpkey;
