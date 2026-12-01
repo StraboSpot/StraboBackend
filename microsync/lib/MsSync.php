@@ -28,8 +28,11 @@
  *              - Restore is for Owners and Editors; cascade restores the
  *                descendants tombstoned by the same delete event.
  *              - A micrograph may change sample only if its own parentID
- *                (if any) is in the new sample and no live micrograph is
- *                nested under it.
+ *                (if any) is in the new sample. The live micrographs nested
+ *                under it (at any depth) move with it in the same step: each
+ *                gets a new version and its own change, and the result lists
+ *                them as carried. A Contributor who did not create all of
+ *                them is refused (nest_includes_others).
  *              - A parentID naming a micrograph that never existed in the
  *                project is kept as-is (legacy data has such dangling
  *                references; the app tolerates them). A deleted one is
@@ -456,6 +459,7 @@ class MsSync {
 		}
 
 		$ppid = $row['parent_id'];
+		$carried = array();
 		if ($isMove) {
 			if ($type === 'project') {
 				throw new MsInvalid('schema', 'the project entity has no parent');
@@ -473,9 +477,15 @@ class MsSync {
 			}
 			if ($newId !== $ppid) {
 				self::requireLiveParent($db, $pid, $newType, $newId);
-				if ($type === 'micrograph' && self::hasNestedMicrographs($db, $pid, $id)) {
-					throw new MsInvalid('parent_other_sample',
-						'a micrograph with micrographs nested under it cannot move to another sample');
+				// A micrograph takes the micrographs nested under it along (at
+				// any depth), so a nest is never split between two samples
+				if ($type === 'micrograph') {
+					$carried = self::nestedMicrographs($db, $pid, $id, $row['parent_id']);
+					foreach ($carried as $n) {
+						if (self::writeDenied($ctx, 'micrograph', $n) !== null) {
+							return self::forbidden($type, $id, 'nest_includes_others');
+						}
+					}
 				}
 				$ppid = $newId;
 				$paths[] = 'parentId';
@@ -509,7 +519,26 @@ class MsSync {
 		$after['body'] = $body;
 		$after['childOrder'] = empty($order) ? new stdClass() : $order;
 		$seq = MsStore::logChange($db, $ctx, $pid, $type, $id, 'update', $version, $paths, $before, $after);
-		return self::accepted($type, $id, $version, $seq);
+		$out = self::accepted($type, $id, $version, $seq);
+		if (!empty($carried)) {
+			// Each carried micrograph is an ordinary move in the feed, after
+			// the one it is nested under; the pusher gets their new versions
+			$out['carried'] = array();
+			foreach ($carried as $n) {
+				$v = $n['version'] + 1;
+				$db->q(
+					"UPDATE strabomicro.micro_entities
+					    SET parent_id = $4, version = $5, updated_by = $6, updated_at = now()
+					  WHERE project_id = $1 AND entity_type = $2 AND entity_id = $3",
+					array($pid, 'micrograph', $n['entity_id'], $ppid, $v, $ctx->me));
+				$was = MsStore::state($db, $pid, $n);
+				$now = $was;
+				$now['parentId'] = $ppid;
+				MsStore::logChange($db, $ctx, $pid, 'micrograph', $n['entity_id'], 'update', $v, array('parentId'), $was, $now);
+				$out['carried'][] = array('type' => 'micrograph', 'id' => $n['entity_id'], 'version' => $v);
+			}
+		}
+		return $out;
 	}
 
 	private static function delete($ctx, $pid, $type, $id, $c) {
@@ -732,12 +761,32 @@ class MsSync {
 		}
 	}
 
-	private static function hasNestedMicrographs($db, $pid, $id) {
-		return $db->val(
-			"SELECT 1 FROM strabomicro.micro_entities
-			  WHERE project_id = $1 AND entity_type = 'micrograph' AND body->>'parentID' = $2
-			    AND deleted_at IS NULL LIMIT 1",
-			array($pid, $id)) !== null;
+	/**
+	 * Live micrographs nested under this one (by parentID, at any depth) in
+	 * the given sample, each after the micrograph it is nested under.
+	 */
+	private static function nestedMicrographs($db, $pid, $id, $sampleId) {
+		$out = array();
+		$seen = array($id => true);
+		$queue = array($id);
+		while (!empty($queue)) {
+			$up = array_shift($queue);
+			$rows = $db->rows(
+				"SELECT " . self::ENTITY_COLUMNS . " FROM strabomicro.micro_entities
+				  WHERE project_id = $1 AND entity_type = 'micrograph' AND body->>'parentID' = $2
+				    AND parent_id = $3 AND deleted_at IS NULL
+				  ORDER BY created_at, entity_id",
+				array($pid, $up, $sampleId));
+			foreach ($rows as $r) {
+				if (isset($seen[$r['entity_id']])) {
+					continue;
+				}
+				$seen[$r['entity_id']] = true;
+				$out[] = MsStore::decodeRow($r);
+				$queue[] = $r['entity_id'];
+			}
+		}
+		return $out;
 	}
 
 	/** Keep only ids that are live children of the given type, in order. */
