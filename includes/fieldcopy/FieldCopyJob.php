@@ -20,8 +20,12 @@ require_once __DIR__ . '/FieldCopy.php';
 
 class FieldCopyJob
 {
-	/** A running job that has not reported for this long has died. */
-	const STALE_MINUTES = 10;
+	/**
+	 * A running job that has not reported for this long has died. Generous: the
+	 * step after a dataset's spots (map centre, PG mirror, search index) reports
+	 * once and can take minutes on a dataset of tens of thousands of spots.
+	 */
+	const STALE_MINUTES = 30;
 	/** Room kept free on the photo disk beyond what the copy needs. */
 	const DISK_MARGIN_BYTES = 2147483648;
 

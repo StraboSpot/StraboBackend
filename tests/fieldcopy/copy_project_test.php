@@ -322,7 +322,6 @@ check('StraboSamples: the original\'s samples still belong to the original\'s sp
 
 // the PG mirror and search
 check('the copy is in the PG mirror with its datasets', (int)$db->get_var("select count(*) from project p join dataset d on d.project_pkey = p.project_pkey where p.user_pkey = $OWNER and p.strabo_project_id = '$NP'") === 2);
-echo "  search rows: original " . (int)$db->get_var("select count(*) from strabosearch.item_hit where project_userpkey = $OWNER and project_id = '$P'") . ", copy " . (int)$db->get_var("select count(*) from strabosearch.item_hit where project_userpkey = $OWNER and project_id = '$NP'") . "\n";
 check('the copy is in the search index, as many rows as the original', (int)$db->get_var("select count(*) from strabosearch.item_hit where project_userpkey = $OWNER and project_id = '$NP'") === (int)$db->get_var("select count(*) from strabosearch.item_hit where project_userpkey = $OWNER and project_id = '$P'")
 	&& (int)$db->get_var("select count(*) from strabosearch.item_hit where project_userpkey = $OWNER and project_id = '$NP'") > 0);
 
@@ -442,9 +441,9 @@ $started = FieldCopyJob::start($db, $neodb, $OWNER, $P);
 check('a second copy is refused while one is being made', isset($started['error']) && (int)($started['job'] ?? 0) === $busy, $started);
 list($code, $body) = web("/field_copy?p=$P", $sidO);
 check('the asking page says so and offers no button', strpos($body, 'id="fc-busy"') !== false && strpos($body, 'id="fc-go"') === false);
-$db->query("update field_copy set heartbeat = now() - interval '11 minutes' where pkey = $busy");
+$db->query("update field_copy set heartbeat = now() - interval '31 minutes' where pkey = $busy");
 $v = FieldCopyJob::view(FieldCopyJob::get($db, $busy, $OWNER));
-check('a job not heard from for ten minutes is shown as stopped', $v['state'] === 'failed' && strpos($v['error'], 'stopped before it finished') !== false, $v);
+check('a job not heard from for half an hour is shown as stopped', $v['state'] === 'failed' && strpos($v['error'], 'stopped before it finished') !== false, $v);
 check('and no longer blocks a new copy', FieldCopyJob::activeFor($db, $OWNER) === null);
 check('a job is run once only', FieldCopyJob::run($db, $neodb, $job) === false && FieldCopyJob::run($db, $neodb, $busy) === false);
 

@@ -579,9 +579,6 @@ class FieldCopy
 		// while the spots are still there to be read
 		field_sample_sync_remove_project($this->db, $this->neodb, $projectId, $userpkey);
 		field_search_sync_remove_project($this->db, $projectId, $userpkey);
-		// as StraboSpot::deleteProject does first
-		$this->neodb->query("match ()-[r:IS_RELATED_TO {projectid:$projectId,userpkey:$userpkey}]-() delete r");
-		$this->neodb->query("match ()-[r:IS_TAGGED {projectid:$projectId,userpkey:$userpkey}]-() delete r");
 		$images = array();   // node ids of the photos, removed once no spot holds them
 		for ($round = 0; $round < 100000; $round++) {
 			$rows = $this->neodb->get_results("match (p:Project)-[:HAS_DATASET]->(:Dataset)-[:HAS_SPOT]->(sp:Spot)
