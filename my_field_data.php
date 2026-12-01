@@ -43,6 +43,9 @@ if(ProjectTransfer::tableExists($db)){
 	$transfers_out = $transferSvc->listOutgoing($userpkey);
 	$transfers_in  = $transferSvc->listIncoming($userpkey);
 }
+// Copies made with "Copy Project" (field_copy.php): where each came from, shown under its name.
+require_once("includes/fieldcopy/FieldCopyJob.php");
+$copy_sources = FieldCopyJob::sources($db, $userpkey);
 $transfer_notice = $_SESSION['transfer_notice'] ?? null;
 unset($_SESSION['transfer_notice']);
 
@@ -148,6 +151,9 @@ include("includes/mheader.php");
 			case "transfer":
 				window.location='/transfer_project?p='+pid;
 				break;
+			case "copy":
+				window.location='/field_copy?p='+pid;   // asks first, then copies in the background (field_copy.php)
+				break;
 			case "delete":
 				if (confirm("Are you sure you want to delete project "+projectname+"?") == true) {
 					window.location='delete_project?id='+pid;
@@ -190,6 +196,7 @@ section.mfd-collab { border-left: 3px solid #6cc3b8; padding-left: calc(0.9em - 
 .mfd-collab-badge { display: inline-flex; align-items: center; gap: 0.4em; margin-left: 0.6em; padding: 0.2em 0.75em;
 	border: 1px solid #6cc3b8; border-radius: 999px; color: #6cc3b8 !important; font-size: 0.55em; font-weight: 400;
 	letter-spacing: 0.04em; line-height: 1.4; vertical-align: middle; text-decoration: none; white-space: nowrap; }
+.mfd-copy-note { margin: -0.9em 0 0.9em 0; font-size: 0.85em; color: rgba(255,255,255,0.6); }
 .mfd-collab-badge:hover { background: rgba(108, 195, 184, 0.15); border-bottom-color: #6cc3b8; }
 </style>
 
@@ -640,6 +647,9 @@ if(empty($projectrows)){
 								<!-- foreach project -->
 								<section<?php if($collabcount > 0) echo ' class="mfd-collab"'?>>
 									<h3><?php echo $projectname?><?php if($collabcount > 0){ ?> <a class="mfd-collab-badge" href="collaborate?p=<?php echo $projectid?>" title="Open to collaboration: <?php echo $collabcount?> active <?php echo $collabcount == 1 ? "collaborator" : "collaborators"?>"><i class="fas fa-users"></i> Collaborating</a><?php } ?></h3>
+<?php if(isset($copy_sources[(string)$projectid])){ $cs = $copy_sources[(string)$projectid]; ?>
+									<div class="mfd-copy-note">Copied from <?php echo htmlspecialchars($cs['source_name'] === '' ? 'a project' : $cs['source_name'], ENT_QUOTES, 'UTF-8')?> on <?php echo htmlspecialchars($cs['date'], ENT_QUOTES, 'UTF-8')?></div>
+<?php } ?>
 									<div style="margin-top:-5px" class="myDataTable">
 										<ul class="actions MyDataUL">
 											<li>Last Uploaded: <?php echo $uploaddate?></li>
@@ -668,6 +678,7 @@ if(in_array($userpkey, $acollaboration_testing_pkeys)){
 													<option value="fieldbook">Download Project Field Book</option>
 													<option value="sample_list">Download Project Sample List</option>
 													<option value="geologic_units">Download Geologic Units</option>
+													<option value="copy">Copy Project</option>
 <?php
 if(ProjectTransfer::canInitiate($userpkey, $_SESSION['username'] ?? '')){ // Project transfer: fully launched 2026-09-03 (always true; docs/ProjectTransfer_Design.md D6)
 ?>
@@ -730,7 +741,7 @@ if($collabcount > 0){
 
 												<!-- foreach dataset -->
 												<tr>
-													<td><a href="delete_dataset?id=<?php echo $id?>" OnClick="return confirm('Are you sure you want to delete <?php echo $name?>?')">Delete</a></td>
+													<td><a href="delete_dataset?id=<?php echo $id?>" OnClick="return confirm('Are you sure you want to delete <?php echo $name?>?')">Delete</a><br><a href="/field_copy?d=<?php echo $id?>" class="mfd-copy-dataset" title="Copy this dataset into this project or another of your projects">Copy</a></td>
 													<td>
 														<select class="myDataSelect" id="dl-<?php echo $id?>" onChange="doDownload(<?php echo $id?>);">
 															<option value="" style="display:none;">Download</option>
