@@ -488,6 +488,24 @@ $db->query("insert into field_copy (user_pkey, kind, source_project_id, source_n
 $gone = (int)$db->get_var("select max(pkey) from field_copy where user_pkey = $OWNER");
 check('a job for a project that is gone fails cleanly', FieldCopyJob::run($db, $neodb, $gone) === false && FieldCopyJob::view(FieldCopyJob::get($db, $gone, $OWNER))['state'] === 'failed');
 
+// a worker that dies in the middle (a PHP fatal error never reaches the copy's own cleanup)
+$hold = holdings($OWNER); $nfiles = files_in_dbimages();
+$db->query("insert into field_copy (user_pkey, kind, source_project_id, source_name, status, stage, heartbeat) values ($OWNER, 'project', '$P', 'x', 'queued', 'read', now())");
+$dead = (int)$db->get_var("select max(pkey) from field_copy where user_pkey = $OWNER");
+$out = array(); $rc = 0;
+exec('php -r ' . escapeshellarg('
+	chdir("/srv/app/www"); $_SERVER["DOCUMENT_ROOT"] = "/srv/app/www"; error_reporting(0);
+	require_once "includes/config.inc.php"; require_once "db.php"; require_once "neodb.php"; require_once "includes/fieldcopy/FieldCopyJob.php";
+	class DyingCopy extends FieldCopy { protected function afterDataset($datasetId) { ini_set("memory_limit", "64M"); $x = str_repeat("x", 512 * 1048576); } }
+	FieldCopyJob::run($db, $neodb, ' . $dead . ', new DyingCopy($db, $neodb));
+	echo "SURVIVED";') . ' 2>&1', $out, $rc);
+$v = FieldCopyJob::view(FieldCopyJob::get($db, $dead, $OWNER));
+check('the worker really died (out of memory after the first dataset)', $rc !== 0 && strpos(implode("\n", $out), 'SURVIVED') === false, array($rc, substr(implode(' ', $out), 0, 200)));
+check('a job whose worker died is marked failed at once, in words', $v['state'] === 'failed' && strpos($v['error'], 'Nothing was left behind') !== false && $v['new_project_id'] === '', $v);
+check('and its half-made copy is gone: nothing left in Neo4j, StraboSamples, search, the PG mirror or on disk', holdings($OWNER) === $hold && files_in_dbimages() === $nfiles
+	&& (int)$db->get_var("select count(*) from versions where userpkey = $OWNER") === $versions, array('before' => $hold, 'after' => holdings($OWNER)));
+check('a finished job is left alone by the same safety net', (function () use ($db, $neodb, $job, $OWNER, $JP, $fc) { FieldCopyJob::afterDeath($db, $neodb, $job); return $fc->ownsProject($OWNER, $JP) && $db->get_var("select status from field_copy where pkey = $job") === 'done'; })());
+
 // ---------------------------------------------------------------------------
 section('copy a dataset into its own project');
 

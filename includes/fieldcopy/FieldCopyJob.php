@@ -202,6 +202,13 @@ class FieldCopyJob
 				array($pkey, (string)$stage, (int)$done, (int)$total));
 		};
 		$isDataset = (string)$row->kind === 'dataset';
+		// The copy's id goes into the row before anything is loaded, so a worker that dies
+		// (out of memory on very large line work, say) can still take its half-made copy out.
+		$fc->onIds = function ($ids) use ($db, $pkey, $isDataset) {
+			$db->prepare_query("update field_copy set new_project_id = $2, new_dataset_id = $3 where pkey = $1",
+				array($pkey, (string)$ids['project_id'], $isDataset ? (string)$ids['dataset_id'] : null));
+		};
+		register_shutdown_function(array('FieldCopyJob', 'afterDeath'), $db, $neodb, $pkey);
 		try {
 			$res = $isDataset
 				? $fc->copyDataset((int)$row->user_pkey, (string)$row->source_dataset_id, (string)$row->target_project_id, $progress)
@@ -209,7 +216,7 @@ class FieldCopyJob
 		} catch (\Throwable $e) {
 			error_log("FieldCopyJob $pkey (user " . (int)$row->user_pkey . ", project " . $row->source_project_id . ($isDataset ? ", dataset " . $row->source_dataset_id : "") . "): " . $e->getMessage()
 				. " at " . basename($e->getFile()) . ":" . $e->getLine());
-			$db->prepare_query("update field_copy set status = 'failed', finished_at = now(), heartbeat = now(), message = $2 where pkey = $1",
+			$db->prepare_query("update field_copy set status = 'failed', finished_at = now(), heartbeat = now(), new_project_id = null, new_dataset_id = null, message = $2 where pkey = $1",
 				array($pkey, "The copy stopped with an error. Nothing was left behind in your account. Please try again."));
 			return false;
 		}
@@ -220,6 +227,53 @@ class FieldCopyJob
 			array($pkey, (int)$res['spots'], (string)$res['project_id'], (string)$res['name'], json_encode($keep),
 				$isDataset ? (string)$res['dataset_id'] : null));
 		return true;
+	}
+
+	/**
+	 * Runs when the worker ends. A job still "running" then died without
+	 * reaching its own cleanup (a PHP fatal error): take the half-made copy
+	 * out and mark the job failed. A job that finished or failed in the usual
+	 * way is left alone.
+	 */
+	public static function afterDeath($db, $neodb, $pkey)
+	{
+		try {
+			@ini_set('memory_limit', '-1');
+			$row = $db->get_row_prepared("select * from field_copy where pkey = $1 and status = 'running'", array((int)$pkey));
+			if (!$row) return;
+			$user = (int)$row->user_pkey;
+			$neodb->reconnect();
+			$fc = new FieldCopy($db, $neodb);
+			$strabo = new StraboSpot($neodb, $user, $db);
+			$strabo->setuuid(new UUID());
+			$root = dirname(__DIR__, 2);
+			if ((string)$row->kind === 'dataset' && preg_match('/^\d+$/', (string)$row->new_dataset_id)
+					&& $fc->projectOfDataset($user, $row->new_dataset_id) !== null) {
+				$files = self::photoFiles($neodb, "match (d:Dataset)-[:HAS_SPOT]->(:Spot)-[:HAS_IMAGE]->(i:Image) where d.userpkey = $user and d.id = " . $row->new_dataset_id);
+				$fc->removeDataset($strabo, $user, $row->new_dataset_id);
+				foreach ($files as $f) @unlink("$root/dbimages/$f");
+			} elseif ((string)$row->kind !== 'dataset' && preg_match('/^\d+$/', (string)$row->new_project_id)
+					&& $fc->ownsProject($user, $row->new_project_id)) {
+				$files = self::photoFiles($neodb, "match (p:Project)-[:HAS_DATASET]->(:Dataset)-[:HAS_SPOT]->(:Spot)-[:HAS_IMAGE]->(i:Image) where p.userpkey = $user and p.id = " . $row->new_project_id);
+				$fc->removeProject($strabo, $user, $row->new_project_id);
+				foreach ($files as $f) @unlink("$root/dbimages/$f");
+			}
+			error_log("FieldCopyJob " . (int)$pkey . ": the worker died; its half-made copy was removed");
+			$db->prepare_query("update field_copy set status = 'failed', finished_at = now(), heartbeat = now(), new_project_id = null, new_dataset_id = null, message = $2 where pkey = $1",
+				array((int)$pkey, "The copy stopped with an error. Nothing was left behind in your account. Please try again, and tell the StraboSpot team if it happens again."));
+		} catch (\Throwable $e) {
+			error_log("FieldCopyJob " . (int)$pkey . ": cleanup after the worker died failed: " . $e->getMessage());
+		}
+	}
+
+	/** File names of the photos a match names as "i" (numeric names only: the ones copies are given). */
+	private static function photoFiles($neodb, $match)
+	{
+		$out = array();
+		foreach ($neodb->get_results("$match and i.filename <> '' return distinct i.filename as f") ?: array() as $r) {
+			if (preg_match('/^\d+$/', (string)$r->get('f'))) $out[] = (string)$r->get('f');
+		}
+		return $out;
 	}
 
 	/**

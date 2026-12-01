@@ -53,6 +53,9 @@ class FieldCopy
 	const SERVER_KEYS = array('self', 'isReadOnly', 'isOwner', 'owner_name', 'owner_email', 'owner_straboUserId',
 		'isCollaborativeProject', 'isCollaborationHalted');
 
+	/** Called with ['project_id' => id] or ['dataset_id' => id] as soon as the copy's id is known, before anything is loaded. */
+	public $onIds = null;
+
 	protected $db;
 	protected $neodb;
 	private $webroot;
@@ -399,6 +402,12 @@ class FieldCopy
 				if ($at === null) continue;
 				if ($at[0] !== '') $p->wkt = $at[0];
 				if ($at[1] !== '') $p->origwkt = $at[1];
+				// With both in hand the load path reads only the kind of geometry, not its coordinates.
+				// Letting them go keeps a project with very large line work within memory (the same
+				// coordinates as decoded JSON take about forty times the room of the text).
+				if ($at[0] !== '' && $at[1] !== '' && isset($f->geometry) && is_object($f->geometry) && isset($f->geometry->type)) {
+					$f->geometry = (object)array('type' => $f->geometry->type);
+				}
 			}
 		}
 	}
@@ -430,6 +439,7 @@ class FieldCopy
 		$project = $data['project'];
 		$datasets = $data['datasets'];
 		$newProjectId = $map[(string)$projectId];
+		if ($this->onIds) call_user_func($this->onIds, array('project_id' => (string)$newProjectId));
 
 		$name = isset($project->description->project_name) ? trim((string)$project->description->project_name) : '';
 		$name = "Copy of " . ($name === '' ? 'Project' : $name);
@@ -678,6 +688,7 @@ class FieldCopy
 		}
 		$map = $this->mapFor($userpkey, array_keys($old));
 		$newDatasetId = $map[(string)$datasetId];
+		if ($this->onIds) call_user_func($this->onIds, array('dataset_id' => (string)$newDatasetId, 'project_id' => (string)$targetProjectId));
 
 		// ---- the copy's dataset and spots ----------------------------------------
 		$one = array('project' => new stdClass(), 'datasets' => array($dataset), 'images' => array());
