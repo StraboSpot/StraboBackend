@@ -1641,12 +1641,65 @@ class StraboSpot
 
 	}
 
+	/**
+	 * Remove spots a few at a time, with everything that hangs on them
+	 * (orientations, samples, traces, other features, 3D structures,
+	 * inferences, the links to their photos and datasets), then the photos no
+	 * spot holds any more.
+	 *
+	 * The four whole-project / whole-dataset deletes below used to remove
+	 * every spot in ONE Neo4j transaction. A project with very large line work
+	 * (41 MB of shapefile contours in 465 spots, 2026-12-01) ran Neo4j out of
+	 * memory that way: "Database panic", every write refused until a restart.
+	 * They now call this first; their own query then finds no spots left and
+	 * removes the rest (datasets, tags, the project) as before.
+	 *
+	 * @param string $match Cypher that matches the spots as "sp", for example
+	 *                      "match (d:Dataset)-[:HAS_SPOT]->(sp:Spot) where d.id = 1 and d.userpkey = 2"
+	 */
+	private function deleteSpotsInBatches($match){
+		$images = array();
+		$last = "";
+		while(true){
+			$rows = $this->neodb->get_results("$match return distinct id(sp) as n limit 10");
+			if(empty($rows)) break;
+			$ids = array();
+			foreach($rows as $row){ $ids[] = (int)$row->get("n"); }
+			$in = implode(",", $ids);
+			if($in === $last) break; // the same spots again: nothing was removed, do not loop for ever
+			$last = $in;
+			$imgrows = $this->neodb->get_results("match (sp:Spot)-[:HAS_IMAGE]->(img:Image) where id(sp) in [$in] return distinct id(img) as n");
+			if(!empty($imgrows)){
+				foreach($imgrows as $row){ $images[(int)$row->get("n")] = true; }
+			}
+			// first what hangs two steps away, then what hangs on the spot, then its links, then the spot
+			$this->neodb->query("match (sp:Spot)-[:HAS_ORIENTATION]->(:Orientation)-[r:HAS_ASSOCIATED_ORIENTATION]->(x) where id(sp) in [$in] delete r, x");
+			$this->neodb->query("match (sp:Spot)-[:HAS_INFERENCE]->(:Inference)-[r:HAS_RELATIONSHIP]->(x) where id(sp) in [$in] delete r, x");
+			foreach(array("HAS_ORIENTATION"=>"Orientation","HAS_ROCK_UNIT"=>"RockUnit","HAS_TRACE"=>"Trace","HAS_SAMPLE"=>"Sample","HAS_OTHER_FEATURE"=>"OtherFeature","HAS_3D_STRUCTURE"=>"_3DStructure","HAS_INFERENCE"=>"Inference") as $rel=>$label){
+				$this->neodb->query("match (sp:Spot)-[r:$rel]->(x:$label) where id(sp) in [$in] delete r, x");
+			}
+			$this->neodb->query("match (sp:Spot)-[r]-() where id(sp) in [$in] delete r");
+			$this->neodb->query("match (sp:Spot) where id(sp) in [$in] delete sp");
+		}
+		// a photo's record goes once no spot holds it (a photo can sit on two spots)
+		foreach(array_chunk(array_keys($images), 200) as $chunk){
+			$this->neodb->query("match (img:Image) where id(img) in [".implode(",", $chunk)."] and not (img)--() delete img");
+		}
+	}
+
 	public function deleteSingleDataset($datasetid){
 
 		//first, get projecid and create version
 		if($projectid=$this->getProjectId($datasetid)){
 			$this->createVersion($projectid);
 		}
+
+		// A spot that also sits in another dataset (two devices uploading the
+		// same spot into two datasets) stays there: only its link to this
+		// dataset goes. Before 2026-12-01 such a spot made the whole delete
+		// fail (Neo4j refuses to delete a node that still has a link).
+		$datasetid = (int)$datasetid;
+		$this->neodb->query("match (d:Dataset)-[r:HAS_SPOT]->(sp:Spot)<-[:HAS_SPOT]-(o:Dataset) where d.userpkey=$this->userpkey and d.id=$datasetid and id(o) <> id(d) delete r");
 
 		// Mirror sample removal into strabosamples.* BEFORE the bulk Neo4j
 		// delete (spots still exist + json_samples readable). The DETACH
@@ -1683,6 +1736,8 @@ class StraboSpot
 		$this->neodb->query("match ()-[rr:IS_TAGGED {datasetid:$datasetid,userpkey:$this->userpkey}]-() delete rr;");
 
 		$this->neodb->query("match (d:Dataset)-[HAS_SPOT]->(s:Spot)-[r:IS_TAGGED]->() where d.id = $datasetid delete r;");
+
+		$this->deleteSpotsInBatches("match (d:Dataset)-[:HAS_SPOT]->(sp:Spot) where d.userpkey=$this->userpkey and d.id=$datasetid");
 
 		$this->neodb->query("match (d:Dataset)
 						where d.userpkey=$this->userpkey and d.id=$datasetid
@@ -3017,6 +3072,9 @@ class StraboSpot
 		field_search_sync_remove_dataset($this->db, $this->neodb, $feature_id, $this->userpkey);
 
 		$this->neodb->query("optional match ()-[r:IS_RELATED_TO {datasetid:$feature_id,userpkey:$this->userpkey}]-(), ()-[rr:IS_TAGGED {datasetid:$feature_id,userpkey:$this->userpkey}]-() delete r,rr;");
+		$feature_id = (int)$feature_id;
+		$this->deleteSpotsInBatches("match (d:Dataset)-[:HAS_SPOT]->(sp:Spot) where d.userpkey=$this->userpkey and d.id=$feature_id");
+
 		$this->neodb->query("match (d:Dataset {id:$feature_id,userpkey:$this->userpkey})-[dr:HAS_SPOT]->(sp:Spot)
 							optional match (ds:Dataset)-[dsetr:HAS_SPOT]->(sp)
 							optional match (spat)-[orrr:RTREE_REFERENCE]->(sp)
@@ -3928,6 +3986,12 @@ stdClass Object
 			$this->createVersion($project_id);
 		}
 
+		// A spot that also sits in a dataset of ANOTHER project stays there:
+		// only its links to this project's datasets go (see deleteSingleDataset).
+		if(preg_match('/^\d+$/', (string)$project_id)){
+			$this->neodb->query("match (p:Project)-[:HAS_DATASET]-(d:Dataset)-[r:HAS_SPOT]->(sp:Spot)<-[:HAS_SPOT]-(o:Dataset) where p.userpkey=$this->userpkey and p.id=$project_id and not (p)-[:HAS_DATASET]-(o) delete r");
+		}
+
 		// Mirror sample removal into strabosamples.* BEFORE the bulk Neo4j
 		// delete so the project's mirrored samples aren't orphaned. Also
 		// covers version-restore (switchVersion deletes via this path before
@@ -3965,6 +4029,8 @@ stdClass Object
 		$this->neodb->query("match ()-[r:IS_RELATED_TO {projectid:$project_id,userpkey:$this->userpkey}]-() delete r;");
 
 		$this->neodb->query("match ()-[rr:IS_TAGGED {projectid:$project_id,userpkey:$this->userpkey}]-() delete rr;");
+
+		$this->deleteSpotsInBatches("match (p:Project)-[:HAS_DATASET]-(d)-[:HAS_SPOT]->(sp:Spot) where p.userpkey=$this->userpkey and p.id=".(int)$project_id);
 
 		$this->neodb->query("match (p:Project)
 						where p.userpkey=$this->userpkey and p.id=$project_id
@@ -5707,6 +5773,7 @@ public function getSpotName($id){
 		field_search_sync_remove_project($this->db, $project_id, $this->userpkey);
 
 		//need to delete dataset and all spots beneath it too
+		$this->deleteSpotsInBatches("match (p:Project)-[:HAS_DATASET]-(d)-[:HAS_SPOT]->(sp:Spot) where p.userpkey=$this->userpkey and p.id=".(int)$project_id);
 		$this->neodb->query("optional match ()-[r:IS_RELATED_TO {projectid:$project_id,userpkey:$this->userpkey}]-(), ()-[rr:IS_TAGGED {projectid:$project_id,userpkey:$this->userpkey}]-() delete r,rr;");
 		$this->neodb->query("match (p:Project)
 						where p.userpkey=$this->userpkey and p.id=$project_id
