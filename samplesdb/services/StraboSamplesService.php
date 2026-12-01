@@ -100,6 +100,9 @@ class StraboSamplesService
      *     survives omit=['field'] because Micro is an origin outside the
      *     list (the picker warns on has_field_data instead). Use
      *     normalizeOmit() to validate caller input first.
+     *   - include_field_origins (bool): add field_origins, the project and
+     *     dataset name of each StraboField spot the sample is linked to
+     *     (see addFieldOrigins).
      *   Type/purpose/search/sort per design §8.1 are still deferred.
      * @return array of associative arrays, one per sample
      */
@@ -157,7 +160,92 @@ class StraboSamplesService
                 $out[] = $item;
             }
         }
+        if (!empty($filters['include_field_origins'])) {
+            $this->addFieldOrigins($out);
+        }
         return $out;
+    }
+
+    /**
+     * Adds field_origins to every listed sample: one {project_name,
+     * dataset_name} per StraboField spot the sample is linked to, looked up
+     * live in the graph (the link rows keep only ids, and names change), as
+     * the Sample Overview does. Samples with no Field link get an empty
+     * list. Two samples with the same name in two Field projects can be
+     * told apart this way (StraboMicro's Link Sample picker, 2026-12-01).
+     *
+     * @param array $samples listMySamples() rows, changed in place
+     */
+    private function addFieldOrigins(array &$samples)
+    {
+        foreach ($samples as &$s) {
+            $s['field_origins'] = array();
+        }
+        unset($s);
+        if (!$samples || $this->neodb === null) return;
+
+        $rows = $this->db->get_results_prepared(
+            "SELECT l.sample_id, l.sample_userpkey, l.reference_id, l.reference_userpkey
+               FROM strabosamples.sample_subsystem_links l
+               JOIN strabosamples.samples s
+                 ON s.id = l.sample_id AND s.userpkey = l.sample_userpkey
+              WHERE l.subsystem = 'field'
+                AND (s.userpkey = $1
+                 OR EXISTS (
+                      SELECT 1 FROM strabosamples.sample_collaborators c
+                       WHERE c.sample_id = s.id
+                         AND c.sample_userpkey = s.userpkey
+                         AND c.collaborator_pkey = $1
+                         AND c.accepted = TRUE
+                         AND c.removed_at IS NULL
+                    )
+                )
+              ORDER BY l.sample_id, l.reference_id",
+            array($this->userpkey)
+        );
+        if (!is_array($rows) || !$rows) return;
+
+        // Spots to look up: "ownerpkey,spotid" (digits only, so safe in Cypher)
+        $pairs = array();
+        foreach ($rows as $r) {
+            if (ctype_digit((string)$r->reference_id)) {
+                $pairs[(int)$r->reference_userpkey . ',' . $r->reference_id] = true;
+            }
+        }
+        $names = array();
+        foreach (array_chunk(array_keys($pairs), 500) as $chunk) {
+            try {
+                $found = $this->neodb->get_results(
+                    "UNWIND [[" . implode('],[', $chunk) . "]] AS pr
+                     MATCH (u:User {userpkey: pr[0]})-[:HAS_PROJECT]->(p:Project)-[:HAS_DATASET]->(d:Dataset)-[:HAS_SPOT]->(s:Spot {id: pr[1]})
+                     RETURN pr[0] AS upk, pr[1] AS sid,
+                            coalesce(p.desc_project_name, p.name, '') AS project_name,
+                            coalesce(d.name, '') AS dataset_name"
+                );
+                foreach ((is_array($found) ? $found : array()) as $f) {
+                    $names[(int)$f->value('upk') . ',' . $f->value('sid')] = array(
+                        'project_name' => (string)$f->value('project_name'),
+                        'dataset_name' => (string)$f->value('dataset_name'),
+                    );
+                }
+            } catch (\Throwable $e) {
+                $this->neodb->reconnect();   // a failed query leaves the Bolt connection unusable
+            }
+        }
+
+        $bySample = array();
+        foreach ($rows as $r) {
+            $k = (int)$r->reference_userpkey . ',' . $r->reference_id;
+            if (!isset($names[$k])) continue;
+            $sk = $r->sample_id . '|' . (int)$r->sample_userpkey;
+            // The same project and dataset once (several spots of one dataset)
+            $bySample[$sk][$names[$k]['project_name'] . "\n" . $names[$k]['dataset_name']] = $names[$k];
+        }
+        foreach ($samples as &$s) {
+            $sk = $s['id'] . '|' . (int)$s['userpkey'];
+            if (isset($bySample[$sk])) $s['field_origins'] = array_values($bySample[$sk]);
+        }
+        unset($s);
     }
 
     /**

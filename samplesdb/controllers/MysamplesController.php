@@ -19,6 +19,11 @@
  *                    has_experimental_data (+ experimental_link_count
  *                    for the Exp dialog) per row so a picker can warn
  *                    "already linked to a Field spot".
+ *                include_field_origins=1
+ *                    Add field_origins per row: the project and dataset
+ *                    name of each StraboField spot the sample is linked
+ *                    to, so a picker can tell apart samples that share
+ *                    a name (StraboMicro's Link Sample picker).
  *
  *              Pagination and the type/purpose/search/sort filters are
  *              still deferred per design §16 item 3. The shape is
@@ -51,9 +56,13 @@ class MysamplesController extends MyController
         $withFlags = isset($params['include_subsystem_flags'])
             && in_array(strtolower((string)$params['include_subsystem_flags']), array('1', 'true', 'yes'), true);
 
+        $withOrigins = isset($params['include_field_origins'])
+            && in_array(strtolower((string)$params['include_field_origins']), array('1', 'true', 'yes'), true);
+
         $samples = $this->svc->listMySamples(array(
             'omit'                    => $omit,
             'include_subsystem_flags' => $withFlags,
+            'include_field_origins'   => $withOrigins,
         ));
         $out = array(
             'samples' => $samples,
