@@ -741,7 +741,7 @@ if($collabcount > 0){
 
 												<!-- foreach dataset -->
 												<tr>
-													<td><a href="delete_dataset?id=<?php echo $id?>" OnClick="return confirm('Are you sure you want to delete <?php echo $name?>?')">Delete</a></td>
+													<td><a href="delete_dataset?id=<?php echo $id?>" OnClick="return confirm('Are you sure you want to delete <?php echo $name?>?')">Delete</a><br><a href="/field_copy?d=<?php echo $id?>" class="mfd-copy-dataset" title="Copy this dataset into this project or another of your projects">Copy</a></td>
 													<td>
 														<select class="myDataSelect" id="dl-<?php echo $id?>" onChange="doDownload(<?php echo $id?>);">
 															<option value="" style="display:none;">Download</option>

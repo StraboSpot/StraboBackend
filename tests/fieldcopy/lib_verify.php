@@ -150,3 +150,62 @@ function fieldcopy_verify($db, $neodb, FieldCopy $fc, $userpkey, $srcId, array $
 
 	return $diff;
 }
+
+/**
+ * Proof for a dataset copy made by FieldCopy::copyDataset: the new dataset
+ * holds the original's spots (and, in another project, the spots that came
+ * along), equal in everything but ids, each at its original's place, photo
+ * files byte for byte.
+ *
+ * @return array list of differences (empty = the copy is proven)
+ */
+function fieldcopy_verify_dataset($db, $neodb, FieldCopy $fc, $userpkey, $srcDatasetId, array $result, $webroot = '/srv/app/www')
+{
+	$diff = array();
+	$map = $result['map'];
+	$srcProject = $fc->projectOfDataset($userpkey, $srcDatasetId);
+	$same = (string)$srcProject === (string)$result['project_id'];
+	$data = $fc->read($userpkey, $srcProject);
+	$plan = $fc->datasetPlan($data, $srcDatasetId);
+	$features = $same ? $plan['own'] : $plan['own'] + $plan['along'];
+	if (count($features) !== (int)$result['spots']) $diff[] = "expected " . count($features) . " spots, the copy reports " . $result['spots'];
+	$exp = array();
+	foreach ($features as $f) {
+		$f = json_decode(json_encode($f));
+		if (isset($f->properties->samples) && is_array($f->properties->samples)) foreach ($f->properties->samples as $s) if (is_object($s)) unset($s->strabosamples_id);
+		$props = $f->properties; $fc->remap($props, $map); $f->properties = $props;
+		$exp[(string)$f->properties->id] = $f;
+	}
+	$got = array();
+	$target = $fc->read($userpkey, $result['project_id']);
+	foreach ($target['datasets'] as $d) if ((string)$d->id === (string)$result['dataset_id']) foreach ($d->spots as $f) $got[(string)$f->properties->id] = $f;
+	if (count($got) !== count($exp)) $diff[] = "spot count " . count($exp) . " vs " . count($got);
+	foreach ($exp as $sid => $f) {
+		if (!isset($got[$sid])) { $diff[] = "spot $sid missing in the copy"; continue; }
+		$a = json_encode(fieldcopy_canon(fieldcopy_strip_spot($f)));
+		$b = json_encode(fieldcopy_canon(fieldcopy_strip_spot($got[$sid])));
+		if ($a !== $b) $diff[] = "spot $sid differs: " . substr($a, 0, 400) . " VS " . substr($b, 0, 400);
+	}
+	// places and photos
+	$place = function ($id) use ($neodb, $userpkey) {
+		$r = $neodb->get_results("match (s:Spot) where s.userpkey = " . (int)$userpkey . " and s.id = $id return s.wkt as w, s.origwkt as o limit 1");
+		return $r ? array($r[0]->get('w'), $r[0]->get('o')) : null;
+	};
+	$files = 0;
+	foreach ($features as $oid => $f) {
+		$nid = $map[(string)$oid] ?? null;
+		if ($nid === null) { $diff[] = "spot $oid has no new id"; continue; }
+		if ($place($oid) !== $place($nid)) $diff[] = "spot $oid place differs";
+		foreach (($f->properties->images ?? array()) as $i) {
+			$sv = $data['images'][(string)$i->id] ?? null;
+			if (!$sv) continue;
+			$cf = (string)$neodb->get_var("match (i:Image) where i.userpkey = " . (int)$userpkey . " and i.id = " . $map[(string)$i->id] . " return i.filename");
+			$sf = (string)($sv['filename'] ?? '');
+			if ($sf !== '' && is_file("$webroot/dbimages/$sf")) {
+				$files++;
+				if ($cf === '' || $cf === $sf || !is_file("$webroot/dbimages/$cf") || sha1_file("$webroot/dbimages/$sf") !== sha1_file("$webroot/dbimages/$cf")) $diff[] = "photo " . $i->id . ": the copy's file is missing or differs";
+			} elseif ($cf !== '') $diff[] = "photo " . $i->id . ": the copy has a file the original has not";
+		}
+	}
+	return $diff;
+}

@@ -1,9 +1,10 @@
 <?php
 /**
  * File: tests/fieldcopy/copy_project_test.php
- * Description: Suite for "Copy Project" (StraboField data management tools,
- *              phase 1, 2026-12-01): includes/fieldcopy/, field_copy.php,
- *              field_copy_status.php, the My Field Data menu entry.
+ * Description: Suite for "Copy Project" and "Copy Dataset" (StraboField data
+ *              management tools, phase 1, 2026-12-01): includes/fieldcopy/,
+ *              field_copy.php, field_copy_status.php, the My Field Data
+ *              entries.
  *
  *              A made-up project with every kind of link the survey of real
  *              projects found: tags on spots and on features, a spot drawn on
@@ -15,7 +16,11 @@
  *              with its background job; each copy is proven equal to the
  *              original in everything but ids (tests/fieldcopy/lib_verify.php),
  *              the original is shown unchanged, and a copy that fails half
- *              way is shown to leave nothing behind.
+ *              way is shown to leave nothing behind. Then one dataset is
+ *              copied: into its own project (its spots keep pointing at the
+ *              originals outside it and join their tags) and into another
+ *              project (the spots it cannot do without come along, tags are
+ *              matched by name and kind or made).
  *
  *              Fixture users 94841 and 94842 (emails fctest99-...); everything
  *              the suite makes is removed again.
@@ -458,6 +463,145 @@ check('and left nothing behind', holdings($OWNER) === $hold);
 $db->query("insert into field_copy (user_pkey, kind, source_project_id, source_name, status, stage, heartbeat) values ($OWNER, 'project', '99999999999999', 'gone', 'queued', 'read', now())");
 $gone = (int)$db->get_var("select max(pkey) from field_copy where user_pkey = $OWNER");
 check('a job for a project that is gone fails cleanly', FieldCopyJob::run($db, $neodb, $gone) === false && FieldCopyJob::view(FieldCopyJob::get($db, $gone, $OWNER))['state'] === 'failed');
+
+// ---------------------------------------------------------------------------
+section('copy a dataset into its own project');
+
+$TP = 94841000009001; $TD = 94841000009011; $TTAG = 94841000009501;   // a second project of the account, for later
+$s->insertProject(json_encode(array('id' => $TP, 'modified_timestamp' => 1780000000000, 'description' => array('project_name' => 'Final project'),
+	'tags' => array(array('id' => $TTAG, 'name' => ' fault ZONE', 'type' => 'concept', 'spots' => array(94841000009101), 'color' => '#ff0000')))));
+$s->insertDataset(json_encode(array('id' => $TD, 'name' => 'sections', 'modified_timestamp' => 1780000000500)), null, $OWNER);
+$s->addDatasetToProject($TP, $TD, "HAS_DATASET");
+
+$plan = $fc->datasetPlan($fc->read($OWNER, $P), $D2);
+check('the plan: dataset 2 has 4 spots; 2 spots of dataset 1 would come along', (function ($k) { sort($k); return $k; })(array_keys($plan['own'])) == array($S3, $S5, $S6, $S7) && array_map('strval', array_keys($plan['along'])) == array((string)$S1, (string)$S4), array(array_keys($plan['own']), array_keys($plan['along'])));
+$plan1 = $fc->datasetPlan($fc->read($OWNER, $P), $D1);
+check('the plan: dataset 1 needs nothing from dataset 2', count($plan1['own']) === 3 && $plan1['along'] === array());
+$ds = $fc->summaryDataset($OWNER, $D2);
+check('the dataset summary', $ds && $ds['name'] === 'Sections' && $ds['project_id'] === (string)$P && $ds['spots'] === 4 && $ds['photos'] === 1 && $ds['photo_files'] === 1 && $ds['photo_bytes'] === 30000
+	&& $ds['along'] === 2 && $ds['along_photos'] === 2 && $ds['along_files'] === 1 && $ds['along_bytes'] === 64000, $ds);
+check('no summary for another account or a bad id', $fc->summaryDataset($OTHER, $D2) === null && $fc->summaryDataset($OWNER, 'x') === null && $fc->summaryDataset($OWNER, 94841000000999) === null);
+
+$beforeP = fieldcopy_fingerprint($fc, $OWNER, $P);
+$tagsOf = function ($pid) use ($neodb, $OWNER) { return json_decode((string)$neodb->get_var("match (p:Project) where p.userpkey = $OWNER and p.id = $pid return p.json_tags"), true); };
+$tagsBefore = $tagsOf($P);
+$hold = holdings($OWNER);
+$rd = $fc->copyDataset($OWNER, $D2, $P);
+$dm = function ($id) use (&$rd) { return $rd['map'][(string)$id]; };
+check('the result: 4 spots, none along, 1 photo with its file, named "Copy of Sections"', $rd['spots'] === 4 && $rd['along'] === 0 && $rd['photos'] === 1 && $rd['photo_files'] === 1 && $rd['missing_files'] === 0
+	&& $rd['name'] === 'Copy of Sections' && $rd['project_id'] === (string)$P && $rd['tags'] === 1 && $rd['tags_made'] === 0, array_diff_key($rd, array('map' => 1)));
+check('PROOF: the copied dataset equals the original in everything but ids', fieldcopy_verify_dataset($db, $neodb, $fc, $OWNER, $D2, $rd) === array(), fieldcopy_verify_dataset($db, $neodb, $fc, $OWNER, $D2, $rd));
+check('only the dataset, its spots, photo and samples got new ids', count($rd['map']) === 6 && !isset($rd['map'][(string)$S1]) && !isset($rd['map'][(string)$IMG1]) && !isset($rd['map'][(string)$T1]), array_keys($rd['map']));
+$after = holdings($OWNER);
+check('one dataset, 4 spots and 1 photo more in the account; no project more', $after['Dataset'] === $hold['Dataset'] + 1 && $after['Spot'] === $hold['Spot'] + 4 && $after['Image'] === $hold['Image'] + 1 && $after['Project'] === $hold['Project'], array($hold, $after));
+$pr = $fc->read($OWNER, $P);
+$nd = null; foreach ($pr['datasets'] as $d) if ((string)$d->id === (string)$rd['dataset_id']) $nd = $d;
+$nspot = array(); foreach (($nd->spots ?? array()) as $f) $nspot[(string)$f->properties->id] = $f->properties;
+check('the project now has three datasets; the new one is still "made from a shapefile"', count($pr['datasets']) === 3 && $nd && $nd->name === 'Copy of Sections'
+	&& (string)$neodb->get_var("match (d:Dataset) where d.id = " . $rd['dataset_id'] . " and d.userpkey = $OWNER return d.datasettype") === 'shapefile');
+check('a spot drawn on a photo of the other dataset still names that photo, and sits where it sat', $nspot[(string)$dm($S6)]->image_basemap === $IMG1 && $wkt($dm($S6)) === $wkt($S6));
+check('the section copy has its own photo, laid over the section; the interval stays in it', $nspot[(string)$dm($S3)]->sed->strat_section->images[0]->id === $dm($IMG3) && $nspot[(string)$dm($S5)]->strat_section_id === $SECTION);
+$tagsAfter = $tagsOf($P);
+check('the copied spot joined the tag its original is in; nothing else in the tags changed', $tagsAfter[0]['spots'] == array($S1, $S3, $dm($S3)) && $tagsAfter[0]['features'] == $tagsBefore[0]['features'] && $tagsAfter[1] == $tagsBefore[1]
+	&& array_diff_key($tagsAfter[0], array('spots' => 1)) == array_diff_key($tagsBefore[0], array('spots' => 1)), $tagsAfter);
+check('the search index knows the copied spot\'s tag', (int)$db->get_var("select count(*) from strabosearch.item_hit where project_userpkey = $OWNER and item_id = '" . $dm($S3) . "' and 'Fault zone' = any(tag_names)") === 1,
+	$db->get_results("select item_id, tag_names from strabosearch.item_hit where project_userpkey = $OWNER and item_id = '" . $dm($S3) . "'"));
+// the original datasets are as they were: take the copy out of the picture and compare
+$neodb->query("match (p:Project) where p.userpkey = $OWNER and p.id = $P set p += " . $neodb->escape(json_encode(array('json_tags' => json_encode($tagsBefore)))) . " return id(p)");
+$files2 = array();
+foreach ($neodb->get_results("match (d:Dataset)-[:HAS_SPOT]->(:Spot)-[:HAS_IMAGE]->(i:Image) where d.userpkey = $OWNER and d.id = " . $rd['dataset_id'] . " and i.filename <> '' return distinct i.filename as f") as $row) $files2[] = (string)$row->get('f');
+$fc->removeDataset(strabo($OWNER), $OWNER, $rd['dataset_id']);
+foreach ($files2 as $f) @unlink("$ROOT/dbimages/$f");
+check('with the copy removed again the project is exactly as before', fieldcopy_fingerprint($fc, $OWNER, $P) === $beforeP && holdings($OWNER) == $hold, array($hold, holdings($OWNER)));
+check('removing it saved no version', (int)$db->get_var("select count(*) from versions where userpkey = $OWNER") === $versions);
+
+// ---------------------------------------------------------------------------
+section('copy a dataset into another project');
+
+$hold = holdings($OWNER);
+$ro = $fc->copyDataset($OWNER, $D2, $TP);
+$om = function ($id) use (&$ro) { return $ro['map'][(string)$id]; };
+check('the result: 6 spots (2 came along), 3 photos, 2 files, named "Copy of Sections" (the name was taken)', $ro['spots'] === 6 && $ro['along'] === 2 && $ro['photos'] === 3 && $ro['photo_files'] === 2 && $ro['missing_files'] === 1
+	&& $ro['name'] === 'Copy of Sections' && $ro['project_id'] === (string)$TP && $ro['tags'] === 1 && $ro['tags_made'] === 0, array_diff_key($ro, array('map' => 1)));
+check('PROOF: the copy, with the spots that came along, equals the originals in everything but ids', fieldcopy_verify_dataset($db, $neodb, $fc, $OWNER, $D2, $ro) === array(), fieldcopy_verify_dataset($db, $neodb, $fc, $OWNER, $D2, $ro));
+check('the original project did not change', fieldcopy_fingerprint($fc, $OWNER, $P) === $beforeP && $tagsOf($P) == $tagsBefore);
+$tr = $fc->read($OWNER, $TP);
+$nd = null; foreach ($tr['datasets'] as $d) if ((string)$d->id === (string)$ro['dataset_id']) $nd = $d;
+$nspot = array(); foreach (($nd->spots ?? array()) as $f) $nspot[(string)$f->properties->id] = $f->properties;
+check('the spot drawn on a photo names the copy of that photo, whose spot came along', count($nspot) === 6 && $nspot[(string)$om($S6)]->image_basemap === $om($IMG1) && isset($nspot[(string)$om($S1)])
+	&& (int)$neodb->get_var("match (d:Dataset)-[:HAS_SPOT]->(s:Spot)-[:HAS_IMAGE]->(i:Image) where d.id = " . $ro['dataset_id'] . " and s.id = " . $om($S1) . " and i.id = " . $om($IMG1) . " and i.userpkey = $OWNER return count(i)") === 1);
+check('the sample spot named by the spot that came along came along too', isset($nspot[(string)$om($S4)]) && $nspot[(string)$om($S1)]->samples[1]->id === $om($S4) && $nspot[(string)$om($S4)]->samples[0]->id === $om($S4));
+check('spot 2 (drawn on the same photo, but in dataset 1) did not come: nothing needs it', !isset($ro['map'][(string)$S2]));
+$tt = $tagsOf($TP);
+check('the target project\'s tag of the same name and kind took the copied spots and features; its own values stay', count($tt) === 1 && $tt[0]['id'] === $TTAG && $tt[0]['name'] === ' fault ZONE' && $tt[0]['color'] === '#ff0000'
+	&& $tt[0]['spots'] == array(94841000009101, $om($S1), $om($S3))
+	&& $tt[0]['features'] == array((string)$om($S1) => array($om($S1), $om($SMP1)), (string)$om($S4) => array($om($S4))), $tt);
+check('StraboSamples: the copies\' samples are samples of the target project', (int)$db->get_var("select count(*) from strabosamples.sample_subsystem_links where sample_userpkey = $OWNER and subsystem = 'field' and reference_metadata->>'project_id' = '$TP'") === 2);
+check('the target project\'s own dataset is untouched', (int)$neodb->get_var("match (d:Dataset)-[:HAS_SPOT]->(s) where d.userpkey = $OWNER and d.id = $TD return count(s)") === 0 && count($tr['datasets']) === 2);
+
+// dataset 1 into a project without tags: the tags are made there
+$TP2 = 94841000009002;
+$s->insertProject(json_encode(array('id' => $TP2, 'modified_timestamp' => 1780000000000, 'description' => array('project_name' => 'Empty project'))));
+$r1 = $fc->copyDataset($OWNER, $D1, $TP2);
+$m1 = function ($id) use (&$r1) { return $r1['map'][(string)$id]; };
+check('dataset 1: 3 spots, none along, the name kept, two tags made', $r1['spots'] === 3 && $r1['along'] === 0 && $r1['name'] === 'Mapping' && $r1['tags'] === 2 && $r1['tags_made'] === 2
+	&& fieldcopy_verify_dataset($db, $neodb, $fc, $OWNER, $D1, $r1) === array(), array_diff_key($r1, array('map' => 1)));
+$t2 = $tagsOf($TP2);
+check('the made tags have ids of their own, the copied spots only, and no links to other tags', count($t2) === 2 && $t2[0]['id'] !== $T1 && is_int($t2[0]['id']) && $t2[0]['name'] === 'Fault zone' && $t2[0]['spots'] == array($m1($S1))
+	&& $t2[0]['features'] == array((string)$m1($S1) => array($m1($S1), $m1($SMP1)), (string)$m1($S4) => array($m1($S4)))
+	&& is_string($t2[1]['id']) && $t2[1]['id'] !== $T2 && $t2[1]['name'] === 'Granite' && $t2[1]['spots'] == array($m1($S2)) && !isset($t2[1]['tags']), $t2);
+check('the original project still did not change', fieldcopy_fingerprint($fc, $OWNER, $P) === $beforeP && $tagsOf($P) == $tagsBefore);
+
+check('who may copy a dataset: not another account, not into a project of another account, not a bad id', (function () use ($fc, $OWNER, $OTHER, $D1, $P) {
+	foreach (array(array($OTHER, $D1, $P), array($OWNER, $D1, 99999999999999), array($OWNER, "$D1 or 1=1", $P), array($OWNER, $D1, "$P or 1=1")) as $try) {
+		try { $fc->copyDataset($try[0], $try[1], $try[2]); return false; } catch (\Throwable $e) { }
+	}
+	return true;
+})());
+
+// a dataset copy that fails
+$hold = holdings($OWNER); $nfiles = files_in_dbimages(); $tagsT = $tagsOf($TP);
+$versions = (int)$db->get_var("select count(*) from versions where userpkey = $OWNER");
+$threw = false;
+try { (new BrokenCopy($db, $neodb))->copyDataset($OWNER, $D2, $TP); } catch (\Throwable $e) { $threw = $e->getMessage() === 'made to fail'; }
+check('a dataset copy that fails half way leaves nothing: no spots, photos, files, samples, tags or versions', $threw && holdings($OWNER) == $hold && files_in_dbimages() === $nfiles && $tagsOf($TP) == $tagsT
+	&& (int)$db->get_var("select count(*) from versions where userpkey = $OWNER") === $versions, array($hold, holdings($OWNER)));
+
+// the page and its job
+list($code, $body) = web("/field_copy?d=$D2", $sidO);
+check('the asking page for a dataset opens for the owner', $code === 200 && !noisy($body) && strpos($body, 'id="fc-ask"') !== false && strpos($body, 'value="Copy this dataset"') !== false && strpos($body, '<h2>Copy Dataset</h2>') !== false, $code);
+check('it says what the copy holds and what comes along into another project', preg_match('~4 spots, 1 photo~', $body) === 1 && preg_match('~id="fc-along">Into another project, 2 spots from other datasets of this project come along in the copy, with 2 photos~', $body) === 1);
+check('it offers this project first, then the other projects of the account', preg_match('~<option value="' . $P . '" selected>This project \(O&#039;Brien &amp; Co &lt;Field&gt; 2026\)</option>~', $body) === 1
+	&& strpos($body, '<option value="' . $TP . '">Final project</option>') !== false && substr_count($body, '<option value="' . $P . '"') === 1);
+list($code, $body) = web("/field_copy?d=$D1", $sidO);
+check('a dataset that needs nothing from others says nothing about spots coming along', $code === 200 && strpos($body, 'id="fc-along"') === false && strpos($body, 'id="fc-go"') !== false);
+list($code, $body) = web("/field_copy?d=$D2", $sidX);
+check('another account: not found', strpos($body, 'id="fc-none"') !== false && strpos($body, 'That dataset was not found') !== false && strpos($body, 'id="fc-go"') === false);
+$jobs = (int)$db->get_var("select count(*) from field_copy where user_pkey in ($OWNER, $OTHER)");
+list($code, $body, $loc) = web("/field_copy", $sidO, array('d' => $D2, 'csrf' => $TOKEN));
+check('a post without a project to copy into starts nothing', $loc === '' && strpos($body, 'Please choose the project') !== false && (int)$db->get_var("select count(*) from field_copy where user_pkey in ($OWNER, $OTHER)") === $jobs);
+list($code, $body, $loc) = web("/field_copy", $sidX, array('d' => $D2, 'target' => $P, 'csrf' => $TOKEN));
+check('a post by another account starts nothing', $loc === '' && (int)$db->get_var("select count(*) from field_copy where user_pkey in ($OWNER, $OTHER)") === $jobs);
+list($code, $body, $loc) = web("/field_copy", $sidO, array('d' => $D2, 'target' => $TP2, 'csrf' => $TOKEN));
+check('the button starts a job', $code === 302 && preg_match('~^/field_copy\?job=(\d+)$~', $loc, $mm) === 1, array($code, $loc, preg_match('~id="fc-error-top"><p>(.*?)</p>~s', $body, $em) ? $em[1] : ''));
+$djob = (int)($mm[1] ?? 0);
+$st = null;
+for ($i = 0; $i < 120; $i++) {
+	list($code, $body) = web("/field_copy_status?job=$djob", $sidO);
+	$st = json_decode($body, true);
+	if (is_array($st) && in_array($st['state'] ?? '', array('done', 'failed'), true)) break;
+	usleep(500000);
+}
+check('the dataset job finishes and tells what it did', is_array($st) && $st['state'] === 'done' && $st['kind'] === 'dataset' && $st['new_name'] === 'Sections' && $st['new_project_id'] === (string)$TP2
+	&& $st['counts'] == array('spots' => 6, 'along' => 2, 'photos' => 3, 'photo_files' => 2, 'missing_files' => 1, 'tags' => 1, 'tags_made' => 0), $st);
+$row = $db->get_row("select * from field_copy where pkey = $djob");
+check('the row records the copy: from which dataset, into which project, as which dataset', $row->kind === 'dataset' && $row->source_dataset_id === (string)$D2 && $row->source_project_id === (string)$P && $row->target_project_id === (string)$TP2
+	&& $row->new_dataset_id === (string)($st['new_dataset_id'] ?? '') && (int)$neodb->get_var("match (p:Project)-[:HAS_DATASET]->(d:Dataset)-[:HAS_SPOT]->(s) where p.userpkey = $OWNER and p.id = $TP2 and d.id = " . (int)$row->new_dataset_id . " return count(s)") === 6, $row);
+list($code, $body) = web("/field_copy?job=$djob", $sidO);
+check('the job page opens for a dataset copy', $code === 200 && !noisy($body) && strpos($body, '<h2>Copy Dataset</h2>') !== false && strpos($body, '"state":"done"') !== false);
+list($code, $body) = web("/my_field_data", $sidO);
+check('My Field Data offers Copy on each dataset of the account\'s own projects', $code === 200 && !noisy($body) && strpos($body, 'href="/field_copy?d=' . $D1 . '" class="mfd-copy-dataset"') !== false && strpos($body, 'href="/field_copy?d=' . $D2 . '"') !== false);
+check('the first copy of the project is still proven after all of this', fieldcopy_verify($db, $neodb, $fc, $OWNER, $P, $r) === array());
 
 // ---------------------------------------------------------------------------
 section('removing a copy');

@@ -196,12 +196,18 @@ class FieldCopy
 			}
 		}
 
+		return $this->mapFor($userpkey, array_keys($old));
+	}
+
+	/** New ids for a list of old ids: [old (string) => new]. A number gets a number, anything else a UUID. */
+	public function mapFor($userpkey, array $oldIds)
+	{
 		$numbers = 0;
-		foreach ($old as $id => $x) if (preg_match('/^\d+$/', (string)$id)) $numbers++;
-		$next = $this->freeBlock((int)$userpkey, $numbers);
+		foreach ($oldIds as $id) if (preg_match('/^\d+$/', (string)$id)) $numbers++;
+		$next = $numbers ? $this->freeBlock((int)$userpkey, $numbers) : 0;
 		$uuid = new UUID();
 		$map = array();
-		foreach ($old as $id => $x) {
+		foreach ($oldIds as $id) {
 			$id = (string)$id;
 			$map[$id] = preg_match('/^\d+$/', $id) ? $next++ : $uuid->v4();
 		}
@@ -448,67 +454,9 @@ class FieldCopy
 			foreach ($datasets as $dataset) {
 				$spots = $dataset->spots;
 				unset($dataset->spots);
-				$datasetId = $dataset->id;
-
-				$dst->insertDataset(json_encode($dataset), null, $userpkey);
-				$this->carryNodeExtras('Dataset', $userpkey, array_search($datasetId, $map, true), $datasetId,
-					array('id', 'userpkey', 'created_by', 'collaboratorpkey', 'datecreated', 'centroid'), array('datasettype'));
-				$dst->addDatasetToProject($newProjectId, $datasetId, "HAS_DATASET");
-				$dst->setSampleSyncContext($newProjectId, $datasetId);
-				field_search_sync_suppress();
-				try {
-					foreach ($spots as $spot) {
-						if (!isset($spot->properties) || !is_object($spot->properties) || !isset($spot->properties->id)) continue;
-						if (!empty($spot->properties->images) && is_array($spot->properties->images)) {
-							foreach ($spot->properties->images as $i) {
-								if (!is_object($i) || !isset($i->id)) continue;
-								$imageId = (string)$i->id;
-								if (isset($madeImages[$imageId])) continue;   // the same photo on two spots
-								$madeImages[$imageId] = true;
-								$counts['photos']++;
-								$node = $newImages[$imageId] ?? null;
-								if ($node === null) continue;   // a photo entry without a record of its own: insertSpot makes one
-								// The photo's record is copied whole, before the spot is loaded: the spot's
-								// own load would drop values that are 0 (StraboSpot::loadImages).
-								$source = $this->imageFile($node);
-								$node['id'] = is_numeric($i->id) ? (int)$i->id : $i->id;
-								$node['userpkey'] = $userpkey;
-								unset($node['filename']);
-								if ($source === '') {
-									// Never uploaded: the copy keeps the photo's record, without a file.
-									$counts['missing_files']++;
-									unset($node['imagesha1']);
-								} else {
-									$filename = $this->db->get_var("select nextval('image_seq')");
-									if (!copy($source, $this->webroot . "/dbimages/$filename")) throw new Exception("a photo could not be copied");
-									$madeFiles[] = $filename;
-									$node['filename'] = "$filename";
-									if (empty($node['imagesha1'])) $node['imagesha1'] = sha1_file($source);
-									if (empty($node['origfilename'])) $node['origfilename'] = "image.jpeg";
-									$counts['photo_files']++;
-								}
-								foreach ($node as $k => $v) {
-									if (in_array($k, self::REF_KEYS, true)) $node[$k] = $this->mapValue($v, $map);
-								}
-								$this->neodb->createNode(json_encode($node), "Image");
-							}
-						}
-						$dst->insertSpot(json_encode($spot));
-						$dst->addSpotToDataset($datasetId, $spot->properties->id);
-						$counts['spots']++;
-						if ($counts['spots'] % 25 === 0) $tell('spots', $counts['spots'], $totalSpots);
-					}
-				} finally {
-					$dst->clearSampleSyncContext();
-					field_search_sync_resume();
-				}
-				$tell('index', $counts['spots'], $totalSpots);
-				$dst->setDatasetCenter($datasetId);
-				$dst->setProjectCenter($newProjectId);
-				$dst->buildPgDataset($datasetId);
-				field_search_sync_dataset($this->db, $this->neodb, $datasetId, $userpkey);
-				$counts['datasets']++;
-				$this->afterDataset($datasetId);
+				$this->loadDataset($dst, $userpkey, $newProjectId, $dataset, $spots, array_search($dataset->id, $map, true),
+					$map, $newImages, $counts, $madeFiles, $madeImages, $tell, $totalSpots);
+				$this->afterDataset($dataset->id);
 			}
 		} catch (\Throwable $e) {
 			// Take the half-loaded copy out again with the site's own project delete. That delete
@@ -532,6 +480,417 @@ class FieldCopy
 		$tell('done', $counts['spots'], $totalSpots);
 		return array('project_id' => $newProjectId, 'name' => $name) + $counts
 			+ array('id_map' => $idMap, 'map' => $map, 'leftovers' => $leftovers);
+	}
+
+	// ---------------------------------------------------------------------
+	// copy a dataset
+
+	/** The project of the account that holds this dataset (its id as a string), or null. */
+	public function projectOfDataset($userpkey, $datasetId)
+	{
+		if (!preg_match('/^\d{1,18}$/', (string)$datasetId)) return null;
+		$id = $this->neodb->get_var("match (p:Project)-[:HAS_DATASET]->(d:Dataset) where p.userpkey = " . (int)$userpkey . " and d.id = $datasetId return p.id limit 1");
+		return ($id === null || $id === '') ? null : (string)$id;
+	}
+
+	/** The account's own projects, for choosing where a dataset copy goes: [[id, name]] by name. */
+	public function projectsOf($userpkey)
+	{
+		$out = array();
+		$rows = $this->neodb->get_results("match (p:Project) where p.userpkey = " . (int)$userpkey . " return distinct p.id as id, p.desc_project_name as name");
+		if ($rows) {
+			foreach ($rows as $r) {
+				$id = (string)$r->get('id');
+				if (!preg_match('/^\d+$/', $id)) continue;
+				$name = (string)$r->get('name');
+				$out[] = array('id' => $id, 'name' => $name === '' ? '(unnamed project)' : $name);
+			}
+		}
+		usort($out, function ($a, $b) { return strcasecmp($a['name'], $b['name']); });
+		return $out;
+	}
+
+	/**
+	 * Which spots a copy of one dataset takes.
+	 *
+	 * 'own' are the dataset's spots. 'along' are spots of OTHER datasets that
+	 * the dataset's spots cannot do without in another project: the spot that
+	 * holds the photo a spot is drawn on, the spot that holds the strat
+	 * section a spot belongs to (or the photo laid over a section), and the
+	 * sample spot a parent's entry names. Followed all the way (a photo on a
+	 * photo). A copy into the SAME project does not take them: its spots keep
+	 * pointing at the originals, which are still there.
+	 *
+	 * @param array $data what read() gave for the dataset's project
+	 * @return array ['own' => [spot id => feature], 'along' => [spot id => feature]]
+	 */
+	public function datasetPlan(array $data, $datasetId)
+	{
+		$features = array(); $photoHolder = array(); $sectionHolder = array(); $sampleSpot = array(); $own = array();
+		foreach ($data['datasets'] as $d) {
+			foreach ($d->spots as $f) {
+				$p = $f->properties ?? null;
+				if (!is_object($p) || !isset($p->id)) continue;
+				$id = (string)$p->id;
+				if ((string)$d->id === (string)$datasetId) $own[$id] = $f;
+				if (!isset($features[$id])) $features[$id] = $f;
+				if (isset($p->images) && is_array($p->images)) {
+					foreach ($p->images as $i) if (is_object($i) && isset($i->id) && is_scalar($i->id)) $photoHolder[(string)$i->id] = $id;
+				}
+				if (isset($p->sed->strat_section->strat_section_id) && is_scalar($p->sed->strat_section->strat_section_id)) {
+					$sectionHolder[(string)$p->sed->strat_section->strat_section_id] = $id;
+				}
+				if (!empty($p->isSample)) $sampleSpot[$id] = true;
+			}
+		}
+		$along = array();
+		$queue = array_keys($own);
+		while ($queue) {
+			$id = (string)array_shift($queue);
+			$p = $features[$id]->properties;
+			$needs = array();
+			if (isset($p->image_basemap) && is_scalar($p->image_basemap) && isset($photoHolder[(string)$p->image_basemap])) $needs[] = $photoHolder[(string)$p->image_basemap];
+			if (isset($p->strat_section_id) && is_scalar($p->strat_section_id) && isset($sectionHolder[(string)$p->strat_section_id])) $needs[] = $sectionHolder[(string)$p->strat_section_id];
+			if (isset($p->sed->strat_section->images) && is_array($p->sed->strat_section->images)) {
+				foreach ($p->sed->strat_section->images as $i) {
+					if (is_object($i) && isset($i->id) && is_scalar($i->id) && isset($photoHolder[(string)$i->id])) $needs[] = $photoHolder[(string)$i->id];
+				}
+			}
+			if (isset($p->samples) && is_array($p->samples)) {
+				foreach ($p->samples as $s) {
+					if (is_object($s) && isset($s->id) && is_scalar($s->id) && isset($sampleSpot[(string)$s->id])) $needs[] = (string)$s->id;
+				}
+			}
+			foreach ($needs as $need) {
+				$need = (string)$need;
+				if ($need === $id || isset($own[$need]) || isset($along[$need])) continue;
+				$along[$need] = $features[$need];
+				$queue[] = $need;
+			}
+		}
+		return array('own' => $own, 'along' => $along);
+	}
+
+	/**
+	 * What a copy of the dataset would hold, for the page that asks before copying.
+	 *
+	 * @return array|null ['name', 'project_id', 'project_name', 'spots', 'photos', 'photo_files', 'photo_bytes',
+	 *                     'along' (spots of other datasets that come along into another project),
+	 *                     'along_photos', 'along_files', 'along_bytes'], null when not the account's
+	 */
+	public function summaryDataset($userpkey, $datasetId)
+	{
+		$userpkey = (int)$userpkey;
+		$projectId = $this->projectOfDataset($userpkey, $datasetId);
+		if ($projectId === null) return null;
+		$data = $this->read($userpkey, $projectId);
+		$plan = $this->datasetPlan($data, $datasetId);
+		$out = array('name' => '', 'project_id' => $projectId,
+			'project_name' => isset($data['project']->description->project_name) ? (string)$data['project']->description->project_name : '',
+			'spots' => count($plan['own']), 'photos' => 0, 'photo_files' => 0, 'photo_bytes' => 0,
+			'along' => count($plan['along']), 'along_photos' => 0, 'along_files' => 0, 'along_bytes' => 0);
+		foreach ($data['datasets'] as $d) if ((string)$d->id === (string)$datasetId) $out['name'] = isset($d->name) ? (string)$d->name : '';
+		$seen = array();
+		foreach (array('own' => '', 'along' => 'along_') as $part => $prefix) {
+			foreach ($plan[$part] as $f) {
+				if (!isset($f->properties->images) || !is_array($f->properties->images)) continue;
+				foreach ($f->properties->images as $i) {
+					if (!is_object($i) || !isset($i->id) || isset($seen[(string)$i->id])) continue;
+					$seen[(string)$i->id] = true;
+					$out[$prefix === '' ? 'photos' : 'along_photos']++;
+					$file = isset($data['images'][(string)$i->id]) ? $this->imageFile($data['images'][(string)$i->id]) : '';
+					if ($file !== '') {
+						$out[$prefix === '' ? 'photo_files' : 'along_files']++;
+						$out[$prefix === '' ? 'photo_bytes' : 'along_bytes'] += (int)@filesize($file);
+					}
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Copy one dataset into a project of the same account: the project it is
+	 * in, or another one. The original is only read. Throws when anything goes
+	 * wrong, after removing what was loaded so far.
+	 *
+	 * Tags: in the same project the copied spots join the tags their originals
+	 * are in. In another project a tag is matched by name and kind; a tag that
+	 * project does not have is made there, holding the copied spots.
+	 *
+	 * @return array ['dataset_id', 'project_id' (where the copy is), 'name', 'spots', 'along', 'photos', 'photo_files',
+	 *                'missing_files', 'tags', 'tags_made', 'map', 'leftovers']
+	 */
+	public function copyDataset($userpkey, $datasetId, $targetProjectId, $progress = null)
+	{
+		$userpkey = (int)$userpkey;
+		$tell = function ($stage, $done = 0, $total = 0) use ($progress) {
+			if ($progress) call_user_func($progress, $stage, (int)$done, (int)$total);
+		};
+		$tell('read');
+		$projectId = $this->projectOfDataset($userpkey, $datasetId);
+		if ($projectId === null) throw new Exception("dataset $datasetId not found for this account");
+		if (!$this->ownsProject($userpkey, $targetProjectId)) throw new Exception("target project $targetProjectId not found for this account");
+		$same = (string)$targetProjectId === (string)$projectId;
+
+		$data = $this->read($userpkey, $projectId);
+		$plan = $this->datasetPlan($data, $datasetId);
+		$features = $same ? $plan['own'] : $plan['own'] + $plan['along'];
+		$dataset = null;
+		foreach ($data['datasets'] as $d) if ((string)$d->id === (string)$datasetId) $dataset = $d;
+		if ($dataset === null) throw new Exception("dataset $datasetId not found for this account");
+
+		// ---- ids: the dataset, its spots, their photos and samples ----------------
+		$allSpots = array();   // every spot id of the project
+		foreach ($data['datasets'] as $d) {
+			foreach ($d->spots as $f) if (isset($f->properties->id)) $allSpots[(string)$f->properties->id] = true;
+		}
+		$old = array((string)$datasetId => true);
+		foreach ($features as $id => $f) $old[(string)$id] = true;
+		foreach ($features as $f) {
+			$p = $f->properties;
+			if (isset($p->images) && is_array($p->images)) {
+				foreach ($p->images as $i) if (is_object($i) && isset($i->id) && is_scalar($i->id)) $old[(string)$i->id] = true;
+			}
+			if (isset($p->samples) && is_array($p->samples)) {
+				foreach ($p->samples as $s) {
+					// an entry naming a sample spot that does not come along keeps naming it
+					if (is_object($s) && isset($s->id) && is_scalar($s->id) && (string)$s->id !== '') {
+						$sid = (string)$s->id;
+						if (isset($features[$sid]) || !isset($allSpots[$sid])) $old[$sid] = true;
+					}
+				}
+			}
+		}
+		$map = $this->mapFor($userpkey, array_keys($old));
+		$newDatasetId = $map[(string)$datasetId];
+
+		// ---- the copy's dataset and spots ----------------------------------------
+		$one = array('project' => new stdClass(), 'datasets' => array($dataset), 'images' => array());
+		$dataset->spots = array_values($features);
+		$this->rewrite($one, $map);
+		$this->carryPlaces($userpkey, $projectId, $one['datasets'], $map);
+		$spots = $dataset->spots;
+		unset($dataset->spots);
+		$name = isset($dataset->name) ? trim((string)$dataset->name) : '';
+		if ($name === '') $name = 'Dataset';
+		if ($same || $this->datasetNameTaken($userpkey, $targetProjectId, $name)) $name = "Copy of " . $name;
+		$dataset->name = $name;
+
+		$leftovers = array();
+		foreach ($spots as $f) $this->leftovers($f->properties ?? null, $map, 'SPOT', $leftovers);
+		$newImages = array();
+		foreach ($data['images'] as $oldId => $node) if (isset($map[(string)$oldId])) $newImages[(string)$map[(string)$oldId]] = $node;
+
+		require_once $this->webroot . '/db/lib/search_sync.php';
+		$dst = $this->strabo($userpkey);
+		$counts = array('spots' => 0, 'photos' => 0, 'photo_files' => 0, 'missing_files' => 0);
+		$madeFiles = array(); $madeImages = array();
+		$tags = array('tags' => 0, 'tags_made' => 0);
+		try {
+			$this->loadDataset($dst, $userpkey, $targetProjectId, $dataset, $spots, $datasetId, $map, $newImages,
+				$counts, $madeFiles, $madeImages, $tell, count($spots));
+			if ((string)$this->projectOfDataset($userpkey, $newDatasetId) !== (string)$targetProjectId) throw new Exception("the copy's dataset was not saved");
+			$this->afterDataset($newDatasetId);
+			$tags = $this->copyTags($userpkey, $projectId, $targetProjectId, array_keys($features), $map);
+		} catch (\Throwable $e) {
+			try {
+				$this->removeDataset($dst, $userpkey, $newDatasetId);
+			} catch (\Throwable $ignored) { }
+			foreach ($madeFiles as $f) @unlink($this->webroot . "/dbimages/$f");
+			throw $e;
+		}
+		unset($counts['datasets']);
+		$tell('done', $counts['spots'], count($spots));
+		return array('dataset_id' => $newDatasetId, 'project_id' => (string)$targetProjectId, 'name' => $name, 'along' => $same ? 0 : count($plan['along']))
+			+ $counts + $tags + array('map' => $map, 'leftovers' => $leftovers);
+	}
+
+	private function datasetNameTaken($userpkey, $projectId, $name)
+	{
+		$rows = $this->neodb->get_results("match (p:Project)-[:HAS_DATASET]->(d:Dataset) where p.userpkey = " . (int)$userpkey . " and p.id = $projectId return d.name as name");
+		if ($rows) foreach ($rows as $r) if (strcasecmp(trim((string)$r->get('name')), $name) === 0) return true;
+		return false;
+	}
+
+	/**
+	 * Put the copied spots into tags of the project the copy went to.
+	 *
+	 * @param array $copied old ids of the spots that were copied
+	 * @return array ['tags' => tags the copied spots are in now, 'tags_made' => tags made in the target project]
+	 */
+	private function copyTags($userpkey, $sourceProjectId, $targetProjectId, array $copied, array $map)
+	{
+		$userpkey = (int)$userpkey;
+		$same = (string)$sourceProjectId === (string)$targetProjectId;
+		$read = function ($pid) use ($userpkey) {
+			$json = (string)$this->neodb->get_var("match (p:Project) where p.userpkey = $userpkey and p.id = $pid return p.json_tags limit 1");
+			$tags = $json === '' ? array() : json_decode($json);
+			return array($json, is_array($tags) ? $tags : array());
+		};
+		list(, $sourceTags) = $read($sourceProjectId);
+		list($targetJson, $targetTags) = $same ? array(json_encode($sourceTags), $sourceTags) : $read($targetProjectId);
+		if ($same) list($targetJson) = $read($targetProjectId);
+		$isCopied = array_flip(array_map('strval', $copied));
+		$touched = 0; $made = array();
+		$key = function ($tag) { return strtolower(trim((string)($tag->name ?? ''))) . "\n" . strtolower(trim((string)($tag->type ?? ''))); };
+		$byKey = array();
+		foreach ($targetTags as $n => $tag) if (is_object($tag)) $byKey[$key($tag)] = $n;
+
+		foreach ($sourceTags as $n => $tag) {
+			if (!is_object($tag)) continue;
+			$addSpots = array(); $addFeatures = array();
+			if (isset($tag->spots) && is_array($tag->spots)) {
+				foreach ($tag->spots as $sid) if (is_scalar($sid) && isset($isCopied[(string)$sid])) $addSpots[] = $this->mapValue($sid, $map);
+			}
+			if (isset($tag->features) && is_object($tag->features)) {
+				foreach (get_object_vars($tag->features) as $sid => $list) {
+					if (!isset($isCopied[(string)$sid]) || !is_array($list)) continue;
+					foreach ($list as $k => $fid) if (is_scalar($fid)) $list[$k] = $this->mapValue($fid, $map);
+					$addFeatures[(string)$this->mapValue((string)$sid, $map)] = $list;
+				}
+			}
+			if (!$addSpots && !$addFeatures) continue;
+			$touched++;
+			if ($same) {
+				$into = $targetTags[$n];
+			} elseif (isset($byKey[$key($tag)])) {
+				$into = $targetTags[$byKey[$key($tag)]];
+			} else {
+				// the target project has no such tag: make it there, holding the copied spots only
+				$into = json_decode(json_encode($tag));
+				unset($into->spots, $into->features, $into->tags);
+				$made[] = $into;
+				$targetTags[] = $into;
+				$byKey[$key($tag)] = count($targetTags) - 1;
+			}
+			if ($addSpots) {
+				$have = (isset($into->spots) && is_array($into->spots)) ? $into->spots : array();
+				$seen = array_flip(array_map('strval', array_filter($have, 'is_scalar')));
+				foreach ($addSpots as $sid) if (!isset($seen[(string)$sid])) { $have[] = $sid; $seen[(string)$sid] = true; }
+				$into->spots = $have;
+			}
+			if ($addFeatures) {
+				if (!isset($into->features) || !is_object($into->features)) $into->features = new stdClass();
+				foreach ($addFeatures as $sid => $list) $into->features->$sid = $list;
+			}
+		}
+		if (!$touched) return array('tags' => 0, 'tags_made' => 0);
+		if ($made) {
+			$ids = array();
+			foreach ($made as $tag) $ids[] = isset($tag->id) && is_scalar($tag->id) ? (string)$tag->id : 'x';
+			$new = $this->mapFor($userpkey, array_values(array_unique($ids)));
+			foreach ($made as $tag) {
+				$oldId = isset($tag->id) && is_scalar($tag->id) ? $tag->id : 'x';
+				$tag->id = (is_string($oldId) && is_int($new[(string)$oldId])) ? (string)$new[(string)$oldId] : $new[(string)$oldId];
+			}
+		}
+		$json = json_encode($targetTags);
+		$this->neodb->query("match (p:Project) where p.userpkey = $userpkey and p.id = $targetProjectId set p += "
+			. $this->neodb->escape(json_encode(array('json_tags' => $json))) . " return id(p)");
+		// the search index keeps tag names per spot
+		field_search_sync_project_tags($this->db, $this->neodb, $targetProjectId, $userpkey, $targetJson, $json);
+		return array('tags' => $touched, 'tags_made' => count($made));
+	}
+
+	/**
+	 * Remove a dataset this class made (a copy that failed half way, or one a
+	 * test made): its spots a few at a time, then the dataset through the
+	 * site's own dataset delete. Photo files are the caller's to remove.
+	 */
+	public function removeDataset($strabo, $userpkey, $datasetId)
+	{
+		$userpkey = (int)$userpkey;
+		if (!preg_match('/^\d{1,18}$/', (string)$datasetId)) return;
+		require_once $this->webroot . '/db/lib/sample_sync.php';
+		require_once $this->webroot . '/db/lib/search_sync.php';
+		field_sample_sync_remove_dataset($this->db, $this->neodb, $datasetId, $userpkey);
+		field_search_sync_remove_dataset($this->db, $this->neodb, $datasetId, $userpkey);
+		$this->removeSpots("match (d:Dataset)-[:HAS_SPOT]->(sp:Spot) where d.userpkey = $userpkey and d.id = $datasetId");
+		$versions = array();
+		foreach ($this->db->get_results_prepared("select uuid from versions where userpkey = $1", array($userpkey)) ?: array() as $r) $versions[(string)$r->uuid] = true;
+		$strabo->deleteSingleDataset($datasetId);
+		// that delete saved a version of the project first; a version made by a failed copy is of no use
+		foreach ($this->db->get_results_prepared("select uuid from versions where userpkey = $1", array($userpkey)) ?: array() as $r) {
+			$u = (string)$r->uuid;
+			if (isset($versions[$u]) || !preg_match('/^[0-9a-f-]{36}$/i', $u)) continue;
+			@unlink($this->webroot . "/versions/" . $u);
+			$this->db->prepare_query("delete from versions where uuid = $1 and userpkey = $2", array($u, $userpkey));
+		}
+	}
+
+	/**
+	 * Load one dataset of a copy into a project of the account: the dataset,
+	 * its photo records and files, its spots, then the map centre, the PG
+	 * mirror and the search index.
+	 *
+	 * @param object $dataset         the dataset as it is to be saved (new id, no spots)
+	 * @param array  $spots           its spots (features), ids already rewritten
+	 * @param mixed  $sourceDatasetId the original dataset, for what the load path does not write
+	 * @param array  $newImages       new photo id (string) => the original photo's node
+	 */
+	private function loadDataset($dst, $userpkey, $projectId, $dataset, array $spots, $sourceDatasetId, array $map, array $newImages,
+		array &$counts, array &$madeFiles, array &$madeImages, $tell, $totalSpots)
+	{
+		$datasetId = $dataset->id;
+		$dst->insertDataset(json_encode($dataset), null, $userpkey);
+		$this->carryNodeExtras('Dataset', $userpkey, $sourceDatasetId, $datasetId,
+			array('id', 'userpkey', 'created_by', 'collaboratorpkey', 'datecreated', 'centroid'), array('datasettype'));
+		$dst->addDatasetToProject($projectId, $datasetId, "HAS_DATASET");
+		$dst->setSampleSyncContext($projectId, $datasetId);
+		field_search_sync_suppress();
+		try {
+			foreach ($spots as $spot) {
+				if (!isset($spot->properties) || !is_object($spot->properties) || !isset($spot->properties->id)) continue;
+				if (!empty($spot->properties->images) && is_array($spot->properties->images)) {
+					foreach ($spot->properties->images as $i) {
+						if (!is_object($i) || !isset($i->id)) continue;
+						$imageId = (string)$i->id;
+						if (isset($madeImages[$imageId])) continue;   // the same photo on two spots
+						$madeImages[$imageId] = true;
+						$counts['photos']++;
+						$node = $newImages[$imageId] ?? null;
+						if ($node === null) continue;   // a photo entry without a record of its own: insertSpot makes one
+						// The photo's record is copied whole, before the spot is loaded: the spot's
+						// own load would drop values that are 0 (StraboSpot::loadImages).
+						$source = $this->imageFile($node);
+						$node['id'] = is_numeric($i->id) ? (int)$i->id : $i->id;
+						$node['userpkey'] = $userpkey;
+						unset($node['filename']);
+						if ($source === '') {
+							// Never uploaded: the copy keeps the photo's record, without a file.
+							$counts['missing_files']++;
+							unset($node['imagesha1']);
+						} else {
+							$filename = $this->db->get_var("select nextval('image_seq')");
+							if (!copy($source, $this->webroot . "/dbimages/$filename")) throw new Exception("a photo could not be copied");
+							$madeFiles[] = $filename;
+							$node['filename'] = "$filename";
+							if (empty($node['imagesha1'])) $node['imagesha1'] = sha1_file($source);
+							if (empty($node['origfilename'])) $node['origfilename'] = "image.jpeg";
+							$counts['photo_files']++;
+						}
+						foreach ($node as $k => $v) {
+							if (in_array($k, self::REF_KEYS, true)) $node[$k] = $this->mapValue($v, $map);
+						}
+						$this->neodb->createNode(json_encode($node), "Image");
+					}
+				}
+				$dst->insertSpot(json_encode($spot));
+				$dst->addSpotToDataset($datasetId, $spot->properties->id);
+				$counts['spots']++;
+				if ($counts['spots'] % 25 === 0) $tell('spots', $counts['spots'], $totalSpots);
+			}
+		} finally {
+			$dst->clearSampleSyncContext();
+			field_search_sync_resume();
+		}
+		$tell('index', $counts['spots'], $totalSpots);
+		$dst->setDatasetCenter($datasetId);
+		$dst->setProjectCenter($projectId);
+		$dst->buildPgDataset($datasetId);
+		field_search_sync_dataset($this->db, $this->neodb, $datasetId, $userpkey);
+		$counts['datasets']++;
 	}
 
 	/**
@@ -579,10 +938,24 @@ class FieldCopy
 		// while the spots are still there to be read
 		field_sample_sync_remove_project($this->db, $this->neodb, $projectId, $userpkey);
 		field_search_sync_remove_project($this->db, $projectId, $userpkey);
+		$this->removeSpots("match (p:Project)-[:HAS_DATASET]->(:Dataset)-[:HAS_SPOT]->(sp:Spot) where p.userpkey = $userpkey and p.id = $projectId");
+		$strabo->deleteProject($projectId);
+		$rows = $this->db->get_results_prepared(
+			"select uuid from versions where projectid = $1 and userpkey = $2", array((string)$projectId, $userpkey));
+		if ($rows) {
+			foreach ($rows as $r) {
+				if (preg_match('/^[0-9a-f-]{36}$/i', (string)$r->uuid)) @unlink($this->webroot . "/versions/" . $r->uuid);
+			}
+		}
+		$this->db->prepare_query("delete from versions where projectid = $1 and userpkey = $2", array((string)$projectId, $userpkey));
+	}
+
+	/** Remove the spots a Cypher match names as "sp", ten at a time, with all that hangs on them. */
+	private function removeSpots($match)
+	{
 		$images = array();   // node ids of the photos, removed once no spot holds them
 		for ($round = 0; $round < 100000; $round++) {
-			$rows = $this->neodb->get_results("match (p:Project)-[:HAS_DATASET]->(:Dataset)-[:HAS_SPOT]->(sp:Spot)
-				where p.userpkey = $userpkey and p.id = $projectId return distinct id(sp) as n limit 10");
+			$rows = $this->neodb->get_results("$match return distinct id(sp) as n limit 10");
 			if (empty($rows)) break;
 			$ids = array();
 			foreach ($rows as $r) $ids[] = (int)$r->get('n');
@@ -604,15 +977,6 @@ class FieldCopy
 		foreach (array_chunk(array_keys($images), 200) as $chunk) {
 			$this->neodb->query("match (img:Image) where id(img) in [" . implode(',', $chunk) . "] and not (img)--() delete img");
 		}
-		$strabo->deleteProject($projectId);
-		$rows = $this->db->get_results_prepared(
-			"select uuid from versions where projectid = $1 and userpkey = $2", array((string)$projectId, $userpkey));
-		if ($rows) {
-			foreach ($rows as $r) {
-				if (preg_match('/^[0-9a-f-]{36}$/i', (string)$r->uuid)) @unlink($this->webroot . "/versions/" . $r->uuid);
-			}
-		}
-		$this->db->prepare_query("delete from versions where projectid = $1 and userpkey = $2", array((string)$projectId, $userpkey));
 	}
 
 	/** Called after each dataset of a copy is loaded. Does nothing; tests override it to fail mid-copy. */
