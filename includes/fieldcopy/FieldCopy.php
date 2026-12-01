@@ -53,8 +53,8 @@ class FieldCopy
 	const SERVER_KEYS = array('self', 'isReadOnly', 'isOwner', 'owner_name', 'owner_email', 'owner_straboUserId',
 		'isCollaborativeProject', 'isCollaborationHalted');
 
-	private $db;
-	private $neodb;
+	protected $db;
+	protected $neodb;
 	private $webroot;
 	private $lastId = 0;
 
@@ -229,9 +229,9 @@ class FieldCopy
 			$start = $end - $n + 1;
 			$used = 0;
 			foreach (array('Project', 'Dataset', 'Spot') as $label) {
-				$used += (int)$this->neodb->get_var("match (n:$label) where n.userpkey = $userpkey and n.id >= $start and n.id <= $end return count(n)");
+				$used += $this->countInRange("match (n:$label) where n.userpkey = $userpkey and", $start, $end);
 			}
-			$used += (int)$this->neodb->get_var("match (n:Image) where n.id >= $start and n.id <= $end return count(n)");
+			$used += $this->countInRange("match (n:Image) where", $start, $end);
 			$used += (int)$this->db->get_var_prepared(
 				"select count(*) from strabosamples.samples where userpkey = $1 and id ~ '^[0-9]{1,18}$' and id::bigint between $2 and $3",
 				array($userpkey, $start, $end));
@@ -242,6 +242,18 @@ class FieldCopy
 			$end = $end - $n - mt_rand(1, 1000);   // step back to an earlier run
 		}
 		throw new Exception("no free ids found for the copy");
+	}
+
+	/**
+	 * How many nodes of a match have an id in a range. Every id is read as a
+	 * number: a few old records have a text id, and Neo4j refuses to compare
+	 * text with a number (text that is no number counts as outside the range).
+	 * No query here may fail: after a failed query the Bolt connection is dead
+	 * (StraboDbNeo4j::reconnect).
+	 */
+	private function countInRange($match, $start, $end)
+	{
+		return (int)$this->neodb->get_var("$match toInt(n.id) >= $start and toInt(n.id) <= $end return count(n)");
 	}
 
 	/** The new value for one id, in the kind (number or text) it was written in; unchanged when it is not in the map. */
@@ -459,6 +471,8 @@ class FieldCopy
 				$this->afterDataset($dataset->id);
 			}
 		} catch (\Throwable $e) {
+			// A failed Neo4j query leaves the connection dead: take a new one for the cleanup.
+			$this->neodb->reconnect();
 			// Take the half-loaded copy out again with the site's own project delete. That delete
 			// first saves a version of what it removes; a version of a failed copy is of no use
 			// to anyone, so it is dropped again. The id is new, so only this copy can match.
@@ -694,6 +708,8 @@ class FieldCopy
 			$this->afterDataset($newDatasetId);
 			$tags = $this->copyTags($userpkey, $projectId, $targetProjectId, array_keys($features), $map);
 		} catch (\Throwable $e) {
+			// A failed Neo4j query leaves the connection dead: take a new one for the cleanup.
+			$this->neodb->reconnect();
 			try {
 				$this->removeDataset($dst, $userpkey, $newDatasetId);
 			} catch (\Throwable $ignored) { }

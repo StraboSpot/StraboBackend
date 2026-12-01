@@ -375,6 +375,30 @@ check('no photo file is left', files_in_dbimages() === $nfiles);
 check('no saved version is left', (int)$db->get_var("select count(*) from versions where userpkey = $OWNER") === $versions);
 check('the original is still unchanged', fieldcopy_fingerprint($fc, $OWNER, $P) === $before);
 
+// a Neo4j query that fails in the middle of a copy: the Bolt connection is dead after it, the cleanup must still work
+class NeoBrokenCopy extends FieldCopy {
+	protected function afterDataset($datasetId) { $this->neodb->query("this is not cypher"); }
+}
+$threw = false;
+try { (new NeoBrokenCopy($db, $neodb))->copyProject($OWNER, $P); } catch (\Throwable $e) { $threw = true; }
+check('a copy stopped by a failed Neo4j query leaves nothing behind either', $threw && holdings($OWNER) === $hold && files_in_dbimages() === $nfiles
+	&& (int)$db->get_var("select count(*) from versions where userpkey = $OWNER") === $versions, array('before' => $hold, 'after' => holdings($OWNER)));
+check('and the connection works again afterwards', (int)$neodb->get_var("match (p:Project) where p.userpkey = $OWNER and p.id = $P return count(p)") === 1);
+
+// an account holding an old record with a text id (Neo4j will not compare text with a number)
+$neodb->query("CREATE (:Project {id: '', userpkey: $OWNER, desc_project_name: 'old record'})");
+$rt = null;
+try { $rt = $fc->copyProject($OWNER, $P); } catch (\Throwable $e) { $rt = $e->getMessage(); $neodb->reconnect(); }
+check('a copy works in an account that holds a record with a text id', is_array($rt) && fieldcopy_verify($db, $neodb, $fc, $OWNER, $P, $rt) === array(), is_array($rt) ? '' : $rt);
+if (is_array($rt)) {
+	$tf = array();
+	foreach ($neodb->get_results("match (p:Project)-[:HAS_DATASET]->(:Dataset)-[:HAS_SPOT]->(:Spot)-[:HAS_IMAGE]->(i:Image) where p.userpkey = $OWNER and p.id = " . $rt['project_id'] . " and i.filename <> '' return distinct i.filename as f") as $row) $tf[] = (string)$row->get('f');
+	$fc->removeProject(strabo($OWNER), $OWNER, $rt['project_id']);
+	foreach ($tf as $f) @unlink("$ROOT/dbimages/$f");
+}
+$neodb->query("match (p:Project) where p.userpkey = $OWNER and p.id = '' delete p");
+check('and is removed again without a trace', holdings($OWNER) === $hold && files_in_dbimages() === $nfiles, array($hold, holdings($OWNER)));
+
 // ---------------------------------------------------------------------------
 section('the page and its background job');
 
