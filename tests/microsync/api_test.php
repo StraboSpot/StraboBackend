@@ -324,7 +324,48 @@ try {
 	check('M1 under M3 -> cycle', st(one($PID, $OWN, array('op' => 'update', 'type' => 'micrograph', 'id' => 'M1', 'baseVersion' => 3, 'fields' => array('parentID' => 'M3')))) === 'invalid/cycle');
 	check('self nesting -> cycle', st(one($PID, $OWN, array('op' => 'update', 'type' => 'micrograph', 'id' => 'M1', 'baseVersion' => 3, 'fields' => array('parentID' => 'M1')))) === 'invalid/cycle');
 	check('parentID in another sample -> parent_other_sample', st(one($PID, $OWN, array('op' => 'update', 'type' => 'micrograph', 'id' => 'M3', 'baseVersion' => 1, 'fields' => array('parentID' => 'MX')))) === 'invalid/parent_other_sample');
-	check('move micrograph with nested children -> parent_other_sample', st(one($PID, $OWN, array('op' => 'update', 'type' => 'micrograph', 'id' => 'M1', 'baseVersion' => 3, 'parentId' => 'S2'))) === 'invalid/parent_other_sample');
+	// A micrograph takes the micrographs nested under it along to another sample
+	$mk = function ($tok, $type, $id, $ptype, $pidOf, $body) use ($PID) {
+		return one($PID, $tok, array('op' => 'create', 'type' => $type, 'id' => $id, 'parentType' => $ptype, 'parentId' => $pidOf, 'body' => $body));
+	};
+	$sampleOf = function ($id) use ($PID, $db) {
+		return $db->get_var_prepared("SELECT parent_id FROM strabomicro.micro_entities WHERE project_id = $1 AND entity_type = 'micrograph' AND entity_id = $2", array($PID, $id));
+	};
+	$mk($OWN, 'sample', 'SN1', 'dataset', 'D1', array('label' => 'SN1'));
+	$mk($OWN, 'sample', 'SN2', 'dataset', 'D1', array('label' => 'SN2'));
+	$mk($OWN, 'micrograph', 'NA', 'sample', 'SN1', array('name' => 'NA'));
+	$mk($OWN, 'micrograph', 'NB', 'sample', 'SN1', array('name' => 'NB', 'parentID' => 'NA'));
+	$mk($OWN, 'micrograph', 'NC', 'sample', 'SN1', array('name' => 'NC', 'parentID' => 'NB'));
+	$mk($OWN, 'micrograph', 'ND', 'sample', 'SN1', array('name' => 'ND'));
+	$mk($OWN, 'spot', 'NP', 'micrograph', 'NC', array('name' => 'on NC'));
+	check('nested micrograph alone to another sample -> parent_other_sample', st(one($PID, $OWN, array('op' => 'update', 'type' => 'micrograph', 'id' => 'NB', 'baseVersion' => 1, 'parentId' => 'SN2'))) === 'invalid/parent_other_sample');
+	$mv = one($PID, $OWN, array('op' => 'update', 'type' => 'micrograph', 'id' => 'NA', 'baseVersion' => 1, 'parentId' => 'SN2'));
+	check('move micrograph with nested children -> accepted', st($mv) === 'accepted', json_encode($mv));
+	check('the result lists the carried micrographs with their new versions, top down',
+		isset($mv['carried']) && $mv['carried'] === array(
+			array('type' => 'micrograph', 'id' => 'NB', 'version' => 2),
+			array('type' => 'micrograph', 'id' => 'NC', 'version' => 2)), json_encode($mv));
+	check('the whole nest is in the new sample', $sampleOf('NA') === 'SN2' && $sampleOf('NB') === 'SN2' && $sampleOf('NC') === 'SN2');
+	check('a micrograph outside the nest stays', $sampleOf('ND') === 'SN1');
+	check('a carried micrograph keeps its body and spots',
+		$db->get_var_prepared("SELECT body->>'parentID' FROM strabomicro.micro_entities WHERE project_id = $1 AND entity_id = 'NC'", array($PID)) === 'NB'
+		&& $db->get_var_prepared("SELECT parent_id FROM strabomicro.micro_entities WHERE project_id = $1 AND entity_id = 'NP' AND deleted_at IS NULL", array($PID)) === 'NC');
+	check('each carried micrograph has its own move in the feed, after the one it is nested under', (function () use ($PID, $db) {
+		$rows = $db->get_results_prepared(
+			"SELECT entity_id, op, version, array_to_string(changed_paths, ',') AS paths, after->>'parentId' AS sample
+			   FROM strabomicro.micro_changes WHERE project_id = $1 AND entity_id IN ('NA', 'NB', 'NC') AND op = 'update' ORDER BY seq", array($PID));
+		$got = array();
+		foreach ((array)$rows as $r) {
+			$got[] = "$r->entity_id/$r->version/$r->paths/$r->sample";
+		}
+		return $got === array('NA/2/parentId/SN2', 'NB/2/parentId/SN2', 'NC/2/parentId/SN2');
+	})());
+	check('an edit made before the carry was seen -> conflict', st(one($PID, $OWN, array('op' => 'update', 'type' => 'micrograph', 'id' => 'NB', 'baseVersion' => 1, 'fields' => array('name' => 'x')))) === 'conflict');
+	check('a move with the nest back again', st(one($PID, $OWN, array('op' => 'update', 'type' => 'micrograph', 'id' => 'NA', 'baseVersion' => 2, 'parentId' => 'SN1'))) === 'accepted' && $sampleOf('NC') === 'SN1');
+	$mk($CON, 'micrograph', 'NE', 'sample', 'SN1', array('name' => 'NE'));
+	$mk($OWN, 'micrograph', 'NF', 'sample', 'SN1', array('name' => 'NF', 'parentID' => 'NE'));
+	check('contributor move with someone else\'s micrograph in the nest -> forbidden', st(one($PID, $CON, array('op' => 'update', 'type' => 'micrograph', 'id' => 'NE', 'baseVersion' => 1, 'parentId' => 'SN2'))) === 'forbidden/nest_includes_others'
+		&& $sampleOf('NE') === 'SN1' && $sampleOf('NF') === 'SN1');
 	check('dangling parentID (never existed) is preserved', (function () use ($PID, $OWN, $db) {
 		$r = push($PID, $OWN, array(
 			array('op' => 'create', 'type' => 'micrograph', 'id' => 'MN1', 'parentType' => 'sample', 'parentId' => 'S2', 'body' => array('name' => 'x', 'parentID' => 'NEVER-EXISTED')),
