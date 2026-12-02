@@ -34,6 +34,10 @@ if (!preg_match('/^\d{1,18}$/', $datasetId)) $datasetId = '';
 $targetId = (string)($_POST['target'] ?? '');
 if (!preg_match('/^\d{1,18}$/', $targetId)) $targetId = '';
 $error = '';
+// Where the user goes on to once the copy is made. Organize Datasets sends people here to copy
+// first; they continue in the copy instead of starting over on My StraboField Data.
+$then = (($_REQUEST['then'] ?? '') === 'organize' && $datasetId === '') ? 'organize' : '';
+$thenQuery = $then !== '' ? '&then=' . $then : '';
 
 // The button on the asking page.
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -47,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 		$started = $datasetId !== ''
 			? FieldCopyJob::startDataset($db, $neodb, $userpkey, $datasetId, $targetId)
 			: FieldCopyJob::start($db, $neodb, $userpkey, $projectId);
-		if (!empty($started['job']) && empty($started['error'])) { header('Location: /field_copy?job=' . (int)$started['job']); exit(); }
+		if (!empty($started['job']) && empty($started['error'])) { header('Location: /field_copy?job=' . (int)$started['job'] . $thenQuery); exit(); }
 		$error = (string)($started['error'] ?? 'The copy could not be started.');
 	}
 }
@@ -199,6 +203,10 @@ include("includes/mheader.php");
 						<form method="post" action="/field_copy" id="fc-form">
 							<input type="hidden" name="csrf" value="<?php echo $h($token); ?>">
 							<input type="hidden" name="p" value="<?php echo $h($projectId); ?>">
+<?php if ($then !== '') { ?>
+							<input type="hidden" name="then" value="<?php echo $h($then); ?>">
+							<p class="fc-muted" id="fc-then">When the copy is ready, you go straight on to Organize Datasets in the copy.</p>
+<?php } ?>
 							<ul class="actions">
 								<li><input type="submit" class="button primary" id="fc-go" value="Copy this project"></li>
 								<li><a href="/my_field_data" class="button">Cancel</a></li>
@@ -223,14 +231,22 @@ include("includes/mheader.php");
 						<div class="fc-card" id="fc-done" style="display:none">
 							<p><strong>Your copy is ready:</strong> <span id="fc-newname"></span></p>
 							<p id="fc-counts"></p>
+<?php if ($then === 'organize' && !$isDataset) { ?>
+							<p>The copy is yours to reorganize: no phone or tablet has seen it, and the original stays as it is.</p>
+							<ul class="actions">
+								<li><a href="/my_field_data" class="button primary" id="fc-continue">Continue to Organize Datasets</a></li>
+								<li><a href="/my_field_data" class="button" id="fc-back">Go to My StraboField Data</a></li>
+							</ul>
+<?php } else { ?>
 							<ul class="actions"><li><a href="/my_field_data" class="button primary" id="fc-back">Go to My StraboField Data</a></li></ul>
+<?php } ?>
 						</div>
 
 						<div class="fc-card fail" id="fc-failed" style="display:none">
 							<p><strong>The copy could not be made.</strong></p>
 							<p id="fc-error"></p>
 							<ul class="actions">
-								<li><a href="/field_copy?<?php echo $isDataset ? 'd=' . $h($job->source_dataset_id) : 'p=' . $h($job->source_project_id); ?>" class="button primary" id="fc-retry">Try again</a></li>
+								<li><a href="/field_copy?<?php echo $isDataset ? 'd=' . $h($job->source_dataset_id) : 'p=' . $h($job->source_project_id) . $h($thenQuery); ?>" class="button primary" id="fc-retry">Try again</a></li>
 								<li><a href="/my_field_data" class="button">Back to My StraboField Data</a></li>
 							</ul>
 						</div>
@@ -249,6 +265,8 @@ include("includes/mheader.php");
 							if (d.state === 'done') {
 								fcFinished = true;
 								document.getElementById('fc-newname').textContent = d.new_name || '';
+								var fcGo = document.getElementById('fc-continue');
+								if (fcGo && /^\d+$/.test(String(d.new_project_id || ''))) fcGo.href = '/field_organize?p=' + d.new_project_id + '&go=1';
 								var c = d.counts || {}, t = (d.kind === 'dataset' ? '' : fcNum(c.datasets) + (c.datasets == 1 ? ' dataset, ' : ' datasets, ')) + fcNum(c.spots) + (c.spots == 1 ? ' spot, ' : ' spots, ')
 									+ fcNum(c.photos) + (c.photos == 1 ? ' photo' : ' photos') + ' copied in ' + fcFmt(d.elapsed) + '.';
 								if (c.along > 0) t += ' ' + fcNum(c.along) + (c.along == 1 ? ' of the spots came' : ' of the spots came') + ' along from other datasets.';

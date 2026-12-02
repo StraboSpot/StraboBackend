@@ -77,6 +77,7 @@ function cleanup() {
 	if ($rows) foreach ($rows as $r) if (preg_match('/^[0-9a-f-]{36}$/i', (string)$r->uuid)) @unlink("$ROOT/versions/" . $r->uuid);
 	$db->query("delete from versions where userpkey in ($in)");
 	$db->query("delete from field_organize where user_pkey in ($in)");
+	$db->query("delete from field_copy where user_pkey in ($in)");
 	$db->query("delete from collaborators where project_owner_user_pkey in ($in)");
 	$db->query("delete from users where pkey in ($in)");
 	foreach ($sids as $sid) @unlink("$SESS/sess_$sid");
@@ -539,10 +540,33 @@ check('signed out: no page', $code !== 200 || strpos($body, 'fo-') === false, $c
 list($code, $body) = web("/field_organize?p=$P", $sidX);
 check('another account: not found, nothing listed', $code === 200 && strpos($body, 'id="fo-none"') !== false && strpos($body, 'Mapping') === false && !noisy($body), $code);
 list($code, $body) = web("/field_organize?p=$P", $sidO);
-check('the owner is asked first: copy (recommended) or reorganize this project', $code === 200 && strpos($body, 'id="fo-choose"') !== false && strpos($body, "/field_copy?p=$P") !== false
+check('the owner is asked first: copy (recommended) or reorganize this project', $code === 200 && strpos($body, 'id="fo-choose"') !== false && strpos($body, "/field_copy?p=$P&amp;then=organize") !== false
 	&& strpos($body, "/field_organize?p=$P&amp;go=1") !== false && !noisy($body), $code);
 check('the project name is escaped', strpos($body, 'O&#039;Brien &amp; Co &lt;Field&gt; 2026') !== false && strpos($body, '<Field>') === false);
 check('the warning names the app and says when the project was last uploaded', strpos($body, 'id="fo-warning"') !== false && strpos($body, 'Last upload') !== false);
+// Copy first, then straight on: the copy page is told where the user came from, and a fresh copy is not asked about again.
+list($code, $body) = web("/field_copy?p=$P&then=organize", $sidO);
+check('the copy page, reached from here, keeps "then organize" and says so', $code === 200 && strpos($body, 'name="then" value="organize"') !== false && strpos($body, 'id="fc-then"') !== false && !noisy($body), $code);
+list($code, $body) = web("/field_copy?p=$P", $sidO);
+check('... and reached from My StraboField Data it does not', $code === 200 && strpos($body, 'name="then"') === false && strpos($body, 'id="fc-then"') === false, $code);
+$up = (int)$neodb->get_var("match (p:Project) where p.id = $P and p.userpkey = $OWNER return p.uploaddate");
+$db->prepare_query("insert into field_copy (user_pkey, kind, source_project_id, source_name, status, stage, total_count, heartbeat, started_at, finished_at, new_project_id, new_name)
+	values ($1, 'project', '94851000000999', 'The <original>', 'done', 'done', 10, now(), to_timestamp($2), to_timestamp($2), $3, 'Copy of it')", array($OWNER, $up, (string)$P));
+$CJ = (int)$db->get_var_prepared("select max(pkey) from field_copy where user_pkey = $1", array($OWNER));
+list($code, $body) = web("/field_copy?job=$CJ&then=organize", $sidO);
+check('a finished copy made from here offers Continue to Organize Datasets, beside My StraboField Data',
+	$code === 200 && strpos($body, 'id="fc-continue"') !== false && strpos($body, 'id="fc-back"') !== false && strpos($body, "'/field_organize?p=' + d.new_project_id + '&go=1'") !== false && !noisy($body), $code);
+list($code, $st) = web("/field_copy_status?job=$CJ", $sidO);
+check('... and the status names the new project to continue in', (json_decode($st, true)['new_project_id'] ?? '') === (string)$P, substr($st, 0, 200));
+list($code, $body) = web("/field_copy?job=$CJ", $sidO);
+check('a finished copy made from My StraboField Data does not', $code === 200 && strpos($body, 'id="fc-continue"') === false && strpos($body, 'id="fc-back"') !== false, $code);
+list($code, $body) = web("/field_organize?p=$P", $sidO);
+check('a copy no device has uploaded to opens the tools at once, and says why', $code === 200 && strpos($body, 'id="fo-choose"') === false && strpos($body, 'id="fo-merge"') !== false
+	&& strpos($body, 'id="fo-fresh-copy"') !== false && strpos($body, 'The &lt;original&gt;') !== false && !noisy($body), $code);
+$db->prepare_query("update field_copy set finished_at = to_timestamp($2) where pkey = $1", array($CJ, $up - 3600));
+list($code, $body) = web("/field_organize?p=$P", $sidO);
+check('a copy that was uploaded to since is asked about like any project', $code === 200 && strpos($body, 'id="fo-choose"') !== false && strpos($body, 'id="fo-fresh-copy"') === false, $code);
+$db->prepare_query("delete from field_copy where pkey = $1", array($CJ));
 list($code, $body) = web("/field_organize?p=$P&go=1", $sidO);
 check('the tools: merge and move, with the datasets', $code === 200 && strpos($body, 'id="fo-merge"') !== false && strpos($body, 'id="fo-move"') !== false
 	&& strpos($body, 'Mapping') !== false && strpos($body, 'Day 3 &#039;extras&#039;') !== false && !noisy($body), $code);

@@ -129,7 +129,14 @@ if ($ready && isset($_GET['job'])) {
 		$active = FieldOrganizeJob::activeFor($db, $userpkey);
 	}
 }
-$showTools = isset($_REQUEST['go']) || $_SERVER['REQUEST_METHOD'] === 'POST';
+// A copy made on the site that no device has uploaded to since: nobody is asked to copy it again.
+$freshCopy = null;
+if ($ready && $project && $refusal === null) {
+	$made = $db->get_row_prepared("select source_name, extract(epoch from finished_at)::bigint as at from field_copy
+		where user_pkey = $1 and new_project_id = $2 and kind = 'project' and status = 'done' order by pkey desc limit 1", array($userpkey, (string)$projectId));
+	if ($made && (int)$project['uploaded'] <= (int)$made->at + 60) $freshCopy = array('source' => (string)$made->source_name, 'at' => (int)$made->at);
+}
+$showTools = isset($_REQUEST['go']) || $_SERVER['REQUEST_METHOD'] === 'POST' || $freshCopy !== null;
 if ($view) $mode = 'job';
 elseif (!$ready || !$project) $mode = 'none';
 elseif ($refusal !== null) $mode = 'refused';
@@ -225,7 +232,7 @@ include("includes/mheader.php");
 							<p>You can still copy the project and reorganize the copy: a copy has no collaborators.</p>
 						</div>
 						<ul class="actions">
-							<li><a href="/field_copy?p=<?php echo $h($projectId); ?>" class="button primary">Copy this project</a></li>
+							<li><a href="/field_copy?p=<?php echo $h($projectId); ?>&amp;then=organize" class="button primary">Copy this project</a></li>
 							<li><a href="/my_field_data" class="button">Back to My StraboField Data</a></li>
 						</ul>
 
@@ -249,8 +256,8 @@ include("includes/mheader.php");
 						<div class="fo-choices">
 							<div class="fo-choice best">
 								<h3>Copy this project first</h3>
-								<p>Recommended. Makes "Copy of <?php echo $h($projectName); ?>" with everything in it, photos included. Then choose Organize Datasets on the copy.</p>
-								<a href="/field_copy?p=<?php echo $h($projectId); ?>" class="button primary" id="fo-copy-first">Copy this project first</a>
+								<p>Recommended. Makes "Copy of <?php echo $h($projectName); ?>" with everything in it, photos included. When it is ready, you continue here in the copy.</p>
+								<a href="/field_copy?p=<?php echo $h($projectId); ?>&amp;then=organize" class="button primary" id="fo-copy-first">Copy this project first</a>
 							</div>
 							<div class="fo-choice">
 								<h3>Reorganize this project</h3>
@@ -294,7 +301,12 @@ include("includes/mheader.php");
 								<li><strong>Project</strong> <?php echo $h($projectName); ?></li>
 								<li><strong>Holds</strong> <?php echo $plural(count($datasets), 'dataset'); ?>, <?php echo $plural($spotTotal, 'spot'); ?></li>
 							</ul>
+							<?php if ($freshCopy !== null) { ?>
+							<p id="fo-fresh-copy">This is a copy<?php echo $freshCopy['source'] !== '' ? ' of ' . $h($freshCopy['source']) : ''; ?>, made <?php echo $h(date("F j, Y", $freshCopy['at'])); ?>. No phone or tablet has uploaded to it, so nothing can undo your work here, and the original stays as it is.</p>
+							<p class="fo-muted">A version of the project is saved before every change, and the latest change can be undone.</p>
+<?php } else { ?>
 							<p class="fo-muted">A version of the project is saved before every change, and the latest change can be undone. Upload from every device before you start, and download the project fresh on every device afterwards.</p>
+<?php } ?>
 						</div>
 
 <?php if ($active) { ?>
