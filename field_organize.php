@@ -348,7 +348,8 @@ include("includes/mheader.php");
 <?php if ($spotTotal == 0) { ?>
 							<p>This project has no spots yet.</p>
 <?php } else { ?>
-							<p>Open a dataset, check the spots to move, then choose where they go. <span class="fo-muted">Hold Shift and click to check a run of spots.</span></p>
+							<p>Open a dataset, check the spots to move, then choose where they go.</p>
+							<p class="fo-muted" id="fo-shift-tip">Tip: to check many spots that follow each other in the list, check the first one, then hold the Shift key and click the checkbox of the last one. Every spot in between is checked as well.</p>
 							<div id="fo-lists"><p class="fo-muted"><span class="fo-spinner"></span>Reading the spots&hellip;</p></div>
 							<form method="post" action="/field_organize" id="fo-move-form" class="fo-bar-move">
 								<input type="hidden" name="csrf" value="<?php echo $h($token); ?>">
