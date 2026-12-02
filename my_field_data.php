@@ -55,26 +55,6 @@ include("includes/mheader.php");
 
 <script type='text/javascript'>
 
-	function  moveDataset(datasetid){
-		var e = document.getElementById("dataset"+datasetid);
-		var newproject = e.options[e.selectedIndex].value;
-
-		if(newproject != "" && newproject != "null"){
-			document.location.href = "move_dataset?did="+datasetid+"&pid="+newproject;
-		}
-
-	}
-
-	function  devmoveDataset(datasetid){
-		var e = document.getElementById("dataset"+datasetid);
-		var newproject = e.options[e.selectedIndex].value;
-
-		if(newproject != "" && newproject != "null"){
-			console.log("https://strabospot.org/dev_move_dataset?did="+datasetid+"&pid="+newproject);
-		}
-
-	}
-
 	function  projectPub(projectid){
 		if(document.getElementById('switch_'+projectid).checked){
 			console.log("https://strabospot.org/project_public?projectid="+projectid+"&state=public");
@@ -129,6 +109,17 @@ include("includes/mheader.php");
 			window.location='/TemplateWizard/export.php?dataset_id='+id;
 		}else if(selected=="geologic_units"){
 			window.location='/searchdownload?type=geologic_units&userpkey=<?php echo $userpkey?>&dsids='+id;
+		}else if(selected=="rename"){
+			window.location='/field_rename?d='+id;   // asks for the new name (field_rename.php)
+		}else if(selected=="move"){
+			window.location='/field_move?d='+id;   // asks which project, then moves the dataset there (field_move.php)
+		}else if(selected=="copy"){
+			window.location='/field_copy?d='+id;   // asks where to, then copies in the background (field_copy.php)
+		}else if(selected=="delete"){
+			var dsname = $('#dl-'+id).attr('data-name') || 'this dataset';
+			if (confirm("Are you sure you want to delete "+dsname+"?") == true) {
+				window.location='delete_dataset?id='+id;
+			}
 		}else if(selected=="debug"){
 			alert(id);
 		}
@@ -151,8 +142,14 @@ include("includes/mheader.php");
 			case "transfer":
 				window.location='/transfer_project?p='+pid;
 				break;
+			case "rename":
+				window.location='/field_rename?p='+pid;   // asks for the new name (field_rename.php)
+				break;
 			case "copy":
 				window.location='/field_copy?p='+pid;   // asks first, then copies in the background (field_copy.php)
+				break;
+			case "organize":
+				window.location='/field_organize?p='+pid;   // merge datasets, move spots between datasets (field_organize.php)
 				break;
 			case "delete":
 				if (confirm("Are you sure you want to delete project "+projectname+"?") == true) {
@@ -500,7 +497,6 @@ if($collabcount > 0){
 											<thead>
 												<tr>
 													<th></th>
-													<th></th>
 													<th>Dataset Name</th>
 													<th>Spots</th>
 													<th class="hideSmall"></th>
@@ -532,21 +528,9 @@ if($collabcount > 0){
 												<!-- foreach dataset -->
 												<tr>
 													<td>
-<?php
-if($datasetCreatedBy == $userpkey || $collaboration_level == "admin"){
-?>
-														<a href="delete_dataset?id=<?php echo $id?>" OnClick="return confirm('Are you sure you want to delete <?php echo $name?>?')">Delete</a>
-<?php
-}else{
-?>
-														<div style="width:55px;">&nbsp;</div>
-<?php
-}
-?>
-													</td>
-													<td>
-														<select class="myDataSelect" id="dl-<?php echo $id?>" onChange="doDownload(<?php echo $id?>);">
-															<option value="" style="display:none;">Download</option>
+														<select class="myDataSelect" id="dl-<?php echo $id?>" data-name="<?php echo htmlspecialchars((string)$name, ENT_QUOTES, 'UTF-8')?>" onChange="doDownload(<?php echo $id?>);">
+															<option value="" style="display:none;">Options...</option>
+															<optgroup label="Download">
 															<option value="shapefile">Shapefile</option>
 															<option value="kml">KMZ</option>
 															<option value="xls">XLS</option>
@@ -560,6 +544,16 @@ if($datasetCreatedBy == $userpkey || $collaboration_level == "admin"){
 															<option value="geojson">GeoJSON</option>
 															<option value="gems">USGS GeMS</option>
 															<option value="image_basemaps">Image Basemaps</option>
+															</optgroup>
+<?php
+if($datasetCreatedBy == $userpkey || $collaboration_level == "admin"){
+?>
+															<optgroup label="Dataset">
+															<option value="delete">Delete Dataset</option>
+															</optgroup>
+<?php
+}
+?>
 														</select>
 													</td>
 													<td><?php echo $name?></td>
@@ -678,7 +672,15 @@ if(in_array($userpkey, $acollaboration_testing_pkeys)){
 													<option value="fieldbook">Download Project Field Book</option>
 													<option value="sample_list">Download Project Sample List</option>
 													<option value="geologic_units">Download Geologic Units</option>
+													<option value="rename">Rename Project</option>
 													<option value="copy">Copy Project</option>
+<?php
+if($collabcount == 0){ // not for a project with active collaborators: nobody changes another person's spots there (field_organize.php says so)
+?>
+													<option value="organize">Organize Datasets (Merge / Move Spots)</option>
+<?php
+}
+?>
 <?php
 if(ProjectTransfer::canInitiate($userpkey, $_SESSION['username'] ?? '')){ // Project transfer: fully launched 2026-09-03 (always true; docs/ProjectTransfer_Design.md D6)
 ?>
@@ -712,10 +714,8 @@ if($collabcount > 0){
 											<thead>
 												<tr>
 													<th></th>
-													<th></th>
 													<th>Dataset Name</th>
 													<th>Spots</th>
-													<th class="hideSmall"></th>
 													<th class="hideSmall">Modified</th>
 												</tr>
 											</thead>
@@ -741,10 +741,10 @@ if($collabcount > 0){
 
 												<!-- foreach dataset -->
 												<tr>
-													<td><a href="delete_dataset?id=<?php echo $id?>" OnClick="return confirm('Are you sure you want to delete <?php echo $name?>?')">Delete</a><br><a href="/field_copy?d=<?php echo $id?>" class="mfd-copy-dataset" title="Copy this dataset into this project or another of your projects">Copy</a></td>
 													<td>
-														<select class="myDataSelect" id="dl-<?php echo $id?>" onChange="doDownload(<?php echo $id?>);">
-															<option value="" style="display:none;">Download</option>
+														<select class="myDataSelect" id="dl-<?php echo $id?>" data-name="<?php echo htmlspecialchars((string)$name, ENT_QUOTES, 'UTF-8')?>" onChange="doDownload(<?php echo $id?>);">
+															<option value="" style="display:none;">Options...</option>
+															<optgroup label="Download">
 															<option value="shapefile">Shapefile</option>
 															<option value="kml">KMZ</option>
 															<option value="xls">XLS</option>
@@ -766,41 +766,17 @@ if($userpkey==3 || $userpkey==3){
 															<option value="gems">USGS GeMS</option>
 															<option value="custom_template">Template Wizard</option>
 															<option value="image_basemaps">Image Basemaps</option>
+															</optgroup>
+															<optgroup label="Dataset">
+															<option value="rename">Rename Dataset</option>
+															<option value="copy">Copy Dataset</option>
+															<option value="move">Move Dataset</option>
+															<option value="delete">Delete Dataset</option>
+															</optgroup>
 														</select>
 													</td>
 													<td><?php echo $name?></td>
 													<td><?php echo $featurecount?></td>
-													<td class="hideSmall">
-									<?php
-									if($userpkey == 3){
-									?>
-														<select id="dataset<?php echo $id?>" onchange="devmoveDataset(<?php echo $id?>)" class="myDataSelect">
-									<?php
-									}else{
-									?>
-														<select id="dataset<?php echo $id?>" onchange="moveDataset(<?php echo $id?>)" class="myDataSelect">
-									<?php
-									}
-									?>
-															<option value="" style="display:none;">Move To</option>
-															<?php
-
-															foreach($projectrows as $pr){
-
-																$pvals = $pr->get("p")->values();
-																$thisprojectid=$pvals["id"];
-																$thisprojectname = $pvals["desc_project_name"];
-
-																if($thisprojectid!=$projectid){
-																?>
-																<option value="<?php echo $thisprojectid?>"><?php echo $thisprojectname?>
-																<?php
-																}
-															}
-
-															?>
-														</select>
-													</td>
 													<td class="hideSmall"><?php echo $modified_timestamp?></td>
 												</tr>
 
