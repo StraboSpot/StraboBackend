@@ -153,6 +153,20 @@ function state($pk, $projectId) {
 	return $out;
 }
 /** The parts of two states that differ (empty = the same). */
+// The search index: spot id => the dataset ids its row names.
+function searchSets($pk) {
+	global $db;
+	$o = array();
+	foreach ($db->get_results("select item_id, array_to_string(array(select unnest(dataset_ids) order by 1), ',') as d from strabosearch.item_hit where item_type = 'spot' and item_userpkey = $pk order by item_id") ?: array() as $r) $o[(string)$r->item_id] = (string)$r->d;
+	return $o;
+}
+// ... and what it should say: every dataset the spot is in.
+function searchWanted($pk, $projectId) {
+	$o = array();
+	foreach (members($pk, $projectId) as $d => $ids) foreach ($ids as $id) $o[(string)$id][] = (string)$d;
+	foreach ($o as $k => $v) { sort($v); $o[$k] = implode(',', $v); }
+	ksort($o); return $o;
+}
 function differs($a, $b) {
 	$out = array();
 	foreach ($a as $k => $v) if (json_encode($v) !== json_encode($b[$k] ?? null)) $out[] = $k;
@@ -339,8 +353,11 @@ check('the project, photos, samples and search are untouched', !array_intersect(
 check('the dataset records are unchanged but for their map centre', json_encode($nocentre($after['datasets'])) === json_encode($nocentre($ORIGINAL['datasets'])));
 check('the PG mirror listed the datasets before, too', pgMembers($OWNER) != array() && count($ORIGINAL['pg']) === 3, $ORIGINAL['pg']);
 check('the PG mirror agrees with the datasets', pgMembers($OWNER) == $after['members'], pgMembers($OWNER));
+check('the search index names the new dataset for the moved spots', (searchSets($OWNER)[(string)$S8] ?? '') === (string)$D2 && (searchSets($OWNER)[(string)$S9] ?? '') === (string)$D2, searchSets($OWNER));
 check('the other account is untouched', !differs($THEIRS, state($OTHER, $XP)));
 $back = $fo->putBack($OWNER, $P, $r['record']);
+check('put back: the search index names the old dataset again, and both datasets for the spot that is in two', searchSets($OWNER) == searchWanted($OWNER, $P)
+	&& searchSets($OWNER)[(string)$S8] === (string)$D1 && strpos(searchSets($OWNER)[(string)$S7], ',') !== false, searchSets($OWNER));
 check('put back: 2 spots returned', $back['back'] === 2 && $back['elsewhere'] === 0 && $back['remade'] === 0 && $back['gone'] === false, $back);
 check('put back: the project is exactly as it was', !differs($ORIGINAL, state($OWNER, $P)), differs($ORIGINAL, state($OWNER, $P)));
 $again = $fo->putBack($OWNER, $P, $r['record']);
@@ -404,11 +421,13 @@ check('every spot is stored exactly as before', json_encode($after['spots']) ===
 check('the project, photos and search are untouched', !array_intersect(differs($ORIGINAL, $after), array('project', 'images', 'search')), differs($ORIGINAL, $after));
 check('the kept dataset\'s record is unchanged', json_encode($after['datasets'][(string)$D2]['values']['name']) === json_encode('Sections')
 	&& $after['datasets'][(string)$D2]['values']['modified_timestamp'] === $ORIGINAL['datasets'][(string)$D2]['values']['modified_timestamp']);
+check('the search index names the one dataset for all 10 spots', searchSets($OWNER) == searchWanted($OWNER, $P) && count(array_unique(searchSets($OWNER))) === 1, searchSets($OWNER));
 check('the PG mirror has the one dataset with 10 spots', pgMembers($OWNER) == $after['members'], pgMembers($OWNER));
 check('the samples are listed under the kept dataset', sampleDatasets($OWNER) == array('OB-1' => (string)$D2, 'OB-2' => (string)$D2), sampleDatasets($OWNER));
 check('the record keeps the removed datasets\' stored values', count($r['record']['removed']) === 2 && in_array((string)$S7, array_map('strval', $r['record']['kept'])), $r['record']);
 $record = json_decode(json_encode($r['record']), true);   // as it comes back from the job's row
 $back = $small->putBack($OWNER, $P, $record);
+check('put back: the search index names every spot\'s datasets again', searchSets($OWNER) == searchWanted($OWNER, $P), searchSets($OWNER));
 check('put back: 2 datasets made again, 7 spots returned (spot 7 to its second dataset)', $back['remade'] === 2 && $back['back'] === 7 && $back['elsewhere'] === 0, $back);
 $restored = state($OWNER, $P);
 check('put back: the project is exactly as it was', !differs($ORIGINAL, $restored), differs($ORIGINAL, $restored));

@@ -59,6 +59,7 @@ class FieldOrganize
 		if (!class_exists('UUID', false)) require_once $this->webroot . '/includes/UUID.php';
 		if (!class_exists('geoPHP', false)) require_once $this->webroot . '/includes/geophp/geoPHP.inc';
 		if (!class_exists('FieldCopy', false)) require_once $this->webroot . '/includes/fieldcopy/FieldCopy.php';
+		if (!function_exists('field_search_sync_dataset')) require_once $this->webroot . '/db/lib/search_sync.php';
 	}
 
 	private function strabo($userpkey)
@@ -567,7 +568,19 @@ class FieldOrganize
 			// (its old rows would list spots that are in another dataset now).
 			$held = (int)$this->neodb->get_var("match (d:Dataset)-[:HAS_SPOT]->(s:Spot) where d.id = $id and d.userpkey = $userpkey return count(s)");
 			if ($held === 0) $strabo->deletePGDataset($id);
-			else $strabo->buildPgDataset($id);
+			else {
+				$strabo->buildPgDataset($id);
+				// The search index names the dataset a spot is in (item_hit.dataset_ids) and has the
+				// dataset's name in the spot's search text: written again from this dataset, as after an upload.
+				if (function_exists('field_search_sync_dataset')) field_search_sync_dataset($this->db, $this->neodb, $id, $userpkey);
+			}
+		}
+		// A dataset's rows name that dataset alone. The few spots that sit in two datasets get both.
+		$list = implode(',', array_filter(array_map('strval', $datasetIds), array('FieldOrganize', 'isId')));
+		if ($list !== '' && class_exists('StraboSearchSync', false)) {
+			$rows = $this->neodb->get_results("match (d:Dataset)-[:HAS_SPOT]->(s:Spot)<-[:HAS_SPOT]-(o:Dataset) where d.id in [$list] and d.userpkey = $userpkey
+				and o.userpkey = $userpkey and id(o) <> id(d) and s.userpkey = $userpkey return distinct s.id as id");
+			foreach ($rows ?: array() as $r) if (self::isId($r->get('id'))) StraboSearchSync::touchSpot($this->db, $this->neodb, (string)$r->get('id'), $userpkey);
 		}
 		// The project's own map centre is that of all its spots, which a move inside the project does not change.
 		if ($tell) $tell('index', $total, $total);
