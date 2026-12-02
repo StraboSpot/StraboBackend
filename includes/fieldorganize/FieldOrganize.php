@@ -504,7 +504,9 @@ class FieldOrganize
 	/** Remove a dataset of the project that holds no spot; its stored values go into the record first. */
 	private function removeEmptyDataset($userpkey, $projectId, $id, array &$record, $onRecord)
 	{
-		$left = (int)$this->neodb->get_var("match (d:Dataset)-[:HAS_SPOT]->(s:Spot) where d.id = $id and d.userpkey = $userpkey return count(s)");
+		// Anything at all still linked keeps the dataset: old data has datasets whose "spot" links
+		// point at nodes that are not spots, and those are not moved.
+		$left = (int)$this->neodb->get_var("match (d:Dataset)-[:HAS_SPOT]->(s) where d.id = $id and d.userpkey = $userpkey return count(s)");
 		if ($left > 0) return false;
 		$props = $this->neodb->getNode("match (d:Dataset) where d.id = $id and d.userpkey = $userpkey return d limit 1");
 		if (!is_array($props)) return false;
@@ -563,8 +565,8 @@ class FieldOrganize
 			$strabo->setDatasetCenter($id);
 			// The mirror lists a dataset through its spots: one that has none left is taken out of it
 			// (its old rows would list spots that are in another dataset now).
-			$n = (int)$this->neodb->get_var("match (d:Dataset)-[:HAS_SPOT]->(s:Spot) where d.id = $id and d.userpkey = $userpkey return count(s)");
-			if ($n === 0) $strabo->deletePGDataset($id);
+			$held = (int)$this->neodb->get_var("match (d:Dataset)-[:HAS_SPOT]->(s:Spot) where d.id = $id and d.userpkey = $userpkey return count(s)");
+			if ($held === 0) $strabo->deletePGDataset($id);
 			else $strabo->buildPgDataset($id);
 		}
 		// The project's own map centre is that of all its spots, which a move inside the project does not change.

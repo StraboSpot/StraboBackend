@@ -419,6 +419,17 @@ check('a merge of a dataset into itself is refused', $threw !== '' && !differs($
 $threw = '';
 try { $fo->merge($OWNER, $P, array($XD), $D2); } catch (Exception $e) { $threw = $e->getMessage(); }
 check('a dataset of another account cannot be merged', $threw !== '' && !differs($THEIRS, state($OTHER, $XP)), $threw);
+// Old data: a dataset whose "spot" link points at something that is not a spot. Its spots move, it stays.
+$STRAY = 94851000000901;
+$neodb->query("match (d:Dataset) where d.id = $D3 and d.userpkey = $OWNER create (o:Orientation:Strabo {id: $STRAY, userpkey: $OWNER}) create (d)-[:HAS_SPOT]->(o)");
+$r = $fo->merge($OWNER, $P, array($D3), $D2);
+$after = state($OWNER, $P);
+check('a dataset that still holds something that is not a spot is kept, and not called removed',
+	$r['removed'] === array() && count($r['record']['removed']) === 0 && isset($after['datasets'][(string)$D3]) && $after['members'][(string)$D3] === array()
+	&& (int)$neodb->get_var("match (d:Dataset)-[:HAS_SPOT]->(o:Orientation) where d.id = $D3 and d.userpkey = $OWNER and o.id = $STRAY return count(o)") === 1, $r['removed']);
+$back = $fo->putBack($OWNER, $P, json_decode(json_encode($r['record']), true));
+$neodb->query("match (o:Orientation) where o.id = $STRAY and o.userpkey = $OWNER detach delete o");
+check('... and its put back leaves the project exactly as it was', $back['remade'] === 0 && !differs($ORIGINAL, state($OWNER, $P)), differs($ORIGINAL, state($OWNER, $P)));
 
 // ---------------------------------------------------------------------------
 section('the background job');
