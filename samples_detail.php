@@ -489,6 +489,9 @@ if (!$notFound) {
         );
         $canEdit = (bool)$row;
     }
+    // "+ New Child Sample": anyone signed in who may read this sample (the same test
+    // createSample makes for a parent). The child is made in the viewer's own account.
+    $canAddChild = !$anonymous && $svc->canRead($sampleId, $ownerPkey);
 
     // IGSN at SESAR (StraboSamples IGSN integration): the registration
     // StraboSpot manages for this sample, if any (the IGSN links to its
@@ -584,7 +587,7 @@ if (!$notFound) {
         'links'         => $links,
         'collaborators' => $collaborators,
         'family'        => $family,
-        'permissions'   => array('isOwner' => $isOwner, 'canEdit' => $canEdit),
+        'permissions'   => array('isOwner' => $isOwner, 'canEdit' => $canEdit, 'canAddChild' => $canAddChild),
         'anonymous'     => $anonymous,
         'private_links' => (object)$privateLinks,
     );
@@ -1805,6 +1808,7 @@ a.sd-fc-chip:hover, a.sd-fc-chip:focus { border-color: #e44c65; color: #ffffff; 
                         <div class="sd-metadata-fields" id="sd-metadata-fields"></div>
                         <div class="sd-metadata-actions">
                             <a class="sd-action-btn" href="#" id="sd-edit-btn" style="display:none">Edit Metadata</a>
+                            <a class="sd-action-btn" href="#" id="sd-newchild-btn" style="display:none" title="Make a new sample with this sample as its parent">+ New Child Sample</a>
                             <a class="sd-action-btn outline" href="#" id="sd-changelog-btn">View Changelog</a>
                         </div>
                     </div>
@@ -1970,6 +1974,65 @@ a.sd-fc-chip:hover, a.sd-fc-chip:focus { border-color: #e44c65; color: #ffffff; 
             <div class="em-modal-footer">
                 <button type="button" class="em-btn-cancel" id="em-modal-cancel">Cancel</button>
                 <button type="submit" class="em-btn-submit" id="em-modal-submit">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- New Child Sample modal: the Create Sample popup of My Samples, with this sample as the
+     parent (fixed). Opened from "+ New Child Sample" under Sample Metadata, shown to anyone
+     signed in who may read this sample (perms.canAddChild). Posts to samples_create.php. -->
+<div id="nc-modal-overlay" class="em-modal-overlay" hidden>
+    <div class="em-modal" role="dialog" aria-modal="true" aria-labelledby="nc-modal-title">
+        <div class="em-modal-header">
+            <h3 id="nc-modal-title">Create Child Sample</h3>
+            <button type="button" class="em-modal-close" id="nc-modal-close" aria-label="Close">&times;</button>
+        </div>
+        <form id="nc-modal-form" class="em-modal-form" novalidate>
+            <div class="em-form-row">
+                <label for="nc-f-name">Sample ID <span class="em-required">*</span></label>
+                <input type="text" id="nc-f-name" maxlength="500" autocomplete="off" placeholder="e.g. PF-5">
+            </div>
+            <div class="em-form-row">
+                <label for="nc-f-igsn">IGSN</label>
+                <input type="text" id="nc-f-igsn" maxlength="500" autocomplete="off">
+            </div>
+            <div class="em-form-grid">
+                <div class="em-form-row">
+                    <label for="nc-f-type">Material Type</label>
+                    <?php echo samples_vocab_render_material_select('nc-f-type'); ?>
+                    <input type="text" id="nc-f-type-other" class="em-vocab-other" maxlength="500" autocomplete="off" placeholder="Enter material type" hidden>
+                </div>
+                <div class="em-form-row">
+                    <label for="nc-f-purpose">Sample Purpose</label>
+                    <?php echo samples_vocab_render_purpose_select('nc-f-purpose'); ?>
+                    <input type="text" id="nc-f-purpose-other" class="em-vocab-other" maxlength="500" autocomplete="off" placeholder="Enter sample purpose" hidden>
+                </div>
+                <div class="em-form-row">
+                    <label for="nc-f-lat">Latitude</label>
+                    <input type="text" id="nc-f-lat" inputmode="decimal" autocomplete="off" placeholder="-90 to 90">
+                </div>
+                <div class="em-form-row">
+                    <label for="nc-f-lng">Longitude</label>
+                    <input type="text" id="nc-f-lng" inputmode="decimal" autocomplete="off" placeholder="-180 to 180">
+                </div>
+            </div>
+            <div class="em-form-row">
+                <label for="nc-f-desc">Description</label>
+                <textarea id="nc-f-desc" rows="2" maxlength="4000"></textarea>
+            </div>
+            <div class="em-form-row">
+                <label for="nc-f-notes">Notes</label>
+                <textarea id="nc-f-notes" rows="2" maxlength="4000"></textarea>
+            </div>
+            <div class="em-form-row">
+                <label>Parent Sample</label>
+                <div class="em-parent-current" id="nc-parent"><span id="nc-parent-label"></span></div>
+            </div>
+            <div class="em-modal-error" id="nc-modal-error" hidden></div>
+            <div class="em-modal-footer">
+                <button type="button" class="em-btn-cancel" id="nc-modal-cancel">Cancel</button>
+                <button type="submit" class="em-btn-submit" id="nc-modal-submit">Create Sample</button>
             </div>
         </form>
     </div>
@@ -4175,6 +4238,100 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
     }
     emConstrainNumeric($emLat);
     emConstrainNumeric($emLng);
+
+    // ---- "+ New Child Sample" (the Create Sample popup of My Samples, parent = this sample) ----
+    (function() {
+        var $ncBtn = document.getElementById('sd-newchild-btn');
+        var $nc = document.getElementById('nc-modal-overlay');
+        if (!$ncBtn || !$nc || !perms.canAddChild) return;
+        var $ncForm = document.getElementById('nc-modal-form'), $ncError = document.getElementById('nc-modal-error'), $ncSubmit = document.getElementById('nc-modal-submit');
+        var $ncName = document.getElementById('nc-f-name'), $ncLat = document.getElementById('nc-f-lat'), $ncLng = document.getElementById('nc-f-lng');
+        var $ncType = document.getElementById('nc-f-type'), $ncTypeOther = document.getElementById('nc-f-type-other');
+        var $ncPurpose = document.getElementById('nc-f-purpose'), $ncPurposeOther = document.getElementById('nc-f-purpose-other');
+        var ncEsc = null;
+        $ncBtn.style.display = 'inline-block';
+        bindVocabOther($ncType, $ncTypeOther);
+        bindVocabOther($ncPurpose, $ncPurposeOther);
+        emConstrainNumeric($ncLat);
+        emConstrainNumeric($ncLng);
+
+        function ncFail(msg) { $ncError.textContent = msg; $ncError.hidden = false; }
+        function ncOpen() {
+            document.getElementById('nc-parent-label').textContent = sample.name || sample.id;
+            $nc.hidden = false;
+            document.body.style.overflow = 'hidden';
+            setTimeout(function() { $ncName.focus(); }, 0);
+            ncEsc = function(e) { if (e.key === 'Escape') ncClose(); };
+            document.addEventListener('keydown', ncEsc);
+        }
+        function ncClose() {
+            $nc.hidden = true;
+            document.body.style.overflow = '';
+            $ncForm.reset();
+            $ncTypeOther.hidden = true; $ncPurposeOther.hidden = true;
+            $ncError.hidden = true; $ncError.textContent = '';
+            $ncSubmit.disabled = false; $ncSubmit.textContent = 'Create Sample';
+            if (ncEsc) { document.removeEventListener('keydown', ncEsc); ncEsc = null; }
+        }
+        $ncBtn.addEventListener('click', function(e) { e.preventDefault(); ncOpen(); });
+        $nc.addEventListener('click', function(e) { if (e.target === $nc) ncClose(); });
+        document.getElementById('nc-modal-close').addEventListener('click', ncClose);
+        document.getElementById('nc-modal-cancel').addEventListener('click', ncClose);
+
+        $ncForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            $ncError.hidden = true; $ncError.textContent = '';
+            var name = $ncName.value.trim();
+            if (!name) { ncFail('Sample ID is required.'); $ncName.focus(); return; }
+            var body = {name: name, parent_sample_id: sample.id, parent_userpkey: sample.userpkey};
+            [['nc-f-igsn', 'igsn'], ['nc-f-desc', 'description'], ['nc-f-notes', 'notes']].forEach(function(pair) {
+                var v = document.getElementById(pair[0]).value.trim();
+                if (v) body[pair[1]] = v;
+            });
+            var typeVal = readVocabField($ncType, $ncTypeOther), purposeVal = readVocabField($ncPurpose, $ncPurposeOther);
+            if (typeVal)    body.display_sample_type    = typeVal;
+            if (purposeVal) body.display_sample_purpose = purposeVal;
+            var latRaw = $ncLat.value.trim(), lngRaw = $ncLng.value.trim();
+            if (latRaw !== '') {
+                var lat = Number(latRaw);
+                if (!Number.isFinite(lat) || lat < -90 || lat > 90) { ncFail('Latitude must be a number between -90 and 90.'); return; }
+                body.latitude = lat;
+            }
+            if (lngRaw !== '') {
+                var lng = Number(lngRaw);
+                if (!Number.isFinite(lng) || lng < -180 || lng > 180) { ncFail('Longitude must be a number between -180 and 180.'); return; }
+                body.longitude = lng;
+            }
+            $ncSubmit.disabled = true; $ncSubmit.textContent = 'Creating…';
+            fetch('/samples_create.php', {
+                method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
+            }).then(function(r) {
+                return r.json().then(function(j) { return {status: r.status, body: j}; }, function() { return {status: r.status, body: null}; });
+            }).then(function(res) {
+                if (res.body && res.body.ok && res.body.sample) {
+                    // As on My Samples: the new sample opens in a new tab. This page stays, and is read again so
+                    // the new child shows in the family diagram.
+                    window.open('/samples/' + encodeURIComponent(res.body.sample.userpkey) + '/' + encodeURIComponent(res.body.sample.id), '_blank', 'noopener');
+                    ncClose();
+                    window.location.reload();
+                    return;
+                }
+                var code = res.body && res.body.error ? res.body.error : 'unknown', msg;
+                switch (code) {
+                    case 'duplicate_id':          msg = 'A sample with that ID already exists. Please try again.'; break;
+                    case 'parent_not_accessible': msg = 'This sample can no longer be used as a parent from your account.'; break;
+                    case 'not_authenticated':     msg = 'Your session has expired. Please reload the page and sign in again.'; break;
+                    case 'invalid_json':          msg = 'The server could not read the request. Please reload and try again.'; break;
+                    default:                      msg = 'Could not create sample (' + code + ').';
+                }
+                ncFail(msg);
+                $ncSubmit.disabled = false; $ncSubmit.textContent = 'Create Sample';
+            }).catch(function() {
+                ncFail('Network error. Please try again.');
+                $ncSubmit.disabled = false; $ncSubmit.textContent = 'Create Sample';
+            });
+        });
+    })();
 
     function hasFieldLink() {
         for (var i = 0; i < links.length; i++) {
