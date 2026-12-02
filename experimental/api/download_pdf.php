@@ -103,26 +103,11 @@ if (empty($experimentData)) {
 require_once(__DIR__ . '/../lib/sample_overlay.php');
 experimental_sample_overlay_apply($experimentData, $db, (int)$row->userpkey);
 
-// Include the PDF generator
-require_once(__DIR__ . '/../lib/ExperimentPDF.php');
+// Build the PDF (shared with the API door, GET /expdb/experiment/{pkey}/pdf)
+require_once(__DIR__ . '/../lib/experiment_pdf.php');
 
-// Generate the PDF
 try {
-    $pdf = new ExperimentPDF();
-    $pdf->setExperimentData($experimentData, $row->experiment_id, $row->project_name);
-    // Clickable drill-down into the linked StraboSamples record (keyed on
-    // the experiment OWNER — the spine PK is composite (id, userpkey)).
-    if (!empty($experimentData->sample->strabo_id)) {
-        $pdf->setSamplesLink(experimental_samples_detail_url((int)$row->userpkey, $experimentData->sample->strabo_id));
-    }
-    $pdf->generate();
-
-    // Generate filename
-    $filename = 'experiment';
-    if (!empty($row->experiment_id)) {
-        $filename = preg_replace('/[^a-zA-Z0-9_-]/', '_', $row->experiment_id);
-    }
-    $filename .= '_' . date('Y-m-d') . '.pdf';
+    list($pdf, $filename) = exp_pdf_experiment($experimentData, $row->experiment_id, $row->project_name, (int)$row->userpkey);
 
     // Output the PDF
     $pdf->Output('D', $filename);
