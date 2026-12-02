@@ -154,6 +154,9 @@ include("includes/mheader.php");
 			case "copy":
 				window.location='/field_copy?p='+pid;   // asks first, then copies in the background (field_copy.php)
 				break;
+			case "organize":
+				window.location='/field_organize?p='+pid;   // merge datasets, move spots between datasets (field_organize.php)
+				break;
 			case "delete":
 				if (confirm("Are you sure you want to delete project "+projectname+"?") == true) {
 					window.location='delete_project?id='+pid;
@@ -679,6 +682,13 @@ if(in_array($userpkey, $acollaboration_testing_pkeys)){
 													<option value="sample_list">Download Project Sample List</option>
 													<option value="geologic_units">Download Geologic Units</option>
 													<option value="copy">Copy Project</option>
+<?php
+if($collabcount == 0){ // not for a project with active collaborators: nobody changes another person's spots there (field_organize.php says so)
+?>
+													<option value="organize">Organize Datasets (Merge / Move Spots)</option>
+<?php
+}
+?>
 <?php
 if(ProjectTransfer::canInitiate($userpkey, $_SESSION['username'] ?? '')){ // Project transfer: fully launched 2026-09-03 (always true; docs/ProjectTransfer_Design.md D6)
 ?>
