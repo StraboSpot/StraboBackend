@@ -507,6 +507,25 @@ check("Exp PDF: write verbs on it are refused, the experiment is still there", h
 $g = http('GET', "/expdb/experiment/$exp1", null, $OWNER);
 check("Exp PDF: the JSON read is as before", $g['status'] === 200 && $g['json']['pkey'] === $exp1 && isset($g['json']['data']['sample']));
 
+// The caller's own projects through the API (GET /expdb/myProjects, 2026-12-02).
+$g = http('GET', '/expdb/myProjects', null, $OWNER);
+$mine = null;
+foreach (is_array($g['json']['projects'] ?? null) ? $g['json']['projects'] : array() as $pr) if ($pr['pkey'] === $expPkey) $mine = $pr;
+check("Exp myProjects: the owner's list holds the project, with its 2 experiments counted", $g['status'] === 200 && $mine !== null && $mine['experiment_count'] === 2
+    && $mine['name'] === $expProjectName && $mine['is_public'] === false && !empty($mine['uuid']) && $mine['modified_timestamp'] > 0);
+$w = http('GET', '/experimental/api/get_projects.php', null, null, $sid);
+check("Exp myProjects: it is the list the website gives the owner", $w['status'] === 200 && is_array($w['json']['projects'] ?? null) && $w['json']['projects'] == $g['json']['projects']);
+$has = function ($r) use ($expPkey) { foreach (is_array($r['json']['projects'] ?? null) ? $r['json']['projects'] : array() as $pr) if ($pr['pkey'] === $expPkey) return true; return false; };
+$c = http('GET', '/expdb/myProjects', null, $COLLAB); $o = http('GET', '/expdb/myProjects', null, $OUTSIDER);
+check("Exp myProjects: own projects only (not in a collaborator's list, not in an outsider's)", $c['status'] === 200 && is_array($c['json']['projects']) && !$has($c)
+    && $o['status'] === 200 && is_array($o['json']['projects']) && !$has($o));
+$g = http('GET', "/expdb/project/$expPkey", null, $OWNER);
+check("Exp myProjects: the number it gives opens the project and its experiments", $g['status'] === 200 && count($g['json']['experiments']) === 2 && $g['json']['experiments'][0]['pkey'] > 0);
+check("Exp myProjects: no credentials = 401", http('GET', '/expdb/myProjects', null, null)['status'] === 401);
+check("Exp myProjects: anything after it, and write verbs, are refused (400)", http('GET', '/expdb/myProjects/5', null, $OWNER)['status'] === 400
+    && http('POST', '/expdb/myProjects', array('x' => 1), $OWNER)['status'] === 400 && http('DELETE', '/expdb/myProjects', null, $OWNER)['status'] === 400
+    && (int)$db->get_var_prepared("SELECT count(*) FROM straboexp.project WHERE pkey=$1", array($expPkey)) === 1);
+
 // ------------------------------------------------------------------ E
 echo "\n=== E: helpers ===\n";
 $o = json_decode(json_encode(array('name' => 'x', $KEY => 1, 'samples' => array(array('id' => '1', $KEY => 2), array('id' => '2')))));
