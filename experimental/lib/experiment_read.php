@@ -135,6 +135,43 @@ function exp_read_project($db, $neodb, $callerPkey, $projectPkey) {
 }
 
 /** @internal */
+/**
+ * The caller's own projects, newest change first, each with the number of
+ * experiments it holds (the list the website's project page shows).
+ *
+ * @return array of objects; empty when the caller has none
+ */
+function exp_read_my_projects($db, $callerPkey) {
+    $callerPkey = (int)$callerPkey;
+    if ($callerPkey <= 0) return array();
+    $rows = $db->get_results_prepared("
+        SELECT p.pkey, p.uuid, p.name, p.notes, p.ispublic,
+               to_char(p.created_timestamp AT TIME ZONE 'UTC', 'Mon DD, YYYY') AS created_date,
+               to_char(p.modified_timestamp AT TIME ZONE 'UTC', 'Mon DD, YYYY HH24:MI') AS modified_date,
+               EXTRACT(EPOCH FROM p.created_timestamp)::integer AS created_timestamp,
+               EXTRACT(EPOCH FROM p.modified_timestamp)::integer AS modified_timestamp,
+               (SELECT COUNT(*) FROM straboexp.experiment e WHERE e.project_pkey = p.pkey) AS experiment_count
+          FROM straboexp.project p
+         WHERE p.userpkey = $1
+      ORDER BY p.modified_timestamp DESC, p.pkey DESC", array($callerPkey));
+    $out = array();
+    foreach ((is_array($rows) ? $rows : array()) as $row) {
+        $p = new stdClass();
+        $p->pkey = (int)$row->pkey;
+        $p->uuid = $row->uuid;
+        $p->name = $row->name;
+        $p->description = $row->notes;
+        $p->is_public = ($row->ispublic === 't' || $row->ispublic === true);
+        $p->created_date = $row->created_date;
+        $p->modified_date = $row->modified_date;
+        $p->created_timestamp = (int)$row->created_timestamp;
+        $p->modified_timestamp = (int)$row->modified_timestamp;
+        $p->experiment_count = (int)$row->experiment_count;
+        $out[] = $p;
+    }
+    return $out;
+}
+
 function _exp_read_allowed($db, $neodb, $caller, $owner, $public, $experimentPkey) {
     if ($caller > 0 && $caller === $owner) return true;
     if ($public) return true;
