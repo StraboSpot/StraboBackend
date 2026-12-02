@@ -99,7 +99,7 @@ include("includes/mheader.php");
 								<label for="fr-name">New name</label>
 								<input type="text" name="name" id="fr-name" maxlength="<?php echo FieldRename::NAME_MAX; ?>" value="<?php echo $h($typed !== null ? $typed : $item['name']); ?>" required autofocus>
 							</div>
-							<p class="fr-muted" id="fr-devices">The name changes here, in search and in everything you download from now on. A phone or tablet that already holds this project keeps the old name until the project is downloaded to it again, and an upload from such a device brings the old name back.</p>
+							<p class="fr-muted" id="fr-devices">The name changes here, in search and in everything you download from now on. StraboField devices will not automatically download the new name. If changes are made in this project on a mobile device and uploaded to the server, the upload will bring the old name back. To get the new name on a mobile device, download the project from the server.</p>
 							<ul class="actions">
 								<li><input type="submit" class="button primary" id="fr-go" value="Rename <?php echo $what; ?>"></li>
 								<li><a href="/my_field_data" class="button">Cancel</a></li>

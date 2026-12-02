@@ -106,7 +106,7 @@ include("includes/mheader.php");
 								<p class="fm-muted" id="fm-shared-note">Projects shared with collaborators are not listed.</p>
 <?php } ?>
 							</div>
-							<p class="fm-muted" id="fm-notes">The dataset goes with all its spots, photos and samples. The tags its spots are in go along: each is added to the project the dataset goes to, holding those spots. A version of both projects is saved first. A phone or tablet that already holds either project does not hear about the move: download both projects fresh on every device before anybody works in them again.</p>
+							<p class="fm-muted" id="fm-notes">The dataset goes with all its spots, photos and samples. The tags its spots are in go along: each is added to the project the dataset goes to, holding those spots. A version of both projects is saved first. StraboField devices will not automatically download this change. If changes are made in either project on a mobile device and uploaded to the server, they can overwrite the move. To access the moved dataset on a mobile device, download both projects from the server.</p>
 							<ul class="actions">
 								<li><input type="submit" class="button primary" id="fm-go" value="Move dataset"></li>
 								<li><a href="/my_field_data" class="button">Cancel</a></li>
