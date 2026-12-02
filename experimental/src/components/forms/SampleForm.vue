@@ -294,7 +294,7 @@
                 <Select
                   :modelValue="item.control"
                   @update:modelValue="(val) => { const u = {}; u.control = val; if (item.unit && !getUnitsForVariable(val).includes(item.unit)) u.unit = ''; update(u) }"
-                  :options="SAMPLE_PARAMETER_TYPES"
+                  :options="withCurrent(SAMPLE_PARAMETER_TYPES, item.control)"
                   placeholder="Select..."
                   showClear
                   filter
@@ -321,7 +321,7 @@
                 <Select
                   :modelValue="item.unit"
                   @update:modelValue="update('unit', $event)"
-                  :options="getUnitsForVariable(item.control)"
+                  :options="getUnitOptions(item.control, item.unit)"
                   showClear
                   :filter="getUnitsForVariable(item.control).length > 8"
                   resetFilterOnHide
@@ -404,6 +404,8 @@ import {
   UNIT_TYPES,
   UNIT_PREFIXES,
   getUnitsForVariable,
+  getUnitOptions,
+  withCurrent,
   MATERIAL_STATES,
   TEXT_INPUT_MATERIAL_TYPES,
   MATERIAL_NAME_LABELS,

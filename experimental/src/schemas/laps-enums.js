@@ -318,14 +318,20 @@ export const GROUPED_FEATURES = [
 ]
 
 // ===== APPARATUS PARAMETER TYPES =====
-// From old app
+// From old app. 2026-12: the displacement and load choices are named by direction
+// ("Direction 1 - Displacement", was "σ1-Displacement"), each σ has a stress choice,
+// and Stress Rate is new. Saved apparatus that hold an old name keep showing it
+// (see withCurrent below).
 export const PARAMETER_TYPES = [
-  'σ1-Displacement',
-  'σ1-Load',
-  'σ2-Displacement',
-  'σ2-Load',
-  'σ3-Displacement',
-  'σ3-Load',
+  'Direction 1 - Displacement',
+  'Direction 1 - Load',
+  'σ1 - Stress',
+  'Direction 2 - Displacement',
+  'Direction 2 - Load',
+  'σ2 - Stress',
+  'Direction 3 - Displacement',
+  'Direction 3 - Load',
+  'σ3 - Stress',
   'Confining Pressure',
   'Displacement Rate',
   'Effective Pressure',
@@ -335,30 +341,47 @@ export const PARAMETER_TYPES = [
   'Sample Diameter',
   'Sample Length',
   'Stiffness',
+  'Stress Rate',
   'Temperature'
 ]
 
 // ===== UNIT TYPES =====
-// From old app lines 2888-2930 and 1417-1460 (same list used in multiple places)
+// From old app lines 2888-2930 and 1417-1460 (same list used in multiple places).
+// This is the full list: what a variable without a short list of its own offers.
+// Every unit of every short list (UNIT_CATEGORIES below) must be in it.
 export const UNIT_TYPES = [
   '%',
   'Amperage',
+  'atm',
   'bar',
+  'bar/s',
   'cc',
   'cm',
+  'cm/s',
   'count',
   'Darcy',
+  'days',
   'degC',
-  'degK',
+  'dimensionless',
   'g',
   'μg',
+  'g/cm^3',
   'GPa',
   'hour',
   'Hz',
+  'inches',
+  'inches/s',
   'kbar',
+  'kbar/s',
+  'Kelvin',
+  'kg',
+  'kg/m^3',
   'kHz',
   'kN',
   'kN·mm-1',
+  'kN/s',
+  'kPa',
+  'ksi',
   'm',
   'μm',
   'm-1',
@@ -367,21 +390,34 @@ export const UNIT_TYPES = [
   'mDarcy',
   'mg',
   'MHz',
-  'milistrain',
+  'Millistrain',
   'min',
   'mm',
   'mm·sec-1',
   'mm3',
   'MPa',
+  'MPa/s',
+  'ms',
+  'μs',
   'mV',
   'N',
   'N·sec-1',
+  'N/m',
+  'nDarcy',
+  'nm',
+  'ns',
   'Ohm',
   'Pa',
   'Pa·s',
+  'Pounds wt',
+  'Pounds/s',
+  'pounds/inch',
+  'psi',
+  'psi/s',
   'sec',
   'sec-1',
-  'Volt'
+  'Volt',
+  'weeks'
 ]
 
 // ===== UNIT PREFIXES =====
@@ -2056,7 +2092,7 @@ export const PROTOCOL_CONTROL_VARIABLES = [
   'Displacement Δs1',
   'Displacement Δs2',
   'Displacement Δs3',
-  'Force F2',
+  'Force F1',
   'Force F2',
   'Force F3',
   'Frequency',
@@ -2079,21 +2115,30 @@ export const PROTOCOL_CONTROL_VARIABLES = [
 // ===== VARIABLE-TO-UNIT MAPPING =====
 // Maps physical quantity categories to applicable UNIT_TYPES values
 // Used to filter the unit dropdown based on the selected variable/parameter
+// (the "dependent unit lists"). Reference: docs/Experimental_Fixes, the
+// "StraboExperimental Parameter Units of Measure" sheet (Claire Martin, 2026-12-02).
 
 const UNIT_CATEGORIES = {
-  temperature: ['degC', 'degK'],
-  time: ['sec', 'min', 'hour'],
+  temperature: ['degC', 'Kelvin'],
+  time: ['sec', 'ms', 'μs', 'ns', 'min', 'hour', 'days', 'weeks'],
   electrical: ['Volt', 'mV', 'Amperage', 'mA', 'Ohm'],
-  pressure: ['Pa', 'MPa', 'GPa', 'bar', 'kbar'],
-  force: ['N', 'kN'],
+  pressure: ['Pa', 'kPa', 'MPa', 'GPa', 'bar', 'atm', 'kbar', 'psi', 'ksi'],
+  force: ['N', 'kN', 'Pounds wt'],
   mass: ['g', 'mg', 'μg'],
-  length: ['m', 'cm', 'mm', 'μm'],
+  weight: ['kg', 'g', 'mg', 'μg'],
+  density: ['kg/m^3', 'g/cm^3'],
+  length: ['m', 'cm', 'mm', 'μm', 'nm', 'inches'],
   frequency: ['Hz', 'kHz', 'MHz'],
   viscosity: ['Pa·s'],
-  permeability: ['Darcy', 'mDarcy'],
-  strain: ['milistrain', '%'],
-  rate: ['mm·sec-1', 'N·sec-1', 'sec-1'],
-  stiffness: ['kN·mm-1'],
+  permeability: ['Darcy', 'mDarcy', 'nDarcy', 'm2'],
+  strain: ['dimensionless', '%', 'Millistrain'],
+  // Three separate rates. They shared one list (mm·sec-1, N·sec-1, sec-1) before 2026-12,
+  // which offered a force rate for a displacement rate and the other way round.
+  displacementRate: ['mm·sec-1', 'cm/s', 'inches/s'],
+  loadRate: ['N·sec-1', 'kN/s', 'Pounds/s'],
+  stressRate: ['MPa/s', 'bar/s', 'kbar/s', 'psi/s'],
+  strainRate: ['sec-1'],
+  stiffness: ['N/m', 'kN·mm-1', 'pounds/inch'],
   percentage: ['%'],
   count: ['count'],
   volume: ['cc', 'mm3'],
@@ -2108,25 +2153,37 @@ const VARIABLE_TO_CATEGORIES = {
   'Confining Pressure': ['pressure'],
   'Effective Pressure': ['pressure'],
   'Pore Pressure': ['pressure'],
+  'Direction 1 - Displacement': ['length'],
+  'Direction 2 - Displacement': ['length'],
+  'Direction 3 - Displacement': ['length'],
+  'Direction 1 - Load': ['force'],
+  'Direction 2 - Load': ['force'],
+  'Direction 3 - Load': ['force'],
+  'σ1 - Stress': ['pressure'],
+  'σ2 - Stress': ['pressure'],
+  'σ3 - Stress': ['pressure'],
+  // The names these six had before 2026-12; saved apparatus still hold them
   'σ1-Displacement': ['length'],
   'σ2-Displacement': ['length'],
   'σ3-Displacement': ['length'],
   'σ1-Load': ['force'],
   'σ2-Load': ['force'],
   'σ3-Load': ['force'],
-  'Displacement Rate': ['rate'],
-  'Loading Rate': ['rate'],
+  'Displacement Rate': ['displacementRate'],
+  // An apparatus loading rate is given as force per time or as stress per time
+  'Loading Rate': ['loadRate', 'stressRate'],
+  'Stress Rate': ['stressRate'],
   'Stiffness': ['stiffness'],
   'Sample Diameter': ['length'],
   'Sample Length': ['length'],
   'Permeability': ['permeability'],
 
   // SAMPLE_PARAMETER_TYPES
-  'Weight': ['mass'],
+  'Weight': ['weight'],
   'Connected Porosity': ['percentage'],
   'Unconnected Porosity': ['percentage'],
   'Total Porosity': ['percentage'],
-  // Note: Density (mass/volume) has no matching compound unit in UNIT_TYPES, so it falls back to the full list
+  'Density': ['density'],
   'Permeability (Gas)': ['permeability'],
   'Permeability (Water)': ['permeability'],
   'Temperature': ['temperature'],
@@ -2145,18 +2202,23 @@ const VARIABLE_TO_CATEGORIES = {
 
   // PROTOCOL_CONTROL_VARIABLES
   'Time t': ['time'],
+  'Confining Pressure Pc': ['pressure'],
+  'Pore Pressure Pp': ['pressure'],
+  'Temperature T': ['temperature'],
+  'Frequency': ['frequency'],
   'Stress σ1': ['pressure'],
   'Strain ε1': ['strain'],
-  'Strain Rate ε1/dt': ['rate'],
+  'Strain Rate ε1/dt': ['strainRate'],
   'Displacement Δs1': ['length'],
+  'Force F1': ['force'],
   'Force F2': ['force'],
   'Stress σ2': ['pressure'],
   'Strain ε2': ['strain'],
-  'Strain Rate ε2/dt': ['rate'],
+  'Strain Rate ε2/dt': ['strainRate'],
   'Displacement Δs2': ['length'],
   'Stress σ3': ['pressure'],
   'Strain ε3': ['strain'],
-  'Strain Rate ε3/dt': ['rate'],
+  'Strain Rate ε3/dt': ['strainRate'],
   'Displacement Δs3': ['length'],
   'Force F3': ['force'],
   'Saturation': ['percentage'],
@@ -2166,7 +2228,7 @@ const VARIABLE_TO_CATEGORIES = {
   'Gas Permeability': ['permeability'],
   'Fluid Permeability': ['permeability'],
   'Final Strain ε': ['strain'],
-  'Corrected Strain Rate ε/dt': ['rate'],
+  'Corrected Strain Rate ε/dt': ['strainRate'],
   'Final Displacement Δs': ['length'],
   'Maximum Force F': ['force'],
   'Maximum Stress σ': ['pressure'],
@@ -2202,4 +2264,21 @@ export function getUnitsForVariable(variableName) {
     if (catUnits) units.push(...catUnits)
   }
   return [...new Set(units)]
+}
+
+// The options of a dropdown plus the value it already holds, when that value is no
+// longer among them. Lists change (a unit respelled, a variable renamed, a unit taken
+// off a short list) and a record saved before the change still holds the old value:
+// without this the dropdown would show it as empty. The old value stays visible and
+// can be picked again; it is not offered anywhere else.
+export function withCurrent(options, current) {
+  if (current === null || current === undefined || current === '') return options
+  if (options.includes(current)) return options
+  return [...options, current]
+}
+
+// The unit dropdown of a variable: its short list (or the full list), plus the unit
+// the row already holds when that is an older one.
+export function getUnitOptions(variableName, currentUnit) {
+  return withCurrent(getUnitsForVariable(variableName), currentUnit)
 }

@@ -304,7 +304,7 @@
           <Select
             :modelValue="channel.calibration?.input"
             @update:modelValue="$emit('update', 'calibration.input', $event)"
-            :options="UNIT_TYPES"
+            :options="withCurrent(UNIT_TYPES, channel.calibration?.input)"
             placeholder="Select..."
             showClear
             filter
@@ -316,7 +316,7 @@
           <Select
             :modelValue="channel.calibration?.unit"
             @update:modelValue="$emit('update', 'calibration.unit', $event)"
-            :options="UNIT_TYPES"
+            :options="withCurrent(UNIT_TYPES, channel.calibration?.unit)"
             placeholder="Select..."
             showClear
             filter
@@ -445,6 +445,7 @@ import {
   IEEE_SENSOR_TEMPLATES,
   CALIBRATION_TEMPLATES,
   UNIT_TYPES,
+  withCurrent,
   getDAQOptionsForHeader
 } from '@/schemas/laps-enums'
 
