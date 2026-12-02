@@ -58,3 +58,36 @@ CREATE INDEX IF NOT EXISTS field_organize_project_idx ON field_organize (user_pk
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON field_organize TO strabodbuser;
 GRANT USAGE, SELECT ON SEQUENCE field_organize_pkey_seq TO strabodbuser;
+
+-- -----------------------------------------------------------------------------
+-- field_rename   one row per project or dataset renamed on My Field Data
+--                (includes/fieldrename/, /field_rename). The name itself is
+--                changed at once; the row is the note of who renamed what, and
+--                the job of the background worker that writes the new name
+--                into the search text of every spot (PG mirror keywords and
+--                the search index).
+--   kind         project | dataset
+--   item_id      the project's or the dataset's id
+--   status       queued | running | done | failed   (of the search text refresh)
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS field_rename (
+    pkey          BIGSERIAL    PRIMARY KEY,
+    user_pkey     INTEGER      NOT NULL,
+    kind          VARCHAR(16)  NOT NULL,
+    item_id       VARCHAR(32)  NOT NULL,
+    project_id    VARCHAR(32)  NOT NULL,
+    old_name      TEXT,
+    new_name      TEXT         NOT NULL,
+    status        VARCHAR(16)  NOT NULL DEFAULT 'queued',
+    done_count    INTEGER      NOT NULL DEFAULT 0,
+    total_count   INTEGER      NOT NULL DEFAULT 0,
+    message       TEXT,
+    created_at    TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    started_at    TIMESTAMPTZ,
+    finished_at   TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS field_rename_user_idx ON field_rename (user_pkey, created_at);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON field_rename TO strabodbuser;
+GRANT USAGE, SELECT ON SEQUENCE field_rename_pkey_seq TO strabodbuser;

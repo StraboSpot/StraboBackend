@@ -151,6 +151,9 @@ include("includes/mheader.php");
 			case "transfer":
 				window.location='/transfer_project?p='+pid;
 				break;
+			case "rename":
+				window.location='/field_rename?p='+pid;   // asks for the new name (field_rename.php)
+				break;
 			case "copy":
 				window.location='/field_copy?p='+pid;   // asks first, then copies in the background (field_copy.php)
 				break;
@@ -681,6 +684,7 @@ if(in_array($userpkey, $acollaboration_testing_pkeys)){
 													<option value="fieldbook">Download Project Field Book</option>
 													<option value="sample_list">Download Project Sample List</option>
 													<option value="geologic_units">Download Geologic Units</option>
+													<option value="rename">Rename Project</option>
 													<option value="copy">Copy Project</option>
 <?php
 if($collabcount == 0){ // not for a project with active collaborators: nobody changes another person's spots there (field_organize.php says so)
@@ -751,7 +755,7 @@ if($collabcount > 0){
 
 												<!-- foreach dataset -->
 												<tr>
-													<td><a href="delete_dataset?id=<?php echo $id?>" OnClick="return confirm('Are you sure you want to delete <?php echo $name?>?')">Delete</a><br><a href="/field_copy?d=<?php echo $id?>" class="mfd-copy-dataset" title="Copy this dataset into this project or another of your projects">Copy</a></td>
+													<td><a href="delete_dataset?id=<?php echo $id?>" OnClick="return confirm('Are you sure you want to delete <?php echo $name?>?')">Delete</a><br><a href="/field_copy?d=<?php echo $id?>" class="mfd-copy-dataset" title="Copy this dataset into this project or another of your projects">Copy</a><br><a href="/field_rename?d=<?php echo $id?>" class="mfd-rename-dataset" title="Give this dataset another name">Rename</a></td>
 													<td>
 														<select class="myDataSelect" id="dl-<?php echo $id?>" onChange="doDownload(<?php echo $id?>);">
 															<option value="" style="display:none;">Download</option>
