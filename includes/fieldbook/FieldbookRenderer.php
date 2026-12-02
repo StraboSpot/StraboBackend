@@ -97,12 +97,14 @@ class FieldbookRenderer
 		$this->cover();
 		$this->coverPages = $pdf->PageNo();
 
+		$pn = 0;
 		foreach ($m->projects as $p) {
-			$level = 0;
-			if ($this->multiProject) { $this->titlePage('Project', $p['name'], $this->projectFacts($p), 0, array($p)); $level = 1; }
+			$level = 0; $pn++;
+			if ($this->multiProject) { $this->titlePage('Project', $p['name'], $this->projectFacts($p), 0, array($p), $pn . ' of ' . count($m->projects)); $level = 1; }
+			$dn = 0;
 			foreach ($p['datasets'] as $ds) {
-				$dlevel = $level;
-				if ($this->multiDataset) { $this->titlePage('Dataset', $ds['name'], $this->datasetFacts($p, $ds), $level, array(array('datasets' => array($ds)))); $dlevel = $level + 1; }
+				$dlevel = $level; $dn++;
+				if ($this->multiDataset) { $this->titlePage('Dataset', $ds['name'], $this->datasetFacts($p, $ds), $level, array(array('datasets' => array($ds))), $dn . ' of ' . count($p['datasets'])); $dlevel = $level + 1; }
 				$pdf->sectionLabel = $this->multiDataset ? $ds['name'] : '';
 				foreach ($ds['days'] as $day) $this->daySection($p, $ds, $day, $dlevel);
 			}
@@ -225,23 +227,43 @@ class FieldbookRenderer
 
 	// ------------------------------------------------------------ title pages, days
 
-	private function titlePage($kind, $name, array $facts, $level, array $scope = array())
+	/**
+	 * The page a project or a dataset opens with. Its name stands in a dark
+	 * band that runs the whole width of the paper, so the place where one
+	 * dataset ends and the next begins shows while scrolling through the
+	 * book, at any zoom. $place is "2 of 5" (which one of how many).
+	 */
+	private function titlePage($kind, $name, array $facts, $level, array $scope = array(), $place = '')
 	{
 		$pdf = $this->pdf;
 		$pdf->sectionLabel = $name;
 		$pdf->AddPage();
-		$pdf->Ln(30);
-		$pdf->SetFont($pdf->head, '', 11);
-		$pdf->SetTextColor(120, 120, 120);
-		$pdf->Cell(0, 6, strtoupper($kind), 0, 1, 'L');
+		$pdf->Ln(12);
+		$top = $pdf->GetY();
+		$pdf->SetFont($pdf->head, 'B', 24);
+		$lines = max(1, $pdf->nbLines($pdf->innerW(), $name));
+		$bandH = 9 + 8 + 2 + $lines * 11 + 9;
+		$pdf->SetFillColor(38, 38, 38);
+		$pdf->Rect(0, $top, $pdf->pageW(), $bandH, 'F');
+		$pdf->SetY($top + 9);
+		$pdf->SetFont($pdf->head, 'B', 15);
+		$pdf->SetTextColor(255, 255, 255);
+		$label = strtoupper($kind);
+		$pdf->Cell($pdf->GetStringWidth($label) + 3, 8, $label, 0, 0, 'L');
+		if ($place !== '') {
+			$pdf->SetFont($pdf->head, '', 11);
+			$pdf->SetTextColor(190, 190, 190);
+			$pdf->Cell(0, 8, $place, 0, 0, 'L');
+		}
+		$pdf->Ln(8 + 2);
+		$pdf->SetTextColor(255, 255, 255);
+		$pdf->SetFont($pdf->head, 'B', 24);
+		$pdf->MultiCell(0, 11, $name, 0, 'L');
 		$pdf->SetTextColor(0, 0, 0);
-		$pdf->SetFont($pdf->head, 'B', 20);
-		$pdf->MultiCell(0, 9, $name, 0, 'L');
-		$pdf->Bookmark($name, $level, $pdf->GetY() - 12);
+		$pdf->SetFillColor(255, 255, 255);
+		$pdf->Bookmark($name, $level, $top);
 		$this->tocAdd($level, $name, $pdf->PageNo());
-		$pdf->Ln(3);
-		$pdf->rule(120, 0.4);
-		$pdf->Ln(5);
+		$pdf->SetY($top + $bandH + 7);
 		$this->kvBlock($facts, 40, 10, 5.6);
 		$top = $pdf->GetY() + 6;
 		$avail = ($pdf->pageH() - $pdf->bm()) - $top;
