@@ -266,7 +266,7 @@ include("includes/mheader.php");
 						</div>
 
 						<div class="fo-card warn" id="fo-warning">
-							<p><strong>Phones and tablets do not hear about changes made here.</strong> A device that still holds this project as it is now can put spots back into their old datasets the next time it uploads.</p>
+							<p><strong>StraboField devices will not automatically download new changes.</strong> If changes are made in this project on a mobile device and uploaded to the server, they will overwrite these dataset edits. To access changes made here on a mobile device, download the project from the server.</p>
 							<ul class="fo-facts">
 								<li><strong>Last upload</strong> <?php echo $project['uploaded'] > 0 ? $h(date("F j, Y, g:i a T", $project['uploaded'])) . ' <span class="fo-muted">(from the app or the website)</span>' : 'not known'; ?></li>
 							</ul>
