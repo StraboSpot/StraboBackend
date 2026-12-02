@@ -187,6 +187,159 @@ class FieldOrganize
 	}
 
 	/**
+	 * What the filters of the Move spots list ask of each spot (phase 3): the
+	 * kinds of data it holds and the tags it carries. Read only; nothing here
+	 * decides what a move does.
+	 *
+	 * Kinds: orientation measurements by type and feature type (a measurement
+	 * kept under another one counts for its spot as well), a trace and its
+	 * type, and whether the spot holds other features, 3D structures, fabrics,
+	 * petrology, sedimentology, tephra or notes. Only kinds some spot of the
+	 * project holds are listed. Names are shown as the app's forms label them
+	 * (FieldVocab).
+	 *
+	 * Tags: the project's tags (rock units apart), by the spots they list and
+	 * the spots holding a feature they list; and the rock unit older data
+	 * keeps on the spot itself.
+	 *
+	 * @return array ['kinds' => [[key, group, label]], 'tags' => [[key, group, label]],
+	 *                'spots' => [spot id => ['kinds' => [index into kinds], 'tags' => [index into tags]]]]
+	 *               A spot with neither is left out of 'spots'.
+	 */
+	public function filterFacts($userpkey, $projectId)
+	{
+		$userpkey = (int)$userpkey;
+		$out = array('kinds' => array(), 'tags' => array(), 'spots' => array());
+		if (!self::isId($projectId)) return $out;
+		if (!class_exists('FieldVocab', false)) require_once $this->webroot . '/includes/fieldvocab/FieldVocab.php';
+
+		$kinds = array();   // key => [group order, group, label]
+		$tags = array();    // key => [group order, group, label]
+		$spotKinds = array(); $spotTags = array();
+		$groups = array('planar_orientation' => array('planar', 0, 'Planar orientation'), 'linear_orientation' => array('linear', 1, 'Linear orientation'),
+			'tabular_orientation' => array('tabular', 2, 'Tabular zone orientation'));
+		$text = function ($v) { return is_scalar($v) && !is_bool($v) ? trim((string)$v) : ''; };
+		$has = function ($v) { return $v === true || $v === 1 || $v === 'true'; };
+		$json = function ($v) { return is_string($v) && $v !== '' ? json_decode($v) : null; };
+
+		$measurement = function ($m, $id) use (&$kinds, &$spotKinds, $groups, $text) {
+			if (!is_object($m)) return;
+			$type = $text($m->type ?? '');
+			if (!isset($groups[$type])) return;
+			list($base, $order, $group) = $groups[$type];
+			$kinds[$base] = array($order, $group, 'Any ' . strtolower($group));
+			$spotKinds[$id][$base] = true;
+			$ft = $text($m->feature_type ?? '');
+			if ($ft === '') return;
+			$key = $base . ':' . $ft;
+			if (!isset($kinds[$key])) $kinds[$key] = array($order, $group, (string)FieldVocab::label(FieldVocab::formsFor('orientation', $m), 'feature_type', $ft, 'app'));
+			$spotKinds[$id][$key] = true;
+		};
+
+		$rows = $this->neodb->get_results("match (p:Project)-[:HAS_DATASET]->(d:Dataset)-[:HAS_SPOT]->(s:Spot)
+			where p.id = $projectId and p.userpkey = $userpkey and d.userpkey = $userpkey and s.userpkey = $userpkey
+			return s.id as id, s.json_orientation_data as o1, s.orientation_data as o2, s.orientation as o3,
+				s.json_trace as t1, s.trace as t2, s.json_rock_unit as ru,
+				exists(s.json_other_features) or exists(s.other_features) as other,
+				exists(s.`json__3d_structures`) or exists(s.`_3d_structures`) as threed,
+				exists(s.json_fabrics) or exists(s.fabrics) as fabrics,
+				exists(s.json_pet) or exists(s.pet) as pet,
+				exists(s.json_sed) or exists(s.sed) as sed,
+				exists(s.json_tephra) or exists(s.tephra) as tephra,
+				exists(s.notes) and s.notes <> '' as notes");
+		$plain = array('other' => 'Other features', 'threed' => '3D structures', 'fabrics' => 'Fabrics', 'pet' => 'Petrology (Ig/Met)',
+			'sed' => 'Sedimentology', 'tephra' => 'Tephra', 'notes' => 'Notes');
+		$known = array();
+		foreach ($rows ?: array() as $r) {
+			$id = $r->get('id');
+			if (!self::isId($id)) continue;
+			$id = (string)$id;
+			// A spot in two datasets comes twice. (No "distinct" in the query: over these columns
+			// Neo4j 3.0 took 215 s for 58,000 spots, against 0.6 s without it.)
+			if (isset($known[$id])) continue;
+			$known[$id] = true;
+			foreach (array('o1', 'o2', 'o3') as $col) {
+				$o = $json($r->get($col));
+				if (is_object($o)) $o = array($o);
+				if (!is_array($o)) continue;
+				foreach ($o as $m) {
+					$measurement($m, $id);
+					if (is_object($m) && isset($m->associated_orientation) && is_array($m->associated_orientation)) {
+						foreach ($m->associated_orientation as $a) $measurement($a, $id);
+					}
+				}
+			}
+			foreach (array('t1', 't2') as $col) {
+				$t = $json($r->get($col));
+				if (!is_object($t) || empty($t->trace_feature)) continue;
+				$kinds['trace'] = array(3, 'Trace', 'Any trace');
+				$spotKinds[$id]['trace'] = true;
+				$tt = $text($t->trace_type ?? '');
+				if ($tt === '') continue;
+				$key = 'trace:' . $tt;
+				if (!isset($kinds[$key])) $kinds[$key] = array(3, 'Trace', (string)FieldVocab::label(FieldVocab::formsFor('trace'), 'trace_type', $tt, 'app'));
+				$spotKinds[$id][$key] = true;
+			}
+			foreach ($plain as $col => $label) {
+				if (!$has($r->get($col))) continue;
+				$kinds[$col] = array(4, 'Other data', $label);
+				$spotKinds[$id][$col] = true;
+			}
+			$ru = $json($r->get('ru'));
+			if (is_object($ru)) {
+				$name = $text($ru->unit_label_abbreviation ?? '');
+				if ($name === '') $name = $text($ru->map_unit_name ?? '');
+				if ($name !== '') {
+					$key = 'spotunit:' . $name;
+					$tags[$key] = array(2, 'Rock units kept on the spot (older data)', $name);
+					$spotTags[$id][$key] = true;
+				}
+			}
+		}
+
+		$tagRows = $this->neodb->get_results("match (p:Project) where p.id = $projectId and p.userpkey = $userpkey return p.json_tags as tags limit 1");
+		$list = $tagRows ? $json($tagRows[0]->get('tags')) : null;
+		foreach (is_array($list) ? $list : array() as $t) {
+			if (!is_object($t) || !isset($t->id) || !is_scalar($t->id)) continue;
+			$ids = array();
+			if (isset($t->spots) && is_array($t->spots)) foreach ($t->spots as $sid) if (is_scalar($sid)) $ids[(string)$sid] = true;
+			if (isset($t->features) && is_object($t->features)) foreach ($t->features as $sid => $unused) $ids[(string)$sid] = true;
+			$mine = array_intersect_key($ids, $known);
+			if (!$mine) continue;
+			$unit = $text($t->type ?? '') === 'geologic_unit';
+			$name = $text($t->name ?? '');
+			$key = 'tag:' . (string)$t->id;
+			$tags[$key] = array($unit ? 0 : 1, $unit ? 'Rock units' : 'Tags', $name === '' ? '(unnamed tag)' : $name);
+			foreach ($mine as $sid => $unused) $spotTags[$sid][$key] = true;
+		}
+
+		// "Any ..." first in its group, then by label; a list's place is what a spot's entry holds.
+		$order = function (array $all) {
+			$keys = array_keys($all);
+			usort($keys, function ($a, $b) use ($all) {
+				$x = $all[$a]; $y = $all[$b];
+				if ($x[0] !== $y[0]) return $x[0] - $y[0];
+				$ax = strpos((string)$a, ':') === false && $x[0] < 4 ? 0 : 1; $ay = strpos((string)$b, ':') === false && $y[0] < 4 ? 0 : 1;
+				if ($ax !== $ay) return $ax - $ay;
+				return strnatcasecmp($x[2], $y[2]) ?: strcmp((string)$a, (string)$b);
+			});
+			return $keys;
+		};
+		$kindAt = array(); $tagAt = array();
+		foreach ($order($kinds) as $i => $k) { $kindAt[$k] = $i; $out['kinds'][] = array((string)$k, $kinds[$k][1], $kinds[$k][2]); }
+		foreach ($order($tags) as $i => $k) { $tagAt[$k] = $i; $out['tags'][] = array((string)$k, $tags[$k][1], $tags[$k][2]); }
+		foreach ($known as $id => $unused) {
+			$k = array(); $t = array();
+			foreach (isset($spotKinds[$id]) ? $spotKinds[$id] : array() as $key => $u) $k[] = $kindAt[$key];
+			foreach (isset($spotTags[$id]) ? $spotTags[$id] : array() as $key => $u) $t[] = $tagAt[$key];
+			if (!$k && !$t) continue;
+			sort($k); sort($t);
+			$out['spots'][(string)$id] = array('kinds' => $k, 'tags' => $t);
+		}
+		return $out;
+	}
+
+	/**
 	 * Which spots are tied to which: a spot drawn on a photo and the spot
 	 * that holds the photo, a spot of a strat section and the spot that holds
 	 * the section (and the spot holding a photo laid over it), a sample spot
