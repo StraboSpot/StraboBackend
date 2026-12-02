@@ -210,8 +210,8 @@ class FieldRename
 	public function refresh($pkey)
 	{
 		$pkey = (int)$pkey;
-		$claimed = $this->db->get_var_prepared("update field_rename set status = 'running', started_at = now() where pkey = $1 and status in ('queued', 'failed') returning pkey", array($pkey));
-		$row = $this->db->get_row_prepared("select * from field_rename where pkey = $1", array($pkey));
+		$claimed = $this->db->get_var_prepared("update field_rename set status = 'running', started_at = now() where pkey = $1 and kind in ('project', 'dataset') and status in ('queued', 'failed') returning pkey", array($pkey));
+		$row = $this->db->get_row_prepared("select * from field_rename where pkey = $1 and kind in ('project', 'dataset')", array($pkey));
 		if (!$row || (string)$row->status !== 'running') return false;
 		$userpkey = (int)$row->user_pkey;
 		try {

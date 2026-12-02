@@ -55,26 +55,6 @@ include("includes/mheader.php");
 
 <script type='text/javascript'>
 
-	function  moveDataset(datasetid){
-		var e = document.getElementById("dataset"+datasetid);
-		var newproject = e.options[e.selectedIndex].value;
-
-		if(newproject != "" && newproject != "null"){
-			document.location.href = "move_dataset?did="+datasetid+"&pid="+newproject;
-		}
-
-	}
-
-	function  devmoveDataset(datasetid){
-		var e = document.getElementById("dataset"+datasetid);
-		var newproject = e.options[e.selectedIndex].value;
-
-		if(newproject != "" && newproject != "null"){
-			console.log("https://strabospot.org/dev_move_dataset?did="+datasetid+"&pid="+newproject);
-		}
-
-	}
-
 	function  projectPub(projectid){
 		if(document.getElementById('switch_'+projectid).checked){
 			console.log("https://strabospot.org/project_public?projectid="+projectid+"&state=public");
@@ -131,6 +111,8 @@ include("includes/mheader.php");
 			window.location='/searchdownload?type=geologic_units&userpkey=<?php echo $userpkey?>&dsids='+id;
 		}else if(selected=="rename"){
 			window.location='/field_rename?d='+id;   // asks for the new name (field_rename.php)
+		}else if(selected=="move"){
+			window.location='/field_move?d='+id;   // asks which project, then moves the dataset there (field_move.php)
 		}else if(selected=="copy"){
 			window.location='/field_copy?d='+id;   // asks where to, then copies in the background (field_copy.php)
 		}else if(selected=="delete"){
@@ -734,7 +716,6 @@ if($collabcount > 0){
 													<th></th>
 													<th>Dataset Name</th>
 													<th>Spots</th>
-													<th class="hideSmall"></th>
 													<th class="hideSmall">Modified</th>
 												</tr>
 											</thead>
@@ -789,43 +770,13 @@ if($userpkey==3 || $userpkey==3){
 															<optgroup label="Dataset">
 															<option value="rename">Rename Dataset</option>
 															<option value="copy">Copy Dataset</option>
+															<option value="move">Move Dataset</option>
 															<option value="delete">Delete Dataset</option>
 															</optgroup>
 														</select>
 													</td>
 													<td><?php echo $name?></td>
 													<td><?php echo $featurecount?></td>
-													<td class="hideSmall">
-									<?php
-									if($userpkey == 3){
-									?>
-														<select id="dataset<?php echo $id?>" onchange="devmoveDataset(<?php echo $id?>)" class="myDataSelect">
-									<?php
-									}else{
-									?>
-														<select id="dataset<?php echo $id?>" onchange="moveDataset(<?php echo $id?>)" class="myDataSelect">
-									<?php
-									}
-									?>
-															<option value="" style="display:none;">Move To</option>
-															<?php
-
-															foreach($projectrows as $pr){
-
-																$pvals = $pr->get("p")->values();
-																$thisprojectid=$pvals["id"];
-																$thisprojectname = $pvals["desc_project_name"];
-
-																if($thisprojectid!=$projectid){
-																?>
-																<option value="<?php echo $thisprojectid?>"><?php echo $thisprojectname?>
-																<?php
-																}
-															}
-
-															?>
-														</select>
-													</td>
 													<td class="hideSmall"><?php echo $modified_timestamp?></td>
 												</tr>
 

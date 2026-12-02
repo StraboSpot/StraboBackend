@@ -66,8 +66,15 @@ GRANT USAGE, SELECT ON SEQUENCE field_organize_pkey_seq TO strabodbuser;
 --                the job of the background worker that writes the new name
 --                into the search text of every spot (PG mirror keywords and
 --                the search index).
---   kind         project | dataset
+--                It is also the note and job of "Move Dataset" (a dataset moved
+--                to another project, includes/fieldmove/, /field_move): the
+--                move itself is made at once, the worker rewrites the spots'
+--                mirror rows, search rows and sample links for the new project.
+--   kind         project | dataset | move
 --   item_id      the project's or the dataset's id
+--   project_id   the project (for a move: the project the dataset went to)
+--   from_project_id  for a move: the project the dataset came from
+--   old_name / new_name  for a move: the names of those two projects
 --   status       queued | running | done | failed   (of the search text refresh)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS field_rename (
@@ -76,6 +83,7 @@ CREATE TABLE IF NOT EXISTS field_rename (
     kind          VARCHAR(16)  NOT NULL,
     item_id       VARCHAR(32)  NOT NULL,
     project_id    VARCHAR(32)  NOT NULL,
+    from_project_id VARCHAR(32),
     old_name      TEXT,
     new_name      TEXT         NOT NULL,
     status        VARCHAR(16)  NOT NULL DEFAULT 'queued',
@@ -86,6 +94,8 @@ CREATE TABLE IF NOT EXISTS field_rename (
     started_at    TIMESTAMPTZ,
     finished_at   TIMESTAMPTZ
 );
+
+ALTER TABLE field_rename ADD COLUMN IF NOT EXISTS from_project_id VARCHAR(32);
 
 CREATE INDEX IF NOT EXISTS field_rename_user_idx ON field_rename (user_pkey, created_at);
 
