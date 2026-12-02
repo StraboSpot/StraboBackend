@@ -49,15 +49,22 @@ if (isset($_GET['spots'])) {
 	if ($ready && $projectId !== '' && $fo->refusal($userpkey, $projectId) === null) {
 		$by = array();
 		foreach ($fo->datasets($userpkey, $projectId) as $d) $by[$d['id']] = array('id' => $d['id'], 'name' => $d['name'], 'spots' => array());
+		// What the filters ask of a spot rides along: the kinds of data it holds and its tags, as places in two lists.
+		$facts = $fo->filterFacts($userpkey, $projectId);
+		$out['kinds'] = $facts['kinds'];
+		$out['tags'] = $facts['tags'];
 		foreach ($fo->spots($userpkey, $projectId) as $s) {
 			if (!isset($by[$s['dataset']])) continue;
-			$by[$s['dataset']]['spots'][] = array($s['id'], $s['name'] === '' ? '(unnamed spot)' : $s['name'], $s['type'], $s['date'], $s['photos'], $s['samples']);
+			$f = isset($facts['spots'][$s['id']]) ? $facts['spots'][$s['id']] : array('kinds' => array(), 'tags' => array());
+			$by[$s['dataset']]['spots'][] = array($s['id'], $s['name'] === '' ? '(unnamed spot)' : $s['name'], $s['type'], $s['date'], $s['photos'], $s['samples'], $f['kinds'], $f['tags']);
 		}
 		foreach ($by as $k => $d) {
 			usort($d['spots'], function ($a, $b) { return strnatcasecmp($a[1], $b[1]) ?: strcmp($a[0], $b[0]); });
 			$out['datasets'][] = $d;
 		}
 	}
+	// A large project's list is several MB of repeating text: send it packed where the browser takes that.
+	if (function_exists('ob_gzhandler') && !ini_get('zlib.output_compression')) ob_start('ob_gzhandler');
 	echo json_encode($out);
 	exit();
 }
@@ -187,6 +194,19 @@ include("includes/mheader.php");
 .fo-spots tr.on td { background: rgba(111,191,115,0.12); }
 .fo-spots td.num, .fo-spots th.num { text-align: right; }
 .fo-spots label { margin: 0; }
+.fo-filters { margin: 0 0 1em 0; padding: 0.8em 0.9em 0.6em 0.9em; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; }
+.fo-filters h4 { margin: 0 0 0.5em 0; font-size: 1em; }
+.fo-filter-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.6em 0.9em; margin: 0 0 0.6em 0; }
+.fo-f { flex: 1 1 11em; min-width: 9em; }
+.fo-f.narrow { flex: 0 1 10.5em; }
+.fo-f > label { display: block; margin: 0 0 0.2em 0; font-size: 0.85em; font-weight: 400; color: rgba(255,255,255,0.6); }
+.fo-f input[type="text"], .fo-f input[type="date"], .fo-f select { width: 100%; height: 2.4em; line-height: 1.2; padding: 0 0.6em; color-scheme: dark; }
+.fo-filter-row.checks { align-items: center; gap: 0.3em 1.2em; }
+.fo-filter-row.checks label { margin: 0; }
+.fo-filter-row.result { align-items: center; margin-bottom: 0; }
+.fo-filter-row.result .fo-count { flex: 1 1 14em; }
+.fo-filter-row.result .button { margin: 0; }
+.fo-none { margin: 0.5em 0 0 0; }
 .fo-bar-move { position: sticky; bottom: 0; z-index: 5; margin: 1em -1.25em -1em -1.25em; padding: 0.8em 1.25em; background: #2e3141; border-top: 1px solid rgba(255,255,255,0.2); border-radius: 0 0 6px 0; }
 .fo-bar-move .fo-row { margin: 0; }
 .fo-history { margin: 0; padding: 0; list-style: none; }
@@ -348,8 +368,33 @@ include("includes/mheader.php");
 <?php if ($spotTotal == 0) { ?>
 							<p>This project has no spots yet.</p>
 <?php } else { ?>
-							<p>Open a dataset, check the spots to move, then choose where they go.</p>
+							<p>Open a dataset, check the spots to move, then choose where they go. To find spots in a large project, narrow the lists with the filters; the spots you check stay checked when you change a filter.</p>
 							<p class="fo-muted" id="fo-shift-tip">Tip: to check many spots that follow each other in the list, check the first one, then hold the Shift key and click the checkbox of the last one. Every spot in between is checked as well.</p>
+							<div class="fo-filters" id="fo-filters" style="display:none">
+								<h4>Find spots</h4>
+								<div class="fo-filter-row">
+									<div class="fo-f"><label for="fo-f-name">Name contains</label><input type="text" id="fo-f-name" autocomplete="off" maxlength="100"></div>
+									<div class="fo-f narrow"><label for="fo-f-from">Dated from</label><input type="date" id="fo-f-from"></div>
+									<div class="fo-f narrow"><label for="fo-f-to">Dated to</label><input type="date" id="fo-f-to"></div>
+								</div>
+								<div class="fo-filter-row">
+									<div class="fo-f"><label for="fo-f-tag">Tag or rock unit</label><select id="fo-f-tag"><option value="">Any</option></select></div>
+									<div class="fo-f"><label for="fo-f-data">Holds</label><select id="fo-f-data"><option value="">Anything</option></select></div>
+									<div class="fo-f narrow"><label for="fo-f-geom">Kind</label><select id="fo-f-geom"><option value="">Any</option></select></div>
+								</div>
+								<div class="fo-filter-row checks">
+									<span><input type="checkbox" id="fo-f-photos"><label for="fo-f-photos">Has photos</label></span>
+									<span><input type="checkbox" id="fo-f-samples"><label for="fo-f-samples">Has samples</label></span>
+									<span><input type="checkbox" id="fo-f-chosen"><label for="fo-f-chosen">Only the spots I have checked</label></span>
+								</div>
+								<div class="fo-filter-row result">
+									<span class="fo-count" id="fo-f-count"></span>
+									<button type="button" class="button small" id="fo-f-check" disabled>Check all shown</button>
+									<button type="button" class="button small" id="fo-f-uncheck" disabled>Uncheck all shown</button>
+									<button type="button" class="button small" id="fo-f-clear" disabled>Clear filters</button>
+								</div>
+								<p class="fo-muted fo-none" id="fo-f-none" style="display:none">No spot passes these filters.</p>
+							</div>
 							<div id="fo-lists"><p class="fo-muted"><span class="fo-spinner"></span>Reading the spots&hellip;</p></div>
 							<form method="post" action="/field_organize" id="fo-move-form" class="fo-bar-move">
 								<input type="hidden" name="csrf" value="<?php echo $h($token); ?>">
@@ -358,6 +403,7 @@ include("includes/mheader.php");
 								<input type="hidden" name="spots" id="fo-move-spots" value="">
 								<div class="fo-row">
 									<label for="fo-move-target" id="fo-move-count">No spots chosen</label>
+									<span class="fo-muted" id="fo-move-hidden" style="display:none"></span>
 									<select name="target" id="fo-move-target">
 										<option value="" disabled selected hidden>Move to&hellip;</option>
 <?php foreach ($datasets as $d) { ?>
@@ -422,12 +468,19 @@ include("includes/mheader.php");
 							var lists = document.getElementById('fo-lists');
 							if (!lists) return;
 							var chosen = {}, count = 0, lastBox = null;
+							var sets = [], filtering = false;   // every dataset's list; is any filter set
+							var hiddenNote = document.getElementById('fo-move-hidden');
 							var form = document.getElementById('fo-move-form'), target = document.getElementById('fo-move-target');
 							var nameBox = document.getElementById('fo-move-name'), go = document.getElementById('fo-move-go');
 							var label = document.getElementById('fo-move-count');
 							function num(n) { return Number(n || 0).toLocaleString(); }
 							function sync() {
 								label.textContent = count === 0 ? 'No spots chosen' : 'Move ' + num(count) + (count === 1 ? ' chosen spot to' : ' chosen spots to');
+								// A move takes every checked spot, the ones a filter hides too: say how many those are.
+								var out = 0;
+								if (filtering && count > 0) sets.forEach(function (ds) { ds.data.spots.forEach(function (s, i) { if (chosen[s[0]] && !ds.shown[i]) out++; }); });
+								hiddenNote.textContent = out === 0 ? '' : (out === count ? (out === 1 ? 'It is' : 'All of them are') : num(out) + (out === 1 ? ' of them is' : ' of them are')) + ' not shown in the lists because of the filters.';
+								hiddenNote.style.display = out === 0 ? 'none' : '';
 								nameBox.style.display = target.value === 'new' ? '' : 'none';
 								go.disabled = !(count > 0 && target.value !== '' && (target.value !== 'new' || nameBox.value.trim() !== ''));
 							}
@@ -439,10 +492,11 @@ include("includes/mheader.php");
 								box.parentNode.parentNode.className = on ? 'on' : '';
 							}
 							function headState(ds) {
-								var n = 0;
-								ds.data.spots.forEach(function (s) { if (chosen[s[0]]) n++; });
-								ds.all.checked = n > 0 && n === ds.data.spots.length;
-								ds.all.indeterminate = n > 0 && n < ds.data.spots.length;
+								// "All" speaks for the spots shown; the count beside the name is every chosen spot of the dataset.
+								var n = 0, inView = 0;
+								ds.data.spots.forEach(function (s, i) { if (chosen[s[0]]) { n++; if (ds.shown[i]) inView++; } });
+								ds.all.checked = inView > 0 && inView === ds.nShown;
+								ds.all.indeterminate = inView > 0 && inView < ds.nShown;
 								ds.picked.textContent = n > 0 ? num(n) + ' chosen' : '';
 							}
 							function build(ds) {
@@ -451,9 +505,11 @@ include("includes/mheader.php");
 								var t = document.createElement('table'); t.className = 'fo-spots';
 								t.innerHTML = '<thead><tr><th></th><th>Spot</th><th>Kind</th><th>Date</th><th class="num">Photos</th><th class="num">Samples</th></tr></thead>';
 								var body = document.createElement('tbody');
-								ds.boxes = [];
+								ds.boxes = []; ds.rows = [];
 								ds.data.spots.forEach(function (s, i) {
 									var tr = document.createElement('tr');
+									if (!ds.shown[i]) tr.style.display = 'none';
+									ds.rows.push(tr);
 									var td = document.createElement('td');
 									var box = document.createElement('input'); box.type = 'checkbox'; box.value = s[0]; box.id = 'fo-s-' + s[0];
 									var lab = document.createElement('label'); lab.htmlFor = box.id; lab.innerHTML = '&nbsp;';
@@ -470,7 +526,7 @@ include("includes/mheader.php");
 										e.preventDefault();
 										if (lastBox && lastBox.ds === ds) {
 											var on = ds.boxes[lastBox.i].checked, a = Math.min(lastBox.i, i), b = Math.max(lastBox.i, i);
-											for (var k = a; k <= b; k++) setBox(ds.boxes[k], on);
+											for (var k = a; k <= b; k++) if (ds.shown[k]) setBox(ds.boxes[k], on);
 										} else setBox(box, !box.checked);
 										lastBox = { ds: ds, i: i };
 										headState(ds); sync();
@@ -486,10 +542,115 @@ include("includes/mheader.php");
 								t.appendChild(body);
 								ds.body.appendChild(t);
 							}
+							// Check or uncheck every spot of a dataset that the filters show.
+							function checkShown(ds, on) {
+								ds.data.spots.forEach(function (s, i) {
+									if (!ds.shown[i]) return;
+									if (ds.built) { setBox(ds.boxes[i], on); return; }
+									if (on && !chosen[s[0]]) { chosen[s[0]] = true; count++; }
+									if (!on && chosen[s[0]]) { delete chosen[s[0]]; count--; }
+								});
+							}
+
+							// The filters. They only narrow what the lists show; a spot is checked by the user alone.
+							var fName = document.getElementById('fo-f-name'), fFrom = document.getElementById('fo-f-from'), fTo = document.getElementById('fo-f-to');
+							var fTag = document.getElementById('fo-f-tag'), fData = document.getElementById('fo-f-data'), fGeom = document.getElementById('fo-f-geom');
+							var fPhotos = document.getElementById('fo-f-photos'), fSamples = document.getElementById('fo-f-samples'), fChosen = document.getElementById('fo-f-chosen');
+							var fCount = document.getElementById('fo-f-count'), fNone = document.getElementById('fo-f-none');
+							var fCheck = document.getElementById('fo-f-check'), fUncheck = document.getElementById('fo-f-uncheck'), fClear = document.getElementById('fo-f-clear');
+							function applyFilters() {
+								var q = fName.value.trim().toLowerCase(), from = fFrom.value, to = fTo.value;
+								var tag = fTag.value, data = fData.value === '' ? -1 : Number(fData.value), geom = fGeom.value;
+								var tagAt = tag === '' || tag === 'none' ? -1 : Number(tag);
+								var photos = fPhotos.checked, samples = fSamples.checked, onlyChosen = fChosen.checked;
+								filtering = q !== '' || from !== '' || to !== '' || tag !== '' || data >= 0 || geom !== '' || photos || samples || onlyChosen;
+								var total = 0, shown = 0;
+								sets.forEach(function (ds) {
+									var n = 0;
+									ds.data.spots.forEach(function (s, i) {
+										var ok = true;
+										if (filtering) {
+											if (q !== '' && String(s[1]).toLowerCase().indexOf(q) < 0) ok = false;
+											else if ((from !== '' || to !== '') && (s[3] === '' || (from !== '' && s[3] < from) || (to !== '' && s[3] > to))) ok = false;
+											else if (tag === 'none' && s[7].length > 0) ok = false;
+											else if (tagAt >= 0 && s[7].indexOf(tagAt) < 0) ok = false;
+											else if (data >= 0 && s[6].indexOf(data) < 0) ok = false;
+											else if (geom !== '' && (s[2] === '' ? '-' : s[2]) !== geom) ok = false;
+											else if (photos && !(s[4] > 0)) ok = false;
+											else if (samples && !(s[5] > 0)) ok = false;
+											else if (onlyChosen && !chosen[s[0]]) ok = false;
+										}
+										if (ds.built && ds.shown[i] !== ok) ds.rows[i].style.display = ok ? '' : 'none';
+										ds.shown[i] = ok;
+										if (ok) n++;
+									});
+									ds.nShown = n;
+									total += ds.data.spots.length; shown += n;
+									var all = ds.data.spots.length;
+									ds.n.textContent = filtering ? num(n) + ' of ' + num(all) + (all === 1 ? ' spot' : ' spots') : num(all) + (all === 1 ? ' spot' : ' spots');
+									ds.allLab.textContent = filtering ? 'All shown' : 'All';
+									ds.allWrap.style.visibility = n === 0 ? 'hidden' : '';
+									// A dataset without a spot that passes steps aside while a filter is set.
+									ds.wrap.style.display = filtering && n === 0 ? 'none' : '';
+									headState(ds);
+								});
+								lastBox = null;
+								fCount.textContent = filtering ? num(shown) + ' of ' + num(total) + (total === 1 ? ' spot shown' : ' spots shown') : num(total) + (total === 1 ? ' spot' : ' spots') + ', no filter set';
+								fNone.style.display = filtering && shown === 0 ? '' : 'none';
+								fCheck.disabled = fUncheck.disabled = shown === 0;
+								fClear.disabled = !filtering;
+								sync();
+							}
+							function fillSelect(sel, list, counts) {
+								var group = null, label = null;
+								list.forEach(function (x, i) {
+									if (x[1] !== label) { label = x[1]; group = document.createElement('optgroup'); group.label = label; sel.appendChild(group); }
+									var o = document.createElement('option'); o.value = String(i); o.textContent = x[2] + ' (' + num(counts[i] || 0) + ')';
+									group.appendChild(o);
+								});
+							}
+							function setUpFilters(data) {
+								var kinds = data.kinds || [], tags = data.tags || [], kc = {}, tc = {}, geoms = {}, untagged = 0;
+								data.datasets.forEach(function (d) {
+									d.spots.forEach(function (s) {
+										if (!s[6]) s[6] = []; if (!s[7]) s[7] = [];
+										s[6].forEach(function (k) { kc[k] = (kc[k] || 0) + 1; });
+										s[7].forEach(function (k) { tc[k] = (tc[k] || 0) + 1; });
+										if (s[7].length === 0) untagged++;
+										var g = s[2] === '' ? '-' : s[2]; geoms[g] = (geoms[g] || 0) + 1;
+									});
+								});
+								if (tags.length > 0) {
+									var none = document.createElement('option'); none.value = 'none'; none.textContent = 'No tag or rock unit (' + num(untagged) + ')';
+									fTag.appendChild(none);
+								}
+								fillSelect(fTag, tags, tc);
+								fillSelect(fData, kinds, kc);
+								Object.keys(geoms).sort().forEach(function (g) {
+									var o = document.createElement('option'); o.value = g; o.textContent = (g === '-' ? 'No shape' : g) + ' (' + num(geoms[g]) + ')';
+									fGeom.appendChild(o);
+								});
+								fTag.disabled = tags.length === 0; fData.disabled = kinds.length === 0;
+								var later = null;
+								fName.addEventListener('input', function () { clearTimeout(later); later = setTimeout(applyFilters, 150); });
+								[fFrom, fTo, fTag, fData, fGeom, fPhotos, fSamples, fChosen].forEach(function (el) { el.addEventListener('change', applyFilters); });
+								fName.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+								fCheck.addEventListener('click', function () { sets.forEach(function (ds) { checkShown(ds, true); headState(ds); }); sync(); });
+								fUncheck.addEventListener('click', function () { sets.forEach(function (ds) { checkShown(ds, false); headState(ds); }); sync(); });
+								fClear.addEventListener('click', function () {
+									fName.value = ''; fFrom.value = ''; fTo.value = ''; fTag.value = ''; fData.value = ''; fGeom.value = '';
+									fPhotos.checked = false; fSamples.checked = false; fChosen.checked = false;
+									applyFilters();
+								});
+								document.getElementById('fo-filters').style.display = '';
+								applyFilters();
+							}
 							function render(data) {
 								lists.innerHTML = '';
+								sets = [];
 								data.datasets.forEach(function (d) {
-									var ds = { data: d, built: false, boxes: [] };
+									var ds = { data: d, built: false, boxes: [], rows: [], shown: d.spots.map(function () { return true; }), nShown: d.spots.length };
+									sets.push(ds);
 									var wrap = document.createElement('div'); wrap.className = 'fo-ds'; wrap.id = 'fo-ds-' + d.id;
 									var head = document.createElement('div'); head.className = 'fo-ds-head';
 									var arrow = document.createElement('span'); arrow.className = 'fo-ds-arrow'; arrow.textContent = '▸';
@@ -505,19 +666,14 @@ include("includes/mheader.php");
 									head.appendChild(arrow); head.appendChild(name); head.appendChild(picked); head.appendChild(n); head.appendChild(allWrap);
 									var body = document.createElement('div'); body.className = 'fo-ds-body';
 									wrap.appendChild(head); wrap.appendChild(body);
-									ds.all = all; ds.picked = picked; ds.body = body;
+									ds.all = all; ds.picked = picked; ds.body = body; ds.wrap = wrap; ds.n = n; ds.allLab = allLab; ds.allWrap = allWrap;
 									head.addEventListener('click', function () {
 										if (d.spots.length === 0) return;
 										build(ds);
 										wrap.className = wrap.className === 'fo-ds' ? 'fo-ds open' : 'fo-ds';
 									});
 									all.addEventListener('change', function () {
-										var on = all.checked;
-										if (ds.built) ds.boxes.forEach(function (b) { setBox(b, on); });
-										else d.spots.forEach(function (s) {
-											if (on && !chosen[s[0]]) { chosen[s[0]] = true; count++; }
-											if (!on && chosen[s[0]]) { delete chosen[s[0]]; count--; }
-										});
+										checkShown(ds, all.checked);
 										headState(ds); sync();
 									});
 									lists.appendChild(wrap);
@@ -536,7 +692,7 @@ include("includes/mheader.php");
 							xhr.onload = function () {
 								var d = null;
 								try { d = JSON.parse(xhr.responseText); } catch (e) {}
-								if (d && d.datasets) render(d);
+								if (d && d.datasets) { render(d); setUpFilters(d); }
 								else lists.innerHTML = '<p>The spots could not be read. Please reload the page.</p>';
 								sync();
 							};
