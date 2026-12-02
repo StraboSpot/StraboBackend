@@ -319,7 +319,16 @@ check('... and its background job finishes; the name is found on its 3 spots', $
 check('after all of it: spots, links, mirror rows and index rows are exactly as at the start', !differs($ORIGINAL, state($OWNER)), differs($ORIGINAL, state($OWNER)));
 list($code, $body) = web("/my_field_data", $sidO);
 check('My StraboField Data shows the new names, and offers Rename Project and Rename on the dataset', $code === 200 && strpos($body, 'Wexcombe field season') !== false && strpos($body, 'Yarrowby transect') !== false
-	&& strpos($body, '<option value="rename">Rename Project</option>') !== false && strpos($body, "/field_rename?d=$D1") !== false && !noisy($body), $code);
+	&& strpos($body, '<option value="rename">Rename Project</option>') !== false && !noisy($body), $code);
+check('... a dataset\'s Options menu holds the downloads, then Rename, Copy and Delete; the old links beside it are gone',
+	preg_match('~<select class="myDataSelect" id="dl-' . $D1 . '" data-name="Yarrowby transect"[^>]*>\s*<option value="" style="display:none;">Options\.\.\.</option>\s*<optgroup label="Download">.*?<option value="shapefile">.*?</optgroup>\s*'
+		. '<optgroup label="Dataset">\s*<option value="rename">Rename Dataset</option>\s*<option value="copy">Copy Dataset</option>\s*<option value="delete">Delete Dataset</option>\s*</optgroup>\s*</select>~s', $body) === 1
+	&& strpos($body, 'href="delete_dataset') === false && strpos($body, 'mfd-copy-dataset') === false && strpos($body, "window.location='/field_rename?d='+id") !== false
+	&& strpos($body, "window.location='delete_dataset?id='+id") !== false, $code);
+$neodb->query("match (d:Dataset) where d.id = $D2 and d.userpkey = $OWNER set d.name = 'It\\'s \"x\" <b>'");
+list($code, $body) = web("/my_field_data", $sidO);
+check('... a name with quotes and tags is safe in the menu (the delete question reads it from there)', strpos($body, 'data-name="It&#039;s &quot;x&quot; &lt;b&gt;"') !== false, $code);
+$neodb->query("match (d:Dataset) where d.id = $D2 and d.userpkey = $OWNER set d.name = 'Sectionby'");
 list($code, $body) = web("/includes/fieldrename/run_rename.php", null);
 check('the job script is not open to the web', $code === 404 || $code === 403, $code);
 }

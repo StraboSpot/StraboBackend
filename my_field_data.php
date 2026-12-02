@@ -129,6 +129,15 @@ include("includes/mheader.php");
 			window.location='/TemplateWizard/export.php?dataset_id='+id;
 		}else if(selected=="geologic_units"){
 			window.location='/searchdownload?type=geologic_units&userpkey=<?php echo $userpkey?>&dsids='+id;
+		}else if(selected=="rename"){
+			window.location='/field_rename?d='+id;   // asks for the new name (field_rename.php)
+		}else if(selected=="copy"){
+			window.location='/field_copy?d='+id;   // asks where to, then copies in the background (field_copy.php)
+		}else if(selected=="delete"){
+			var dsname = $('#dl-'+id).attr('data-name') || 'this dataset';
+			if (confirm("Are you sure you want to delete "+dsname+"?") == true) {
+				window.location='delete_dataset?id='+id;
+			}
 		}else if(selected=="debug"){
 			alert(id);
 		}
@@ -506,7 +515,6 @@ if($collabcount > 0){
 											<thead>
 												<tr>
 													<th></th>
-													<th></th>
 													<th>Dataset Name</th>
 													<th>Spots</th>
 													<th class="hideSmall"></th>
@@ -538,21 +546,9 @@ if($collabcount > 0){
 												<!-- foreach dataset -->
 												<tr>
 													<td>
-<?php
-if($datasetCreatedBy == $userpkey || $collaboration_level == "admin"){
-?>
-														<a href="delete_dataset?id=<?php echo $id?>" OnClick="return confirm('Are you sure you want to delete <?php echo $name?>?')">Delete</a>
-<?php
-}else{
-?>
-														<div style="width:55px;">&nbsp;</div>
-<?php
-}
-?>
-													</td>
-													<td>
-														<select class="myDataSelect" id="dl-<?php echo $id?>" onChange="doDownload(<?php echo $id?>);">
-															<option value="" style="display:none;">Download</option>
+														<select class="myDataSelect" id="dl-<?php echo $id?>" data-name="<?php echo htmlspecialchars((string)$name, ENT_QUOTES, 'UTF-8')?>" onChange="doDownload(<?php echo $id?>);">
+															<option value="" style="display:none;">Options...</option>
+															<optgroup label="Download">
 															<option value="shapefile">Shapefile</option>
 															<option value="kml">KMZ</option>
 															<option value="xls">XLS</option>
@@ -566,6 +562,16 @@ if($datasetCreatedBy == $userpkey || $collaboration_level == "admin"){
 															<option value="geojson">GeoJSON</option>
 															<option value="gems">USGS GeMS</option>
 															<option value="image_basemaps">Image Basemaps</option>
+															</optgroup>
+<?php
+if($datasetCreatedBy == $userpkey || $collaboration_level == "admin"){
+?>
+															<optgroup label="Dataset">
+															<option value="delete">Delete Dataset</option>
+															</optgroup>
+<?php
+}
+?>
 														</select>
 													</td>
 													<td><?php echo $name?></td>
@@ -726,7 +732,6 @@ if($collabcount > 0){
 											<thead>
 												<tr>
 													<th></th>
-													<th></th>
 													<th>Dataset Name</th>
 													<th>Spots</th>
 													<th class="hideSmall"></th>
@@ -755,10 +760,10 @@ if($collabcount > 0){
 
 												<!-- foreach dataset -->
 												<tr>
-													<td><a href="delete_dataset?id=<?php echo $id?>" OnClick="return confirm('Are you sure you want to delete <?php echo $name?>?')">Delete</a><br><a href="/field_copy?d=<?php echo $id?>" class="mfd-copy-dataset" title="Copy this dataset into this project or another of your projects">Copy</a><br><a href="/field_rename?d=<?php echo $id?>" class="mfd-rename-dataset" title="Give this dataset another name">Rename</a></td>
 													<td>
-														<select class="myDataSelect" id="dl-<?php echo $id?>" onChange="doDownload(<?php echo $id?>);">
-															<option value="" style="display:none;">Download</option>
+														<select class="myDataSelect" id="dl-<?php echo $id?>" data-name="<?php echo htmlspecialchars((string)$name, ENT_QUOTES, 'UTF-8')?>" onChange="doDownload(<?php echo $id?>);">
+															<option value="" style="display:none;">Options...</option>
+															<optgroup label="Download">
 															<option value="shapefile">Shapefile</option>
 															<option value="kml">KMZ</option>
 															<option value="xls">XLS</option>
@@ -780,6 +785,12 @@ if($userpkey==3 || $userpkey==3){
 															<option value="gems">USGS GeMS</option>
 															<option value="custom_template">Template Wizard</option>
 															<option value="image_basemaps">Image Basemaps</option>
+															</optgroup>
+															<optgroup label="Dataset">
+															<option value="rename">Rename Dataset</option>
+															<option value="copy">Copy Dataset</option>
+															<option value="delete">Delete Dataset</option>
+															</optgroup>
 														</select>
 													</td>
 													<td><?php echo $name?></td>

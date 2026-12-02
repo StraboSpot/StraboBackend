@@ -642,7 +642,8 @@ check('the row records the copy: from which dataset, into which project, as whic
 list($code, $body) = web("/field_copy?job=$djob", $sidO);
 check('the job page opens for a dataset copy', $code === 200 && !noisy($body) && strpos($body, '<h2>Copy Dataset</h2>') !== false && strpos($body, '"state":"done"') !== false);
 list($code, $body) = web("/my_field_data", $sidO);
-check('My Field Data offers Copy on each dataset of the account\'s own projects', $code === 200 && !noisy($body) && strpos($body, 'href="/field_copy?d=' . $D1 . '" class="mfd-copy-dataset"') !== false && strpos($body, 'href="/field_copy?d=' . $D2 . '"') !== false);
+check('My Field Data offers Copy Dataset in the Options menu of each dataset of the account\'s own projects', $code === 200 && !noisy($body) && preg_match('~<select class="myDataSelect" id="dl-' . $D1 . '"[^>]*>.*?<option value="copy">Copy Dataset</option>.*?</select>~s', $body) === 1
+	&& preg_match('~<select class="myDataSelect" id="dl-' . $D2 . '"[^>]*>.*?<option value="copy">Copy Dataset</option>.*?</select>~s', $body) === 1 && strpos($body, "window.location='/field_copy?d='+id") !== false);
 check('the first copy of the project is still proven after all of this', fieldcopy_verify($db, $neodb, $fc, $OWNER, $P, $r) === array());
 
 // ---------------------------------------------------------------------------
