@@ -470,6 +470,43 @@ check("Exp: bad ids = 400, write verbs refused", http('GET', '/expdb/experiment/
     && (int)$db->get_var_prepared("SELECT count(*) FROM straboexp.experiment WHERE pkey=$1", array($exp1)) === 1);
 check("Exp: no credentials = 401", http('GET', "/expdb/experiment/$exp1", null, null)['status'] === 401);
 
+// The experiment as a PDF through the API (GET /expdb/experiment/{pkey}/pdf, 2026-12-02): the same access rule as the JSON read.
+$pdfGet = function ($path, $userPass, $cookie = null) {
+    $f = tempnam(sys_get_temp_dir(), 'linked_pdf_');
+    $cmd = "curl -s -o " . escapeshellarg($f) . " -w '%{http_code} %{content_type}' ";
+    if ($userPass !== null) $cmd .= "-u " . escapeshellarg($userPass) . " ";
+    if ($cookie !== null) $cmd .= "-H " . escapeshellarg("Cookie: PHPSESSID=$cookie") . " ";
+    $out = explode(' ', trim((string)shell_exec($cmd . escapeshellarg("http://localhost" . $path))), 2);
+    $raw = file_get_contents($f); @unlink($f);
+    return array('status' => (int)$out[0], 'type' => isset($out[1]) ? $out[1] : '', 'raw' => $raw, 'pdf' => substr($raw, 0, 5) === '%PDF-' && strpos(substr($raw, -64), '%%EOF') !== false);
+};
+// what differs between two builds of one document: the time it was made
+$sameDoc = function ($a, $b) { $n = function ($x) { return preg_replace('~/CreationDate \(D:\d+\)~', '', $x); }; return $a !== '' && $n($a) === $n($b); };
+$own = $pdfGet("/expdb/experiment/$exp1/pdf", $OWNER);
+check("Exp PDF: the owner gets a PDF (application/pdf, a whole document)", $own['status'] === 200 && strpos($own['type'], 'application/pdf') === 0 && $own['pdf'] && strlen($own['raw']) > 2000);
+$web = $pdfGet("/experimental/api/download_pdf.php?id=$exp1", null, $sid);
+check("Exp PDF: it is the document the website's Download PDF gives", $web['status'] === 200 && $web['pdf'] && $sameDoc($own['raw'], $web['raw']));
+$c = $pdfGet("/expdb/experiment/$exp1/pdf", $COLLAB);
+check("Exp PDF: a Field project collaborator gets the PDF of the linked experiment, the same document", $c['status'] === 200 && $c['pdf'] && $sameDoc($own['raw'], $c['raw']));
+$c = $pdfGet("/expdb/experiment/$exp2/pdf", $COLLAB);
+check("Exp PDF: ...but not of the unlinked one (404, JSON, no PDF)", $c['status'] === 404 && !$c['pdf'] && strpos($c['raw'], 'Experiment not found') !== false);
+$o = $pdfGet("/expdb/experiment/$exp1/pdf", $OUTSIDER);
+check("Exp PDF: an outsider gets 404 and no PDF", $o['status'] === 404 && !$o['pdf']);
+$db->prepare_query("UPDATE straboexp.project SET ispublic = true WHERE pkey = $1", array($expPkey));
+$o = $pdfGet("/expdb/experiment/$exp2/pdf", $OUTSIDER);
+check("Exp PDF: a public project's experiment is open to an outsider", $o['status'] === 200 && $o['pdf']);
+$db->prepare_query("UPDATE straboexp.project SET ispublic = false WHERE pkey = $1", array($expPkey));
+check("Exp PDF: private again, the outsider is refused again", $pdfGet("/expdb/experiment/$exp2/pdf", $OUTSIDER)['status'] === 404);
+check("Exp PDF: no credentials = 401, wrong password = 401", $pdfGet("/expdb/experiment/$exp1/pdf", null)['status'] === 401
+    && $pdfGet("/expdb/experiment/$exp1/pdf", explode(':', $OWNER)[0] . ':not-the-password')['status'] === 401);
+check("Exp PDF: anything else after the number is refused (400)", http('GET', "/expdb/experiment/$exp1/pdf/extra", null, $OWNER)['status'] === 400
+    && http('GET', "/expdb/experiment/$exp1/json", null, $OWNER)['status'] === 400 && http('GET', "/expdb/experiment/abc/pdf", null, $OWNER)['status'] === 400);
+check("Exp PDF: write verbs on it are refused, the experiment is still there", http('POST', "/expdb/experiment/$exp1/pdf", array('x' => 1), $OWNER)['status'] === 400
+    && http('DELETE', "/expdb/experiment/$exp1/pdf", null, $OWNER)['status'] === 400
+    && (int)$db->get_var_prepared("SELECT count(*) FROM straboexp.experiment WHERE pkey=$1", array($exp1)) === 1);
+$g = http('GET', "/expdb/experiment/$exp1", null, $OWNER);
+check("Exp PDF: the JSON read is as before", $g['status'] === 200 && $g['json']['pkey'] === $exp1 && isset($g['json']['data']['sample']));
+
 // ------------------------------------------------------------------ E
 echo "\n=== E: helpers ===\n";
 $o = json_decode(json_encode(array('name' => 'x', $KEY => 1, 'samples' => array(array('id' => '1', $KEY => 2), array('id' => '2')))));
