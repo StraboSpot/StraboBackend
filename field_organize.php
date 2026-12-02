@@ -172,7 +172,7 @@ include("includes/mheader.php");
 .fo-ds-name { flex: 1 1 auto; font-weight: 600; }
 .fo-ds-arrow { display: inline-block; width: 1em; transition: transform 0.15s ease; }
 .fo-ds.open .fo-ds-arrow { transform: rotate(90deg); }
-.fo-ds-body { display: none; padding: 0 0.9em 0.6em 0.9em; max-height: 28em; overflow: auto; }
+.fo-ds-body { display: none; padding: 0 0.9em 0.6em 0.9em; max-height: 28em; overflow: auto; color-scheme: dark; }
 .fo-ds.open .fo-ds-body { display: block; }
 .fo-spots { width: 100%; margin: 0; border-collapse: collapse; font-size: 0.95em; }
 .fo-spots th { text-align: left; font-weight: 400; color: rgba(255,255,255,0.6); padding: 0.3em 0.6em 0.3em 0; border-bottom: 1px solid rgba(255,255,255,0.15); position: sticky; top: 0; background: #2e3141; }
@@ -280,9 +280,10 @@ include("includes/mheader.php");
 							<input type="hidden" name="spots" value="<?php echo $h(implode(',', $together['chosen'])); ?>">
 							<input type="hidden" name="target" value="<?php echo $h($together['target']); ?>">
 							<input type="hidden" name="new_name" value="<?php echo $h($together['new_name']); ?>">
+							<input type="hidden" name="together" id="fo-together-answer" value="">
 							<ul class="actions">
-								<li><button type="submit" name="together" value="yes" class="button primary" id="fo-together-yes">Move them together</button></li>
-								<li><button type="submit" name="together" value="no" class="button" id="fo-together-no">Move only what I chose</button></li>
+								<li><input type="submit" class="button primary" id="fo-together-yes" value="Move them together" onclick="document.getElementById('fo-together-answer').value='yes'"></li>
+								<li><input type="submit" class="button" id="fo-together-no" value="Move only what I chose" onclick="document.getElementById('fo-together-answer').value='no'"></li>
 								<li><a href="/field_organize?p=<?php echo $h($projectId); ?>&amp;go=1" class="button">Cancel</a></li>
 							</ul>
 						</form>
@@ -448,15 +449,21 @@ include("includes/mheader.php");
 										var c = document.createElement('td'); c.textContent = v; if (k > 2) c.className = 'num'; tr.appendChild(c);
 									});
 									box.checked = !!chosen[s[0]]; if (box.checked) tr.className = 'on';
-									lab.addEventListener('click', function (e) { box._shift = e.shiftKey; });
-									box.addEventListener('click', function (e) { if (e.shiftKey) box._shift = true; });
-									box.addEventListener('change', function () {
-										var on = box.checked;
-										if (box._shift && lastBox && lastBox.ds === ds) {
-											var a = Math.min(lastBox.i, i), b = Math.max(lastBox.i, i);
+									// Shift and click: every spot from the one clicked before to this one gets that one's state.
+									// (A browser does not pass a click with Shift on from the label to its box, so it is done here.)
+									lab.addEventListener('mousedown', function (e) { if (e.shiftKey) e.preventDefault(); });
+									lab.addEventListener('click', function (e) {
+										if (!e.shiftKey) return;
+										e.preventDefault();
+										if (lastBox && lastBox.ds === ds) {
+											var on = ds.boxes[lastBox.i].checked, a = Math.min(lastBox.i, i), b = Math.max(lastBox.i, i);
 											for (var k = a; k <= b; k++) setBox(ds.boxes[k], on);
-										} else setBox(box, on);
-										box._shift = false;
+										} else setBox(box, !box.checked);
+										lastBox = { ds: ds, i: i };
+										headState(ds); sync();
+									});
+									box.addEventListener('change', function () {
+										setBox(box, box.checked);
 										lastBox = { ds: ds, i: i };
 										headState(ds); sync();
 									});
@@ -542,16 +549,16 @@ include("includes/mheader.php");
 						<div class="fo-card" id="fo-done" style="display:none">
 							<p><strong id="fo-text"></strong></p>
 							<p class="fo-muted" id="fo-after">Download the project fresh on every device before anybody works in it again.</p>
-							<form method="post" action="/field_organize" id="fo-undo-form" style="display:none">
+							<form method="post" action="/field_organize" id="fo-undo-form">
 								<input type="hidden" name="csrf" value="<?php echo $h($token); ?>">
 								<input type="hidden" name="action" value="undo">
 								<input type="hidden" name="job" value="<?php echo (int)$view['job']; ?>">
+								<ul class="actions">
+									<li><a href="/field_organize?p=<?php echo $h($view['project_id']); ?>&amp;go=1" class="button primary" id="fo-more">Organize more</a></li>
+									<li><a href="/my_field_data" class="button" id="fo-back">Go to My StraboField Data</a></li>
+									<li id="fo-undo-li" style="display:none"><input type="submit" class="button" id="fo-undo" value="Undo this change"></li>
+								</ul>
 							</form>
-							<ul class="actions">
-								<li><a href="/field_organize?p=<?php echo $h($view['project_id']); ?>&amp;go=1" class="button primary" id="fo-more">Organize more</a></li>
-								<li><a href="/my_field_data" class="button" id="fo-back">Go to My StraboField Data</a></li>
-								<li id="fo-undo-li" style="display:none"><button type="submit" form="fo-undo-form" class="button" id="fo-undo">Undo this change</button></li>
-							</ul>
 						</div>
 
 						<div class="fo-card fail" id="fo-failed" style="display:none">
