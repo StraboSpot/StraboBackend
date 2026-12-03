@@ -21,7 +21,7 @@ const full = (v) => getUnitsForVariable(v) === UNIT_TYPES
 ok(UNIT_TYPES.includes('Millistrain') && !UNIT_TYPES.includes('milistrain'), 'Millistrain spelled with two Ls')
 ok(UNIT_TYPES.includes('Kelvin') && !UNIT_TYPES.includes('degK'), 'Kelvin replaces degK')
 list('Time t', ['sec', 'ms', 'μs', 'ns', 'min', 'hour', 'days', 'weeks'])
-const stress = ['Pa', 'kPa', 'MPa', 'GPa', 'bar', 'atm', 'kbar', 'psi', 'ksi']
+const stress = ['Pa', 'kPa', 'MPa', 'GPa', 'N m^-2', 'kN mm^-2', 'bar', 'atm', 'kbar', 'Mbar', 'psi', 'ksi']
 list('Confining Pressure Pc', stress)
 list('Pore Pressure Pp', stress)
 for (const n of [1, 2, 3]) {
@@ -46,19 +46,47 @@ list('Stress Rate', ['MPa/s', 'bar/s', 'kbar/s', 'psi/s'])
 list('Temperature T', ['degC', 'Kelvin'])
 list('Temperature', ['degC', 'Kelvin'])
 list('Density', ['kg/m^3', 'g/cm^3'])
-list('Frequency', ['Hz', 'kHz', 'MHz'])
+list('Frequency', ['Hz', 'kHz', 'MHz', 'GHz'])
 
 // --- The red text: units taken off a list ---
 ok(!getUnitsForVariable('Displacement Rate').includes('N·sec-1'), 'Displacement Rate has no force rate')
 ok(!getUnitsForVariable('Loading Rate').includes('mm·sec-1'), 'Loading Rate has no displacement rate')
-list('Displacement Rate', ['mm·sec-1', 'cm/s', 'inches/s'])
+list('Displacement Rate', ['nm/s', 'μm/s', 'mm·sec-1', 'cm/s', 'inches/s'])
 list('Loading Rate', ['N·sec-1', 'kN/s', 'Pounds/s', 'MPa/s', 'bar/s', 'kbar/s', 'psi/s'])
 
 // --- The other green cells ---
 list('Sample Length', ['m', 'cm', 'mm', 'μm', 'nm', 'inches'])
 list('Stiffness', ['N/m', 'kN·mm-1', 'pounds/inch'])
 list('Permeability', ['Darcy', 'mDarcy', 'nDarcy', 'm2'])
-list('Weight', ['kg', 'g', 'mg', 'μg'])
+list('Weight', ['kg', 'g', 'mg', 'μg', 'ounces', 'pounds'])
+
+// --- Her answers of 2026-12-03 ---
+// 1. The sheet is the whole list: its units go in for the variables the app has, marked green or not
+//    (N m^-2, kN mm^-2, Mb, GHz, nm/s, ounces, pounds, and dimensionless for porosity)
+for (const v of ['Connected Porosity', 'Unconnected Porosity', 'Total Porosity']) list(v, ['dimensionless', '%'])
+list('Humidity', ['%'])
+list('Fluid Saturation', ['%'])
+list('Saturation', ['%'])
+list('Effective Pressure', stress)
+list('Maximum Stress σ', stress)
+// 2. A unit the app already had keeps its spelling
+for (const u of ['kbar', 'hour', 'sec', 'min', 'mm·sec-1', 'N·sec-1', 'kN·mm-1', 'sec-1', 'm2', 'cc', 'mm3', 'Volt', 'Amperage', 'Ohm', 'Pa·s', 'degC']) {
+  ok(UNIT_TYPES.includes(u), `the unit ${u} keeps its spelling`)
+}
+for (const u of ['kb', 'hr', 's', 'mm/s', 'N/s', 'kN/mm', 'Mb', 'Volts', 'Amps', 'Ohms']) {
+  ok(!UNIT_TYPES.includes(u), `no second spelling ${u} beside the one the app has`)
+}
+// 4. The second "mm/s" under Displacement Rate was meant as μm/s
+ok(getUnitsForVariable('Displacement Rate').includes('μm/s'), 'Displacement Rate offers μm/s')
+ok(getUnitsForVariable('Displacement Rate').filter(u => u.startsWith('mm')).length === 1, 'Displacement Rate has one mm unit')
+// 5. No new variables for now: the lists hold what they held before, plus only what her
+//    "Additional Issues" asked for (apparatus 16 + three σ stress choices + Stress Rate)
+ok(PARAMETER_TYPES.length === 20, 'apparatus variables: 20')
+ok(PROTOCOL_CONTROL_VARIABLES.length === 24, 'protocol variables: 24, as before')
+ok(SAMPLE_PARAMETER_TYPES.length === 12, 'sample variables: 12, as before')
+ok(DIMENSION_VARIABLES.length === 8, 'dimension variables: 8, as before')
+ok(DATA_PARAMETER_CONTROLS.length === 35, 'data variables: 35, as before')
+// 6. The σ stress choices use the stress units (checked in the loop above)
 
 // --- Structure ---
 const everyVariable = [...PARAMETER_TYPES, ...SAMPLE_PARAMETER_TYPES, ...DIMENSION_VARIABLES,
