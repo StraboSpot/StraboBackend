@@ -148,7 +148,7 @@
                     <Select
                       :modelValue="dim.variable"
                       @update:modelValue="(val) => { const c = { variable: val }; if (dim.unit && !getUnitsForVariable(val).includes(dim.unit)) c.unit = ''; updateDimension(item, dimIdx, c, update) }"
-                      :options="DIMENSION_VARIABLES"
+                      :options="withCurrent(DIMENSION_VARIABLES, dim.variable)"
                       placeholder="Select..."
                       filter
                       resetFilterOnHide
@@ -166,7 +166,7 @@
                     <Select
                       :modelValue="dim.unit"
                       @update:modelValue="updateDimension(item, dimIdx, 'unit', $event, update)"
-                      :options="getUnitsForVariable(dim.variable)"
+                      :options="getUnitOptions(dim.variable, dim.unit)"
                       :filter="getUnitsForVariable(dim.variable).length > 8"
                       resetFilterOnHide
                     />
@@ -252,7 +252,9 @@ import {
   DIMENSION_VARIABLES,
   UNIT_TYPES,
   UNIT_PREFIXES,
-  getUnitsForVariable
+  getUnitsForVariable,
+  getUnitOptions,
+  withCurrent
 } from '@/schemas/laps-enums'
 
 const props = defineProps({

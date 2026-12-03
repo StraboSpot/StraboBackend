@@ -8,7 +8,7 @@
           v-if="nameOptions && nameOptions.length"
           :modelValue="modelValue[nameField]"
           @update:modelValue="updateField(nameField, $event)"
-          :options="nameOptions"
+          :options="nameChoices"
           :placeholder="namePlaceholder"
           showClear
           filter
@@ -108,7 +108,7 @@
 import { computed } from 'vue'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
-import { UNIT_TYPES, UNIT_PREFIXES, getUnitsForVariable } from '@/schemas/laps-enums'
+import { UNIT_TYPES, UNIT_PREFIXES, getUnitsForVariable, getUnitOptions, withCurrent } from '@/schemas/laps-enums'
 
 const props = defineProps({
   modelValue: {
@@ -166,7 +166,10 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue'])
 
-const unitOptions = computed(() => getUnitsForVariable(props.modelValue[props.nameField]))
+// Both lists keep the value the row already holds, so a row saved under an older
+// name or unit still shows it
+const unitOptions = computed(() => getUnitOptions(props.modelValue[props.nameField], props.modelValue.unit))
+const nameChoices = computed(() => withCurrent(props.nameOptions || [], props.modelValue[props.nameField]))
 const prefixOptions = computed(() => ['-', ...UNIT_PREFIXES])
 
 function updateField(field, value) {

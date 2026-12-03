@@ -135,7 +135,7 @@
                   <div class="param-col param-col-data">
                     <Select
                       v-model="param.control"
-                      :options="DATA_PARAMETER_CONTROLS"
+                      :options="withCurrent(DATA_PARAMETER_CONTROLS, param.control)"
                       placeholder="Select..."
                       showClear
                       filter
@@ -153,7 +153,7 @@
                   <div class="param-col param-col-unit">
                     <Select
                       v-model="param.unit"
-                      :options="getUnitsForVariable(param.control)"
+                      :options="getUnitOptions(param.control, param.unit)"
                       placeholder="Unit"
                       showClear
                       :filter="getUnitsForVariable(param.control).length > 8"
@@ -665,7 +665,9 @@ import {
   SOLUTE_COMPONENTS,
   SOLUTE_UNITS,
   getDAQOptionsForHeader,
-  getUnitsForVariable
+  getUnitsForVariable,
+  getUnitOptions,
+  withCurrent
 } from '@/schemas/laps-enums.js'
 
 const props = defineProps({

@@ -111,30 +111,14 @@ import FeatureSelector from '@/components/FeatureSelector.vue'
 import ParametersEditor from '@/components/ParametersEditor.vue'
 import DocumentsEditor from '@/components/DocumentsEditor.vue'
 import {
-  APPARATUS_TYPES
+  APPARATUS_TYPES,
+  PARAMETER_TYPES
 } from '@/schemas/laps-enums'
 
 const toast = useToast()
 
-// Apparatus-specific parameter types (from LAPS schema)
-const APPARATUS_PARAMETER_TYPES = [
-  'Confining Pressure',
-  'Effective Pressure',
-  'Pore Pressure',
-  'Temperature',
-  'σ1-Displacement',
-  'σ2-Displacement',
-  'σ3-Displacement',
-  'σ1-Load',
-  'σ2-Load',
-  'σ3-Load',
-  'Displacement Rate',
-  'Loading Rate',
-  'Stiffness',
-  'Sample Diameter',
-  'Sample Length',
-  'Permeability'
-]
+// One list for both apparatus forms (this one and FacilityApparatusForm)
+const APPARATUS_PARAMETER_TYPES = PARAMETER_TYPES
 
 const props = defineProps({
   initialData: {

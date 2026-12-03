@@ -83,7 +83,7 @@
                   <div class="param-col param-col-variable">
                     <Select
                       v-model="param.control"
-                      :options="PROTOCOL_CONTROL_VARIABLES"
+                      :options="withCurrent(PROTOCOL_CONTROL_VARIABLES, param.control)"
                       placeholder="Select..."
                       showClear
                       filter
@@ -102,7 +102,7 @@
                   <div class="param-col param-col-unit">
                     <Select
                       v-model="param.unit"
-                      :options="getUnitsForVariable(param.control)"
+                      :options="getUnitOptions(param.control, param.unit)"
                       placeholder="Unit"
                       showClear
                       :filter="getUnitsForVariable(param.control).length > 8"
@@ -210,7 +210,7 @@ import { useFormDirty } from '@/composables/useFormDirty'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
-import { PROTOCOL_CONTROL_VARIABLES, UNIT_TYPES, APPARATUS_FEATURES, getUnitsForVariable } from '@/schemas/laps-enums.js'
+import { PROTOCOL_CONTROL_VARIABLES, UNIT_TYPES, APPARATUS_FEATURES, getUnitsForVariable, getUnitOptions, withCurrent } from '@/schemas/laps-enums.js'
 
 const props = defineProps({
   initialData: {
