@@ -10,6 +10,10 @@
  *                what   = template | export   (default: export)
  *                format = xlsx | csv          (default: xlsx)
  *
+ *              POST param (My Samples, "Select samples"):
+ *                ids    = JSON list of sample ids; the export then holds
+ *                         only those of them the caller owns
+ *
  *              Owner-only by design (agreed 2026-07-03): the export
  *              contains samples where userpkey = caller, never
  *              collaborator-shared samples.
@@ -36,10 +40,20 @@ if ($what === 'template') {
     $customKeys = array();
     $basename   = 'strabosamples_template';
 } else {
-    $export     = $svc->exportRows();
+    // A selection posted from My Samples narrows the export; the owner-only
+    // rule is the same (exportRowsForIds reads the caller's own rows only).
+    $ids = null;
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ids']) && is_string($_POST['ids'])) {
+        $decoded = json_decode($_POST['ids'], true);
+        $ids = array();
+        foreach ((is_array($decoded) ? $decoded : array()) as $id) {
+            if (is_scalar($id)) $ids[] = (string)$id;
+        }
+    }
+    $export     = ($ids !== null) ? $svc->exportRowsForIds($ids, $userpkey) : $svc->exportRows();
     $rows       = $export['rows'];
     $customKeys = $export['custom_keys'];
-    $basename   = 'strabosamples_export_' . date('Ymd');
+    $basename   = 'strabosamples_export_' . ($ids !== null ? 'selected_' : '') . date('Ymd');
 }
 
 if ($format === 'csv') {

@@ -103,6 +103,9 @@ class StraboSamplesService
      *   - include_field_origins (bool): add field_origins, the project and
      *     dataset name of each StraboField spot the sample is linked to
      *     (see addFieldOrigins).
+     *   - include_project_names (bool): add project_names, the names of the
+     *     StraboField, StraboMicro and StraboExperimental projects the sample
+     *     is used in (see addProjectNames). My Samples searches them.
      *   Type/purpose/search/sort per design §8.1 are still deferred.
      * @return array of associative arrays, one per sample
      */
@@ -160,8 +163,11 @@ class StraboSamplesService
                 $out[] = $item;
             }
         }
-        if (!empty($filters['include_field_origins'])) {
+        if (!empty($filters['include_field_origins']) || !empty($filters['include_project_names'])) {
             $this->addFieldOrigins($out);
+        }
+        if (!empty($filters['include_project_names'])) {
+            $this->addProjectNames($out, empty($filters['include_field_origins']));
         }
         return $out;
     }
@@ -244,6 +250,85 @@ class StraboSamplesService
         foreach ($samples as &$s) {
             $sk = $s['id'] . '|' . (int)$s['userpkey'];
             if (isset($bySample[$sk])) $s['field_origins'] = array_values($bySample[$sk]);
+        }
+        unset($s);
+    }
+
+    /**
+     * Adds project_names to every listed sample: the name of each project
+     * the sample is used in, one entry per (subsystem, name), as
+     * {subsystem, name}. Needs field_origins on the rows (addFieldOrigins).
+     *
+     * Who sees which name follows the Sample Overview (samples_detail.php):
+     * a StraboField project's name goes to anyone who may read the sample;
+     * a StraboMicro or StraboExperimental project's name only when that
+     * project is public or the caller's own, so a private project's name
+     * stays private.
+     *
+     * @param array $samples          listMySamples() rows, changed in place
+     * @param bool  $dropFieldOrigins remove field_origins again (the caller did not ask for it)
+     */
+    private function addProjectNames(array &$samples, $dropFieldOrigins)
+    {
+        $byKey = array();
+        foreach ($samples as $i => &$s) {
+            $names = array();
+            foreach ((isset($s['field_origins']) ? $s['field_origins'] : array()) as $o) {
+                $n = trim((string)$o['project_name']);
+                if ($n !== '') $names["field\n" . $n] = array('subsystem' => 'field', 'name' => $n);
+            }
+            $s['project_names'] = $names;
+            if ($dropFieldOrigins) unset($s['field_origins']);
+            $byKey[$s['id'] . '|' . (int)$s['userpkey']] = $i;
+        }
+        unset($s);
+
+        if ($samples) {
+            $visible = "(s.userpkey = $1
+                 OR EXISTS (
+                      SELECT 1 FROM strabosamples.sample_collaborators c
+                       WHERE c.sample_id = s.id
+                         AND c.sample_userpkey = s.userpkey
+                         AND c.collaborator_pkey = $1
+                         AND c.accepted = TRUE
+                         AND c.removed_at IS NULL
+                    )
+                )";
+            $rows = $this->db->get_results_prepared(
+                "SELECT DISTINCT l.sample_id, l.sample_userpkey, 'micro' AS subsystem, p.name
+                   FROM strabosamples.sample_subsystem_links l
+                   JOIN strabosamples.samples s
+                     ON s.id = l.sample_id AND s.userpkey = l.sample_userpkey
+                   JOIN micro_projectmetadata p
+                     ON p.strabo_id = l.reference_metadata->>'project_strabo_id'
+                    AND p.userpkey = l.reference_userpkey
+                  WHERE l.subsystem = 'micro'
+                    AND (p.ispublic = TRUE OR p.userpkey = $1)
+                    AND $visible
+                 UNION
+                 SELECT DISTINCT l.sample_id, l.sample_userpkey, 'experimental' AS subsystem, p.name
+                   FROM strabosamples.sample_subsystem_links l
+                   JOIN strabosamples.samples s
+                     ON s.id = l.sample_id AND s.userpkey = l.sample_userpkey
+                   JOIN straboexp.experiment e
+                     ON e.uuid = l.reference_metadata->>'experiment_uuid'
+                   JOIN straboexp.project p
+                     ON p.pkey = e.project_pkey
+                  WHERE l.subsystem = 'experimental'
+                    AND (p.ispublic = TRUE OR e.userpkey = $1)
+                    AND $visible
+                  ORDER BY 1, 3, 4",
+                array($this->userpkey)
+            );
+            foreach ((is_array($rows) ? $rows : array()) as $r) {
+                $k = $r->sample_id . '|' . (int)$r->sample_userpkey;
+                $n = trim((string)$r->name);
+                if ($n === '' || !isset($byKey[$k])) continue;
+                $samples[$byKey[$k]]['project_names'][$r->subsystem . "\n" . $n] = array('subsystem' => $r->subsystem, 'name' => $n);
+            }
+        }
+        foreach ($samples as &$s) {
+            $s['project_names'] = array_values($s['project_names']);
         }
         unset($s);
     }
@@ -803,6 +888,208 @@ class StraboSamplesService
         }
     }
 
+    /**
+     * Invite people to MANY of the caller's own samples at once (the
+     * "Select samples" bar on My Samples). The rules per (sample, person)
+     * are inviteCollaborators()'s: a new grant waits to be accepted, a
+     * removed one is offered again, a grant that is active or already
+     * waiting is left alone. Two differences: the work is done in sets (a
+     * few statements per person, not per sample), and each person gets ONE
+     * email naming the samples, not one per sample.
+     *
+     * Only samples the caller owns are touched; any other id in the list
+     * (somebody else's, shared with the caller, unknown) is counted in
+     * skipped_not_owned and nothing more is said about it.
+     *
+     * @param  string[] $sampleIds       spine ids of the caller's samples
+     * @param  string[] $emails
+     * @param  string   $permissionLevel 'edit' | 'readonly'
+     * @return array {ok, samples, skipped_not_owned,
+     *                results: [{email, status: invited|nothing_new|unknown|is_owner,
+     *                           invited, re_enabled, already_active, emailed}]}
+     */
+    public function inviteCollaboratorsBulk(array $sampleIds, array $emails, $permissionLevel)
+    {
+        if (!in_array($permissionLevel, array('edit', 'readonly'), true)) {
+            return array('ok' => false, 'error' => 'invalid_permission_level');
+        }
+        $asked = array();
+        foreach ($sampleIds as $id) {
+            if (!is_scalar($id)) continue;
+            $id = (string)$id;
+            if ($id !== '') $asked[$id] = true;
+        }
+        if (!$asked) {
+            return array('ok' => false, 'error' => 'no_samples');
+        }
+        $clean = array();
+        foreach ($emails as $email) {
+            if (!is_scalar($email)) continue;
+            $email = strtolower(trim((string)$email));
+            if ($email !== '') $clean[$email] = true;
+        }
+        if (!$clean) {
+            return array('ok' => false, 'error' => 'no_emails');
+        }
+
+        // The caller's own samples among the ids asked for.
+        $own = $this->db->get_results_prepared(
+            "SELECT id, name FROM strabosamples.samples
+              WHERE userpkey = $1 AND id = ANY($2::text[])
+              ORDER BY lower(name) NULLS LAST, id",
+            array($this->userpkey, self::textArray(array_keys($asked)))
+        );
+        $own = is_array($own) ? $own : array();
+        $skipped = count($asked) - count($own);
+        if (!$own) {
+            return array('ok' => false, 'error' => 'no_owned_samples', 'skipped_not_owned' => $skipped);
+        }
+        $nameOf = array();
+        foreach ($own as $o) {
+            $nameOf[$o->id] = trim((string)$o->name) !== '' ? trim((string)$o->name) : (string)$o->id;
+        }
+        $ownArr = self::textArray(array_keys($nameOf));
+
+        $results = array();
+        foreach (array_keys($clean) as $email) {
+            $row = $this->db->get_row_prepared(
+                "SELECT pkey, firstname, email FROM users WHERE email=$1 AND deleted = FALSE LIMIT 1",
+                array($email)
+            );
+            if (!$row) {
+                $results[] = array('email' => $email, 'status' => 'unknown');
+                continue;
+            }
+            $inviteePkey = (int)$row->pkey;
+            if ($inviteePkey === $this->userpkey) {
+                $results[] = array('email' => $email, 'status' => 'is_owner');
+                continue;
+            }
+
+            // The latest grant row per sample, if any.
+            $existing = $this->db->get_results_prepared(
+                "SELECT DISTINCT ON (sample_id) sample_id, pkey, removed_at
+                   FROM strabosamples.sample_collaborators
+                  WHERE sample_userpkey = $1 AND collaborator_pkey = $2
+                    AND sample_id = ANY($3::text[])
+                  ORDER BY sample_id, pkey DESC",
+                array($this->userpkey, $inviteePkey, $ownArr)
+            );
+            $active = array();   // sample id => true
+            $removed = array();  // sample id => grant pkey
+            foreach ((is_array($existing) ? $existing : array()) as $g) {
+                if ($g->removed_at === null) $active[$g->sample_id] = true;
+                else $removed[$g->sample_id] = (int)$g->pkey;
+            }
+
+            $freshIds = array(); $freshUuids = array();
+            $againPkeys = array(); $againUuids = array();
+            foreach ($nameOf as $id => $_) {
+                $id = (string)$id;
+                if (isset($active[$id])) continue;
+                if (isset($removed[$id])) { $againPkeys[] = $removed[$id]; $againUuids[] = UUID::v4(); }
+                else { $freshIds[] = $id; $freshUuids[] = UUID::v4(); }
+            }
+            if ($againPkeys) {
+                $this->db->prepare_query(
+                    "UPDATE strabosamples.sample_collaborators c
+                        SET removed_at = NULL, permission_level = $1, uuid = u.uuid,
+                            accepted = FALSE, accepted_at = NULL, added_by = $2, added_at = now()
+                       FROM unnest($3::int[], $4::text[]) AS u(pkey, uuid)
+                      WHERE c.pkey = u.pkey",
+                    array($permissionLevel, $this->userpkey, '{' . implode(',', $againPkeys) . '}', self::textArray($againUuids))
+                );
+            }
+            if ($freshIds) {
+                $this->db->prepare_query(
+                    "INSERT INTO strabosamples.sample_collaborators
+                       (sample_id, sample_userpkey, collaborator_pkey, permission_level, uuid, accepted, added_by)
+                     SELECT u.id, $1, $2, $3, u.uuid, FALSE, $1
+                       FROM unnest($4::text[], $5::text[]) AS u(id, uuid)",
+                    array($this->userpkey, $inviteePkey, $permissionLevel, self::textArray($freshIds), self::textArray($freshUuids))
+                );
+            }
+
+            $newNames = array();
+            foreach ($nameOf as $id => $n) {
+                if (!isset($active[(string)$id])) $newNames[] = $n;
+            }
+            $results[] = array(
+                'email'             => $email,
+                'status'            => $newNames ? 'invited' : 'nothing_new',
+                'collaborator_pkey' => $inviteePkey,
+                'invited'           => count($freshIds),
+                're_enabled'        => count($againPkeys),
+                'already_active'    => count($active),
+                'emailed'           => $newNames ? $this->mailBulkInvitation($newNames, $row, $permissionLevel) : false,
+            );
+        }
+
+        return array('ok' => true, 'samples' => count($nameOf), 'skipped_not_owned' => $skipped, 'results' => $results);
+    }
+
+    /** PHP string list -> PostgreSQL text[] literal for a $n::text[] parameter. */
+    private static function textArray(array $values)
+    {
+        $parts = array();
+        foreach ($values as $v) {
+            $parts[] = '"' . str_replace(array('\\', '"'), array('\\\\', '\\"'), (string)$v) . '"';
+        }
+        return '{' . implode(',', $parts) . '}';
+    }
+
+    /**
+     * One email for a bulk invitation (inviteCollaboratorsBulk): names the
+     * first samples and counts the rest. A single sample reads like the
+     * one-sample invitation. True when sent or filed; never throws.
+     */
+    private function mailBulkInvitation(array $sampleNames, $invitee, $permissionLevel)
+    {
+        require_once __DIR__ . '/../../includes/StraboMail.php';
+        $site = 'https://strabospot.org';
+        try {
+            $u = $this->db->get_row_prepared(
+                "SELECT firstname, lastname, email FROM users WHERE pkey=$1",
+                array($this->userpkey)
+            );
+            $who = 'A StraboSpot user';
+            if ($u) {
+                $full = trim($u->firstname . ' ' . $u->lastname);
+                $who = ($full !== '' ? $full : 'A StraboSpot user') . ($u->email !== '' ? ' (' . $u->email . ')' : '');
+            }
+            $n = count($sampleNames);
+            $what = $n === 1 ? 'the StraboSamples sample "' . $sampleNames[0] . '"' : $n . ' StraboSamples samples';
+            $shown = array_slice($sampleNames, 0, 15);
+            $list = implode(', ', $shown) . ($n > count($shown) ? ', and ' . ($n - count($shown)) . ' more' : '');
+            $facts = array($n === 1 ? 'Sample' : 'Samples' => $list);
+            $facts['Invited by'] = $who;
+            $facts['Access'] = $n === 1
+                ? self::INVITE_LEVEL_TEXT[$permissionLevel]
+                : ($permissionLevel === 'edit' ? 'Can edit (you can change these samples\' details)' : 'Read-only (you can view these samples)');
+            $first = trim((string)$invitee->firstname);
+            $m = StraboMail::render(array(
+                'title'    => $n === 1 ? 'You are invited to collaborate on a StraboSamples sample' : 'You are invited to collaborate on ' . $n . ' StraboSamples samples',
+                'greeting' => 'Hi ' . ($first !== '' ? $first : 'there') . ',',
+                'intro'    => array($who . ' has invited you to collaborate on ' . $what . '.'),
+                'facts'    => $facts,
+                'button'   => array($n === 1 ? 'Review the invitation' : 'Review the invitations', $site . '/my_samples'),
+                'after'    => array(
+                    $n === 1
+                        ? 'You can accept or decline it on your My Samples page (it appears after you log in). Nothing changes in your account until you accept.'
+                        : 'You can accept or decline them on your My Samples page (they appear after you log in), one at a time or all at once. Nothing changes in your account until you accept.',
+                ),
+                'site_url' => $site,
+                'footer'   => 'You received this because ' . $who . ' invited the StraboSpot account ' . $invitee->email
+                    . ($n === 1 ? ' to a sample.' : ' to ' . $n . ' samples.') . ' If you were not expecting it, you can decline or simply ignore this message.',
+            ));
+            return StraboMail::send($invitee->email, $who . ' invited you to collaborate on ' . ($n === 1 ? 'sample "' . $sampleNames[0] . '"' : $n . ' samples') . ' in StraboSamples', $m,
+                array('to_name' => $first)) !== 'none';
+        } catch (Exception $e) {
+            error_log('strabosamples bulk invite: mail to ' . $invitee->email . ' failed: ' . $e->getMessage());
+            return false;
+        }
+    }
+
     /** Change a collaborator's permission level. Owner-only. */
     public function updateCollaboratorLevel($sampleId, $ownerPkey, $collaboratorPkey, $newLevel)
     {
@@ -978,6 +1265,26 @@ class StraboSamplesService
             array((int)$grant->pkey)
         );
         return array('ok' => true, 'sample_userpkey' => (int)$grant->sample_userpkey);
+    }
+
+    /**
+     * Accept every pending invitation of the caller ("Accept all" on My
+     * Samples). Each one goes through acceptInvitation(), so the duplicate
+     * id guard holds: an invitation to a sample whose id the caller already
+     * owns stays pending and is counted in conflicts.
+     *
+     * @return array {ok, accepted, conflicts, failed}
+     */
+    public function acceptAllInvitations()
+    {
+        $accepted = 0; $conflicts = 0; $failed = 0;
+        foreach ($this->listMyInvitations() as $inv) {
+            $r = $this->acceptInvitation($inv['sample_id'], $inv['uuid']);
+            if (!empty($r['ok'])) $accepted++;
+            elseif (isset($r['error']) && $r['error'] === 'duplicate_id_conflict') $conflicts++;
+            else $failed++;
+        }
+        return array('ok' => true, 'accepted' => $accepted, 'conflicts' => $conflicts, 'failed' => $failed);
     }
 
     /**

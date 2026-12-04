@@ -14,6 +14,10 @@
  *              session-cookie entry point for the Phase 4 management
  *              modal in samples_detail.php.
  *
+ *              invite_bulk (My Samples, "Select samples"): sample_ids[]
+ *              of the caller's own samples + emails[] + permission_level;
+ *              one email per invited person.
+ *
  *              For the list action, listCollaborators returns owner-
  *              visible grants (accepted + pending) but no user info —
  *              this proxy enriches each row with name/email/initials
@@ -49,6 +53,25 @@ $input = json_decode($raw, true);
 if (!is_array($input)) {
     http_response_code(400);
     echo json_encode(array('ok' => false, 'error' => 'invalid_json'));
+    exit;
+}
+
+// Bulk invite from the "Select samples" bar on My Samples: many of the
+// caller's own samples, one email per invited person. Has no single
+// sample_id / owner_pkey, so it is answered before the per-sample checks.
+if (isset($input['action']) && $input['action'] === 'invite_bulk') {
+    $svc = new StraboSamplesService($db, $neodb);
+    $svc->setUserpkey($userpkey);
+    $ids    = (isset($input['sample_ids']) && is_array($input['sample_ids'])) ? $input['sample_ids'] : array();
+    $emails = (isset($input['emails']) && is_array($input['emails'])) ? $input['emails'] : array();
+    $level  = (isset($input['permission_level']) && is_string($input['permission_level'])) ? $input['permission_level'] : '';
+    $result = $svc->inviteCollaboratorsBulk($ids, $emails, $level);
+    if (empty($result['ok'])) {
+        $err = isset($result['error']) ? $result['error'] : 'unknown';
+        http_response_code($err === 'no_owned_samples' ? 403
+            : (in_array($err, array('invalid_permission_level', 'no_emails', 'no_samples'), true) ? 400 : 500));
+    }
+    echo json_encode($result);
     exit;
 }
 
