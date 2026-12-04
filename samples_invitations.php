@@ -140,6 +140,12 @@ switch ($action) {
         echo json_encode($result);
         exit;
 
+    case 'accept_all':
+        // Every pending invitation at once; one whose sample id the caller
+        // already owns stays pending (counted in conflicts).
+        echo json_encode($svc->acceptAllInvitations());
+        exit;
+
     default:
         http_response_code(400);
         echo json_encode(array('ok' => false, 'error' => 'invalid_action'));

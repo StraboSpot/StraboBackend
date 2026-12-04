@@ -35,7 +35,10 @@ require_once __DIR__ . "/includes/sesar/SesarMapper.php";
 
 $svc = new StraboSamplesService($db, $neodb);
 $svc->setUserpkey($userpkey);
-$samples = $svc->listMySamples();
+// project_names: the Field / Micro / Experimental projects each sample is
+// used in, so the search box finds samples by project name and the card
+// can say which project a sample belongs to.
+$samples = $svc->listMySamples(array('include_project_names' => true));
 
 // One GROUP BY against sample_subsystem_links scoped to samples the
 // caller can read (mirrors listMySamples' visibility predicate so the
@@ -842,6 +845,100 @@ include("includes/mheader.php");
 .ms-invitation-btn.deny:hover:not(:disabled)   { background: rgba(255, 255, 255, 0.20); }
 .ms-invitation-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
+.ms-invitations-list { max-height: 24em; overflow-y: auto; }
+.ms-invitations-all { margin-left: 0.8em; }
+
+/* ---- Select samples: checkboxes on the cards + the selection bar ---- */
+.ms-io-btn.ms-select-on { background: #e44c65; }
+.ms-io-btn.ms-select-on:hover { background: #f06880; }
+.ms-select-bar {
+    position: sticky;
+    top: 0.5em;
+    z-index: 50;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6em;
+    max-width: 900px;
+    margin: 0 auto 1em auto;
+    padding: 0.7em 1em;
+    background: #2a2a3a;
+    border: 1px solid rgba(228, 76, 101, 0.7);
+    border-radius: 6px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    color: #ffffff;
+    font-size: 0.95em;
+}
+.ms-select-bar[hidden] { display: none; }
+.ms-select-count { font-weight: 700; margin-right: 0.4em; }
+.ms-select-hidden { color: rgba(255, 255, 255, 0.65); font-weight: 400; }
+.ms-select-bar button {
+    border: none;
+    border-radius: 4px;
+    padding: 0.45em 0.9em;
+    font-size: 0.92em;
+    cursor: pointer;
+    font-family: inherit;
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+}
+.ms-select-bar button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.2); }
+.ms-select-bar button.ms-select-act { background: #e44c65; }
+.ms-select-bar button.ms-select-act:hover:not(:disabled) { background: #f06880; }
+.ms-select-bar button:disabled { opacity: 0.45; cursor: not-allowed; }
+.ms-select-sep { width: 1px; align-self: stretch; background: rgba(255, 255, 255, 0.2); }
+.ms-select-note {
+    flex: 1 1 100%;
+    text-align: center;
+    color: #f5dc99;
+    font-size: 0.9em;
+}
+.ms-select-note[hidden] { display: none; }
+.ms-select-box {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: flex-start;
+    padding: 0.15em 0.2em 1.5em 0;
+    margin: 0;
+    cursor: pointer;
+}
+/* The theme hides native checkboxes and draws its own on a following
+   label; these stand alone, so they are put back as plain checkboxes. */
+.ms-select-box input[type="checkbox"] {
+    -webkit-appearance: checkbox;
+    -moz-appearance: checkbox;
+    appearance: auto;
+    opacity: 1;
+    position: static;
+    float: none;
+    width: 1.25em;
+    height: 1.25em;
+    margin: 0;
+    cursor: pointer;
+    accent-color: #e44c65;
+    z-index: auto;
+}
+.ms-card.ms-selected {
+    border-color: #e44c65;
+    background: rgba(228, 76, 101, 0.08);
+}
+.ms-bulk-intro { color: rgba(255, 255, 255, 0.85); font-size: 0.95em; margin: 0 0 0.8em 0; }
+.ms-bulk-left-out { color: #f5dc99; font-size: 0.9em; margin: 0 0 0.8em 0; }
+.ms-bulk-left-out[hidden] { display: none; }
+.ms-bulk-results { margin: 0.4em 0 0.8em 0; }
+.ms-bulk-results[hidden] { display: none; }
+.ms-bulk-result {
+    padding: 0.45em 0.7em;
+    margin-bottom: 0.4em;
+    border-left: 3px solid #888;
+    border-radius: 3px;
+    background: rgba(180, 180, 180, 0.10);
+    font-size: 0.92em;
+}
+.ms-bulk-result.invited { background: rgba(76, 200, 110, 0.15); border-color: #4cc86e; }
+.ms-bulk-result.unknown, .ms-bulk-result.is_owner { background: rgba(228, 76, 101, 0.18); border-color: #e44c65; }
+
 /* ---- Show: ownership filter tabs + relationship pills ---- */
 .ms-show-tabs {
     display: flex;
@@ -890,6 +987,9 @@ include("includes/mheader.php");
         <div class="ms-invitations" id="ms-invitations">
             <div class="ms-invitations-header">
                 You have <?= count($invitations) ?> pending sample invitation<?= count($invitations) === 1 ? '' : 's' ?>.
+                <?php if (count($invitations) > 1): ?>
+                <button type="button" class="ms-invitation-btn accept ms-invitations-all" id="ms-invitations-accept-all">Accept all</button>
+                <?php endif; ?>
             </div>
             <div class="ms-invitations-list" id="ms-invitations-list"></div>
         </div>
@@ -902,8 +1002,9 @@ include("includes/mheader.php");
             <?php if (SesarAccess::canUse($userpkey)): ?>
             <a class="ms-io-btn" href="/samples_igsn.php" title="Register and manage IGSNs for your samples at SESAR">IGSNs</a>
             <?php endif; ?>
+            <button type="button" class="ms-io-btn" id="ms-select-btn" title="Check samples to export just those, or to add collaborators to all of them at once">Select samples</button>
             <span class="ms-search-wrap">
-                <input type="text" id="ms-search" placeholder="Search ID, location, internal…" autocomplete="off">
+                <input type="text" id="ms-search" placeholder="Search ID, project, description…" autocomplete="off">
                 <button type="button" class="ms-search-clear" id="ms-search-clear" aria-label="Clear search" hidden>&times;</button>
             </span>
             <select id="ms-sort">
@@ -944,9 +1045,57 @@ include("includes/mheader.php");
 
         <div class="ms-result-count" id="ms-result-count"></div>
 
+        <!-- Selection bar: shown while "Select samples" is on. Checked
+             samples stay checked when the search or a filter changes. -->
+        <div class="ms-select-bar" id="ms-select-bar" hidden>
+            <span class="ms-select-count" id="ms-select-count">0 selected</span>
+            <button type="button" id="ms-select-all">Select all shown</button>
+            <button type="button" id="ms-select-none">Clear</button>
+            <span class="ms-select-sep"></span>
+            <button type="button" class="ms-select-act" id="ms-select-export" disabled title="Download the selected samples as a spreadsheet">Export selected</button>
+            <button type="button" class="ms-select-act" id="ms-select-collab" disabled title="Invite people to all of the selected samples at once">Add collaborators</button>
+            <span class="ms-select-sep"></span>
+            <button type="button" id="ms-select-done">Done</button>
+            <div class="ms-select-note" id="ms-select-note" hidden></div>
+        </div>
+        <form id="ms-select-export-form" method="post" action="/samples_tabular_download.php?what=export" hidden>
+            <input type="hidden" name="ids" id="ms-select-export-ids" value="">
+        </form>
+
         <div id="ms-cards"></div>
 
         <div class="bottomSpacer"></div>
+    </div>
+</div>
+
+<!-- Add collaborators to the selected samples (Select samples bar). -->
+<div id="ms-bulk-overlay" class="ms-modal-overlay" hidden>
+    <div class="ms-modal" role="dialog" aria-modal="true" aria-labelledby="ms-bulk-title">
+        <div class="ms-modal-header">
+            <h3 id="ms-bulk-title">Add Collaborators</h3>
+            <button type="button" class="ms-modal-close" id="ms-bulk-close" aria-label="Close">&times;</button>
+        </div>
+        <form id="ms-bulk-form" class="ms-modal-form" novalidate>
+            <p class="ms-bulk-intro" id="ms-bulk-intro"></p>
+            <p class="ms-bulk-left-out" id="ms-bulk-left-out" hidden></p>
+            <div class="ms-form-row">
+                <label for="ms-bulk-emails">Email addresses</label>
+                <textarea id="ms-bulk-emails" rows="3" placeholder="One per line, or comma-separated"></textarea>
+            </div>
+            <div class="ms-form-row">
+                <label for="ms-bulk-level">Permission level</label>
+                <select id="ms-bulk-level">
+                    <option value="edit">Can edit</option>
+                    <option value="readonly">Read-only</option>
+                </select>
+            </div>
+            <div class="ms-bulk-results" id="ms-bulk-results" hidden></div>
+            <div class="ms-modal-error" id="ms-bulk-error" hidden></div>
+            <div class="ms-modal-footer">
+                <button type="button" class="ms-btn-cancel" id="ms-bulk-cancel">Close</button>
+                <button type="submit" class="ms-btn-submit" id="ms-bulk-submit">Send Invites</button>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -1114,6 +1263,8 @@ include("includes/mheader.php");
         sort:   (initialSort && validSorts[initialSort]) ? initialSort : 'modified_desc',
         search: urlParams.get('search') || '',
         expanded: {},  // key → bool
+        selecting: false,  // "Select samples" is on: cards carry a checkbox
+        selected: {},      // key → true; kept when the search or a filter changes
     };
 
     // Reflect state into the Type controls: chip data-state, the All
@@ -1264,12 +1415,22 @@ include("includes/mheader.php");
         if (show === 'shared_with_me') return sample.relationship === 'shared_with_me';
         return true;
     }
+    // Names of the projects a sample is used in (Field, Micro,
+    // Experimental), each once even when two systems share a name.
+    function projectNames(sample) {
+        var seen = {}, out = [];
+        (sample.project_names || []).forEach(function(p) {
+            if (p && p.name && !seen[p.name]) { seen[p.name] = true; out.push(p.name); }
+        });
+        return out;
+    }
     function matchesSearch(sample, q) {
         if (!q) return true;
         var hay = [
             sample.id, sample.name, sample.description, sample.notes, sample.igsn,
             sample.display_sample_type, sample.display_sample_purpose,
             vocabLabel('material', sample.display_sample_type), vocabLabel('purpose', sample.display_sample_purpose),
+            projectNames(sample).join(' '),
         ].filter(Boolean).join(' ').toLowerCase();
         return hay.indexOf(q.toLowerCase()) !== -1;
     }
@@ -1331,9 +1492,14 @@ include("includes/mheader.php");
             }
         }
 
+        var isSelected = state.selecting && !!state.selected[key];
         var html = '';
-        html += '<div class="ms-card">';
+        html += '<div class="ms-card' + (isSelected ? ' ms-selected' : '') + '">';
         html += '  <div class="ms-card-row">';
+        if (state.selecting) {
+            html += '    <label class="ms-select-box" title="Select this sample"><input type="checkbox" data-select-key="' + escapeHtml(key) + '"'
+                  + (isSelected ? ' checked' : '') + ' aria-label="Select ' + escapeHtml(sample.name || sample.id) + '"></label>';
+        }
         html += '    <div class="ms-card-meta">';
         html += '      <div class="ms-sample-id">' + highlight(sample.name || sample.id, q) + '</div>';
         html += '      ' + pillHtml;
@@ -1347,6 +1513,14 @@ include("includes/mheader.php");
                       + (SESAR_SANDBOX ? ' <span class="ms-sesar-test" title="Registered on SESAR\'s test site; not a real IGSN">SESAR test</span>' : '')
                     : highlight(sample.igsn, q))
                 + '</div>';
+        }
+        var projects = projectNames(sample);
+        if (projects.length) {
+            var shownProjects = projects.slice(0, 3).map(function(n) { return highlight(n, q); }).join(', ');
+            if (projects.length > 3) {
+                shownProjects += ' <span title="' + escapeHtml(projects.slice(3).join(', ')) + '">+' + (projects.length - 3) + ' more</span>';
+            }
+            html += '      <div class="ms-row"><strong>' + (projects.length === 1 ? 'Project' : 'Projects') + ':</strong> ' + shownProjects + '</div>';
         }
         html += '      <div class="ms-row"><strong>Updated:</strong> ' + fmtDate(sample.modified_at) + '</div>';
         html += '      <a class="ms-view-btn" href="' + escapeHtml(viewSampleHref(sample)) + '">View Sample</a>';
@@ -1376,6 +1550,7 @@ include("includes/mheader.php");
         return html;
     }
 
+    var shownNow = [];   // the samples the current search + filters show
     function render() {
         var q = state.search.trim();
         var filtered = topLevel
@@ -1383,6 +1558,8 @@ include("includes/mheader.php");
             .filter(function(s) { return matchesType(s, state); })
             .filter(function(s) { return matchesSearch(s, q); })
             .sort(sortFn(state.sort));
+        shownNow = filtered;
+        updateSelectBar();
 
         if (!rawData.length) {
             $cards.innerHTML = '<div class="ms-empty">No samples yet. Create one with the “+ New Sample” button, or upload a project (Field / Micro / Experimental) to populate samples automatically.</div>';
@@ -1470,6 +1647,199 @@ include("includes/mheader.php");
         render();
     });
     $newBtn.addEventListener('click', function() { openModal(); });
+
+    // ---- Select samples ----
+    // A selection is a set of sample keys. It survives a change of search
+    // or filter ("Select all shown" adds what is shown now), so several
+    // searches can be gathered into one selection. Export and Add
+    // collaborators act on the samples of the selection the user OWNS:
+    // the export is owner-only (2026-07-03) and only an owner may invite.
+    var $selectBtn    = document.getElementById('ms-select-btn');
+    var $selectBar    = document.getElementById('ms-select-bar');
+    var $selectCount  = document.getElementById('ms-select-count');
+    var $selectAll    = document.getElementById('ms-select-all');
+    var $selectNone   = document.getElementById('ms-select-none');
+    var $selectExport = document.getElementById('ms-select-export');
+    var $selectCollab = document.getElementById('ms-select-collab');
+    var $selectDone   = document.getElementById('ms-select-done');
+    var $selectNote   = document.getElementById('ms-select-note');
+
+    function keyOf(s) { return s.id + '|' + s.userpkey; }
+    function isMine(s) { return s.relationship !== 'shared_with_me'; }
+    function selectedSamples() {
+        return rawData.filter(function(s) { return state.selected[keyOf(s)]; });
+    }
+    function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+
+    function updateSelectBar() {
+        if (!$selectBar) return;
+        $selectBar.hidden = !state.selecting;
+        $selectBtn.classList.toggle('ms-select-on', state.selecting);
+        $selectBtn.textContent = state.selecting ? 'Done selecting' : 'Select samples';
+        if (!state.selecting) return;
+        var sel = selectedSamples();
+        var shownKeys = {};
+        shownNow.forEach(function(s) { shownKeys[keyOf(s)] = true; });
+        var hidden = sel.filter(function(s) { return !shownKeys[keyOf(s)]; }).length;
+        var shownSelected = sel.length - hidden;
+        $selectCount.innerHTML = escapeHtml(plural(sel.length, 'sample') + ' selected')
+            + (hidden ? ' <span class="ms-select-hidden">(' + hidden + ' not shown by the current search or filters)</span>' : '');
+        $selectAll.textContent = 'Select all shown (' + shownNow.length + ')';
+        $selectAll.disabled = !shownNow.length || shownSelected === shownNow.length;
+        $selectNone.disabled = !sel.length;
+        var mine = sel.filter(isMine).length;
+        $selectExport.disabled = !mine;
+        $selectCollab.disabled = !mine;
+        var others = sel.length - mine;
+        if (others) {
+            $selectNote.textContent = plural(others, 'selected sample') + (others === 1 ? ' is' : ' are')
+                + ' shared with you. Export and Add collaborators cover only the samples you own ('
+                + mine + ' of ' + sel.length + ').';
+            $selectNote.hidden = false;
+        } else {
+            $selectNote.hidden = true;
+        }
+    }
+
+    function setSelecting(on) {
+        state.selecting = on;
+        if (!on) state.selected = {};
+        render();
+    }
+    $selectBtn.addEventListener('click', function() { setSelecting(!state.selecting); });
+    $selectDone.addEventListener('click', function() { setSelecting(false); });
+    $selectAll.addEventListener('click', function() {
+        shownNow.forEach(function(s) { state.selected[keyOf(s)] = true; });
+        render();
+    });
+    $selectNone.addEventListener('click', function() {
+        state.selected = {};
+        render();
+    });
+    // One checkbox: change the card in place (a full render of a few
+    // thousand cards per click would be felt).
+    $cards.addEventListener('change', function(e) {
+        var box = e.target;
+        if (!box.getAttribute || box.getAttribute('data-select-key') === null) return;
+        var key = box.getAttribute('data-select-key');
+        if (box.checked) state.selected[key] = true; else delete state.selected[key];
+        var card = box.closest('.ms-card');
+        if (card) card.classList.toggle('ms-selected', box.checked);
+        updateSelectBar();
+    });
+
+    $selectExport.addEventListener('click', function() {
+        var ids = selectedSamples().filter(isMine).map(function(s) { return s.id; });
+        if (!ids.length) return;
+        document.getElementById('ms-select-export-ids').value = JSON.stringify(ids);
+        document.getElementById('ms-select-export-form').submit();
+    });
+
+    // ---- Add collaborators to the selected samples ----
+    var $bulk        = document.getElementById('ms-bulk-overlay');
+    var $bulkForm    = document.getElementById('ms-bulk-form');
+    var $bulkIntro   = document.getElementById('ms-bulk-intro');
+    var $bulkLeftOut = document.getElementById('ms-bulk-left-out');
+    var $bulkEmails  = document.getElementById('ms-bulk-emails');
+    var $bulkLevel   = document.getElementById('ms-bulk-level');
+    var $bulkResults = document.getElementById('ms-bulk-results');
+    var $bulkError   = document.getElementById('ms-bulk-error');
+    var $bulkSubmit  = document.getElementById('ms-bulk-submit');
+    var bulkIds = [];
+    var bulkEsc = null;
+
+    function openBulk() {
+        var sel = selectedSamples();
+        var mine = sel.filter(isMine);
+        if (!mine.length) return;
+        bulkIds = mine.map(function(s) { return s.id; });
+        $bulkIntro.textContent = 'Invite people to ' + (mine.length === 1 ? 'the selected sample' : 'all ' + mine.length + ' selected samples')
+            + '. Each person gets one email' + (mine.length === 1 ? '' : ' that lists the samples')
+            + ', and accepts on their My Samples page.';
+        var others = sel.length - mine.length;
+        $bulkLeftOut.hidden = !others;
+        if (others) {
+            $bulkLeftOut.textContent = plural(others, 'selected sample') + (others === 1 ? ' is' : ' are')
+                + ' shared with you and ' + (others === 1 ? 'is' : 'are') + ' left out: only a sample\'s owner can add collaborators.';
+        }
+        $bulkEmails.value = '';
+        $bulkLevel.value = 'edit';
+        $bulkResults.hidden = true;
+        $bulkResults.innerHTML = '';
+        $bulkError.hidden = true;
+        $bulkSubmit.disabled = false;
+        $bulkSubmit.textContent = 'Send Invites';
+        $bulk.hidden = false;
+        document.body.style.overflow = 'hidden';
+        setTimeout(function() { $bulkEmails.focus(); }, 0);
+        bulkEsc = function(e) { if (e.key === 'Escape') closeBulk(); };
+        document.addEventListener('keydown', bulkEsc);
+    }
+    function closeBulk() {
+        $bulk.hidden = true;
+        document.body.style.overflow = '';
+        if (bulkEsc) { document.removeEventListener('keydown', bulkEsc); bulkEsc = null; }
+    }
+    $selectCollab.addEventListener('click', openBulk);
+    document.getElementById('ms-bulk-close').addEventListener('click', closeBulk);
+    document.getElementById('ms-bulk-cancel').addEventListener('click', closeBulk);
+    $bulk.addEventListener('click', function(e) { if (e.target === $bulk) closeBulk(); });
+
+    $bulkForm.addEventListener('submit', function(e) {
+        e.preventDefault();
+        var emails = $bulkEmails.value.split(/[\s,;]+/).map(function(x) { return x.trim(); }).filter(Boolean);
+        $bulkError.hidden = true;
+        if (!emails.length) {
+            $bulkError.textContent = 'Enter at least one email address.';
+            $bulkError.hidden = false;
+            return;
+        }
+        $bulkSubmit.disabled = true;
+        $bulkSubmit.textContent = 'Sending\u2026';
+        fetch('/samples_collab.php', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({action: 'invite_bulk', sample_ids: bulkIds, emails: emails, permission_level: $bulkLevel.value}),
+        }).then(function(r) {
+            return r.json().then(
+                function(j) { return {status: r.status, body: j}; },
+                function()  { return {status: r.status, body: null}; }
+            );
+        }).then(function(res) {
+            $bulkSubmit.disabled = false;
+            $bulkSubmit.textContent = 'Send Invites';
+            if (!res.body || !res.body.ok) {
+                var err = res.body && res.body.error ? res.body.error : 'unknown';
+                $bulkError.textContent = err === 'not_authenticated' ? 'Your session has expired. Please reload and sign in.'
+                    : err === 'no_owned_samples' ? 'None of the selected samples are yours, so nobody was invited.'
+                    : 'The invitations could not be sent (' + err + ').';
+                $bulkError.hidden = false;
+                return;
+            }
+            var total = res.body.samples || 0;
+            $bulkResults.innerHTML = (res.body.results || []).map(function(r) {
+                var label;
+                if (r.status === 'unknown') label = 'No StraboSpot user with this email';
+                else if (r.status === 'is_owner') label = 'This is your own account';
+                else if (r.status === 'nothing_new') label = 'Already a collaborator, or already invited, on ' + (total === 1 ? 'this sample' : 'all ' + total + ' samples');
+                else {
+                    var fresh = (r.invited || 0) + (r.re_enabled || 0);
+                    label = 'Invited to ' + plural(fresh, 'sample');
+                    if (r.already_active) label += ' (already a collaborator, or already invited, on ' + r.already_active + ' more)';
+                    label += r.emailed ? '. Email sent.' : '. The email could not be sent; let them know to check My Samples.';
+                }
+                return '<div class="ms-bulk-result ' + escapeHtml(r.status) + '"><strong>' + escapeHtml(r.email) + '</strong>: ' + escapeHtml(label) + '</div>';
+            }).join('');
+            $bulkResults.hidden = false;
+            $bulkEmails.value = '';
+        }).catch(function() {
+            $bulkSubmit.disabled = false;
+            $bulkSubmit.textContent = 'Send Invites';
+            $bulkError.textContent = 'Network error sending the invitations.';
+            $bulkError.hidden = false;
+        });
+    });
 
     // ---- Create-sample modal ----
     var $modal         = document.getElementById('ms-modal-overlay');
@@ -1807,6 +2177,32 @@ include("includes/mheader.php");
                  +   '<button type="button" class="ms-invitation-btn deny"   data-action="deny">Decline</button>'
                  + '</div>';
         }).join('');
+    }
+
+    var $acceptAll = document.getElementById('ms-invitations-accept-all');
+    if ($acceptAll) {
+        $acceptAll.addEventListener('click', function() {
+            $acceptAll.disabled = true;
+            $acceptAll.textContent = 'Accepting\u2026';
+            fetch('/samples_invitations.php', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({action: 'accept_all'}),
+            }).then(function(r) { return r.json(); }).then(function(j) {
+                if (!j || !j.ok) throw new Error('failed');
+                if (j.conflicts || j.failed) {
+                    alert(plural(j.accepted, 'invitation') + ' accepted. '
+                        + (j.conflicts ? plural(j.conflicts, 'invitation') + ' could not be accepted because you already own a sample with the same ID. ' : '')
+                        + (j.failed ? plural(j.failed, 'invitation') + ' could not be accepted; try again.' : ''));
+                }
+                window.location.reload();
+            }).catch(function() {
+                $acceptAll.disabled = false;
+                $acceptAll.textContent = 'Accept all';
+                alert('The invitations could not be accepted. Please try again.');
+            });
+        });
     }
 
     if ($invitationsList) {
