@@ -532,6 +532,12 @@ include("includes/mheader.php");
     line-height: 1.5;
     font-size: 0.95em;
 }
+.ms-projects {
+    color: rgba(255, 255, 255, 0.75);
+    font-size: 0.92em;
+    margin-bottom: 0.5em;
+}
+.ms-projects strong { color: rgba(255, 255, 255, 0.9); font-weight: 600; }
 .ms-card mark {
     background: #fff3a3;
     color: #222222;
@@ -849,6 +855,8 @@ include("includes/mheader.php");
 .ms-invitations-all { margin-left: 0.8em; }
 
 /* ---- Select samples: checkboxes on the cards + the selection bar ---- */
+/* A <button> beside the Import / Export links: take the page's type, as they do. */
+button.ms-io-btn { font-family: inherit; font-weight: inherit; line-height: inherit; }
 .ms-io-btn.ms-select-on { background: #e44c65; }
 .ms-io-btn.ms-select-on:hover { background: #f06880; }
 .ms-select-bar {
@@ -1514,19 +1522,20 @@ include("includes/mheader.php");
                     : highlight(sample.igsn, q))
                 + '</div>';
         }
+        html += '      <div class="ms-row"><strong>Updated:</strong> ' + fmtDate(sample.modified_at) + '</div>';
+        html += '      <a class="ms-view-btn" href="' + escapeHtml(viewSampleHref(sample)) + '">View Sample</a>';
+        html += '    </div>';
+        html += '    <div class="ms-card-body">';
+        html += '      <div class="ms-badges">' + (badges.length ? badges.join('') : '<span style="opacity:.6">No subsystem links yet.</span>') + '</div>';
+        // The projects the sample is used in (the search looks in these names).
         var projects = projectNames(sample);
         if (projects.length) {
             var shownProjects = projects.slice(0, 3).map(function(n) { return highlight(n, q); }).join(', ');
             if (projects.length > 3) {
                 shownProjects += ' <span title="' + escapeHtml(projects.slice(3).join(', ')) + '">+' + (projects.length - 3) + ' more</span>';
             }
-            html += '      <div class="ms-row"><strong>' + (projects.length === 1 ? 'Project' : 'Projects') + ':</strong> ' + shownProjects + '</div>';
+            html += '      <div class="ms-projects"><strong>' + (projects.length === 1 ? 'Project' : 'Projects') + ':</strong> ' + shownProjects + '</div>';
         }
-        html += '      <div class="ms-row"><strong>Updated:</strong> ' + fmtDate(sample.modified_at) + '</div>';
-        html += '      <a class="ms-view-btn" href="' + escapeHtml(viewSampleHref(sample)) + '">View Sample</a>';
-        html += '    </div>';
-        html += '    <div class="ms-card-body">';
-        html += '      <div class="ms-badges">' + (badges.length ? badges.join('') : '<span style="opacity:.6">No subsystem links yet.</span>') + '</div>';
         html += '      <div class="ms-description">' + highlight(desc, q) + '</div>';
         if (children.length) {
             var expanded = !!state.expanded[key];
@@ -1677,6 +1686,7 @@ include("includes/mheader.php");
         $selectBtn.classList.toggle('ms-select-on', state.selecting);
         $selectBtn.textContent = state.selecting ? 'Done selecting' : 'Select samples';
         if (!state.selecting) return;
+        placeSelectBar();
         var sel = selectedSamples();
         var shownKeys = {};
         shownNow.forEach(function(s) { shownKeys[keyOf(s)] = true; });
@@ -1700,6 +1710,15 @@ include("includes/mheader.php");
             $selectNote.hidden = true;
         }
     }
+
+    // The bar stays in view while the list scrolls, just below the site's
+    // fixed header (whose height changes with the window's width).
+    function placeSelectBar() {
+        var header = document.getElementById('header');
+        var fixed = header && window.getComputedStyle(header).position === 'fixed';
+        $selectBar.style.top = ((fixed ? header.offsetHeight : 0) + 8) + 'px';
+    }
+    window.addEventListener('resize', function() { if (state.selecting) placeSelectBar(); });
 
     function setSelecting(on) {
         state.selecting = on;
