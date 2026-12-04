@@ -868,7 +868,11 @@ button.ms-io-btn { font-family: inherit; font-weight: inherit; line-height: inhe
     align-items: center;
     justify-content: center;
     gap: 0.6em;
-    max-width: 900px;
+    /* As wide as its buttons need, so they sit on one line wherever the
+       page has the room; on a narrow window they wrap as whole buttons. */
+    width: fit-content;
+    max-width: 100%;
+    box-sizing: border-box;
     margin: 0 auto 1em auto;
     padding: 0.7em 1em;
     background: #2a2a3a;
@@ -890,12 +894,15 @@ button.ms-io-btn { font-family: inherit; font-weight: inherit; line-height: inhe
     font-family: inherit;
     background: rgba(255, 255, 255, 0.12);
     color: #ffffff;
+    white-space: nowrap;
 }
 .ms-select-bar button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.2); }
 .ms-select-bar button.ms-select-act { background: #e44c65; }
 .ms-select-bar button.ms-select-act:hover:not(:disabled) { background: #f06880; }
 .ms-select-bar button:disabled { opacity: 0.45; cursor: not-allowed; }
-.ms-select-sep { width: 1px; align-self: stretch; background: rgba(255, 255, 255, 0.2); }
+/* A wider gap sets the groups apart (a drawn divider was left hanging
+   alone when the bar wrapped). */
+.ms-select-bar #ms-select-export, .ms-select-bar #ms-select-done { margin-left: 0.7em; }
 .ms-select-note {
     flex: 1 1 100%;
     text-align: center;
@@ -1059,10 +1066,8 @@ button.ms-io-btn { font-family: inherit; font-weight: inherit; line-height: inhe
             <span class="ms-select-count" id="ms-select-count">0 selected</span>
             <button type="button" id="ms-select-all">Select all shown</button>
             <button type="button" id="ms-select-none">Clear</button>
-            <span class="ms-select-sep"></span>
             <button type="button" class="ms-select-act" id="ms-select-export" disabled title="Download the selected samples as a spreadsheet">Export selected</button>
             <button type="button" class="ms-select-act" id="ms-select-collab" disabled title="Invite people to all of the selected samples at once">Add collaborators</button>
-            <span class="ms-select-sep"></span>
             <button type="button" id="ms-select-done">Done</button>
             <div class="ms-select-note" id="ms-select-note" hidden></div>
         </div>
