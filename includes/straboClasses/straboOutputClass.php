@@ -20991,6 +20991,7 @@ $html.='
 				$this->alltags = $this->strabo->getTagsFromDatasetIds($dsids, $this->tagOwner());
 
 				$data = $this->strabo->getDatasetSpotsSearch(null,$this->get);
+				$datasetname = $this->strabo->getProjectNamesFromDatasetIds($dsids, $this->tagOwner());   // the title cell named nothing
 
 				if(empty($data)){
 				$this->noData("no data found for dataset $id");
@@ -21455,7 +21456,7 @@ $html.='
 				}
 
 				if($columns['pet']['minerals']){
-					foreach($columns['pet']['igneous'] as $key=>$value){
+					foreach($columns['pet']['minerals'] as $key=>$value){   // was the igneous list: mineral columns had no header and the igneous headers were written over (2026-12-04)
 
 						$objPHPExcel->getActiveSheet()->SetCellValue($this->rowcol(3,$value), "Mineral ".$this->fix_column_name($key));
 
@@ -21746,7 +21747,7 @@ $html.='
 
 							foreach($mineral as $key=>$value){
 								if($key != "id" && $key != "" ){
-									$arrayMultipleData['mineral'][$minerals_count][$key]=$value;
+									$arrayMultipleData['minerals'][$minerals_count][$key]=$value;   // read back as 'minerals' (the cells were always empty under 'mineral')
 								}
 							}
 							$minerals_count++;
@@ -21822,6 +21823,16 @@ $html.='
 					if($minerals_count > $maxcount) $maxcount = $minerals_count;
 
 					if($maxcount==0) $maxcount = 1;
+
+					// Custom fields belong to the spot: on every one of its rows (the columns had headers and no values).
+					$customfields = $feature['properties']['custom_fields'];
+					if($customfields){
+						for($cf = 0; $cf < $maxcount; $cf++){
+							foreach($customfields as $key=>$value){
+								$arrayMultipleData['custom_fields'][$cf][$key]=$value;
+							}
+						}
+					}
 
 					for($spotrepeat = 0; $spotrepeat < $maxcount; $spotrepeat ++){
 

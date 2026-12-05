@@ -5377,6 +5377,22 @@ public function getSpotName($id){
 
 	}
 
+	/**
+	 * The names of the projects that own the given datasets, joined with ", " (the title of the
+	 * spreadsheet export). Same ownership rule as getTagsFromDatasetIds.
+	 */
+	public function getProjectNamesFromDatasetIds($feature_ids, $owner = null){
+		$feature_ids = $this->intIdList($feature_ids);
+		$ownerstring = ($owner !== null && $owner !== "") ? "and d.userpkey = ".(int)$owner." " : "";
+		$names = [];
+		$records = $this->neodb->query("MATCH (n:Project)-[:HAS_DATASET]->(d:Dataset) WHERE d.id in [$feature_ids] and n.userpkey = d.userpkey $ownerstring RETURN distinct n.desc_project_name AS name;");
+		foreach($records ?: array() as $record){
+			$name = (string)$record->get("name");
+			if($name !== "" && !in_array($name, $names, true)) $names[] = $name;
+		}
+		return implode(", ", $names);
+	}
+
 	public function getTagsFromDatasetIds($feature_ids, $owner = null){
 
 		$feature_ids = $this->intIdList($feature_ids);
