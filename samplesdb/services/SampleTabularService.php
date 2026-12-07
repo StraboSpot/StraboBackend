@@ -46,6 +46,7 @@
 require_once __DIR__ . '/StraboSamplesService.php';
 require_once __DIR__ . '/../lib/vocab.php';
 require_once __DIR__ . '/../lib/field_card.php';
+require_once __DIR__ . '/../lib/external_links.php';
 
 class SampleTabularService
 {
@@ -79,6 +80,7 @@ class SampleTabularService
         'notes'              => 'notes',
         'latitude'           => 'latitude',
         'longitude'          => 'longitude',
+        'external_links'     => 'external_links',
     );
 
     /** Accepted header aliases (canonicalized form => field). */
@@ -108,6 +110,10 @@ class SampleTabularService
         'lon'                  => 'longitude',
         'lng'                  => 'longitude',
         'long'                 => 'longitude',
+        'external_links'       => 'external_links',
+        'external_link'        => 'external_links',
+        'external_databases'   => 'external_links',
+        'external_database'    => 'external_links',
     );
 
     /** Export-only context headers silently dropped on upload. */
@@ -487,7 +493,8 @@ class SampleTabularService
             $params = array_merge(array($this->userpkey), $chunk);
             $rows = $this->db->get_results_prepared(
                 "SELECT id, name, igsn, description, notes, latitude, longitude,
-                        display_sample_type, display_sample_purpose, custom_data::text AS custom_data
+                        display_sample_type, display_sample_purpose, custom_data::text AS custom_data,
+                        external_links::text AS external_links
                    FROM strabosamples.samples
                   WHERE userpkey = $1 AND id IN ($inList)",
                 $params
@@ -601,6 +608,21 @@ class SampleTabularService
                                     'message' => "IGSN '{$values['igsn']}' contains whitespace — double-check it.");
             }
 
+            // External links: the cell ("Name: https://...; ...") becomes the
+            // list the service stores; a cell that cannot be read stops the file.
+            $linksText = null;   // the cell in its tidy form, for the diff
+            if (array_key_exists('external_links', $values)) {
+                $parsedLinks = samples_external_links_from_text($values['external_links']);
+                if (empty($parsedLinks['ok'])) {
+                    $hardErrors[] = array('row' => $n, 'column' => 'external_links', 'code' => 'invalid_external_links',
+                                          'message' => samples_external_links_reason_text($parsedLinks['reason']));
+                    $rowErr = true;
+                } else {
+                    $linksText = samples_external_links_to_text($parsedLinks['links']);
+                    $values['external_links'] = $parsedLinks['links'];
+                }
+            }
+
             // Custom values for this row (imported columns only).
             $custom = array();
             foreach ($rec['custom'] as $header => $v) {
@@ -621,6 +643,7 @@ class SampleTabularService
                 }
                 $input = array();
                 foreach ($values as $f => $v) { $input[$f] = $v; }
+                if (array_key_exists('external_links', $input) && !$input['external_links']) { unset($input['external_links']); }
                 $customClean = array();
                 foreach ($custom as $k => $v) {
                     if ($v !== null) { $customClean[$k] = $v; }
@@ -652,6 +675,15 @@ class SampleTabularService
             $headerOf = array_flip(self::$COLUMNS);   // field => template header
             foreach ($values as $f => $v) {
                 $curVal = $cur->$f;
+                if ($f === 'external_links') {
+                    $curText = samples_external_links_to_text($curVal);
+                    if ($curText !== $linksText) {
+                        $diff[$f] = $v;
+                        $changes[] = array('column' => $headerOf[$f], 'old' => $curText === '' ? null : $curText,
+                                           'new' => $linksText === '' ? null : $linksText);
+                    }
+                    continue;
+                }
                 if ($f === 'latitude' || $f === 'longitude') {
                     $curNum = ($curVal === null) ? null : (float)$curVal;
                     $same = ($v === null && $curNum === null)
@@ -824,7 +856,7 @@ class SampleTabularService
         $rows = $this->db->get_results_prepared(
             "SELECT id, name, igsn, description, notes, latitude, longitude,
                     display_sample_type, display_sample_purpose,
-                    custom_data::text AS custom_data, modified_at
+                    custom_data::text AS custom_data, external_links::text AS external_links, modified_at
                FROM strabosamples.samples
               WHERE userpkey = $1
               ORDER BY lower(name) NULLS LAST, id",
@@ -859,7 +891,7 @@ class SampleTabularService
         $rows = $this->db->get_results_prepared(
             "SELECT id, name, igsn, description, notes, latitude, longitude,
                     display_sample_type, display_sample_purpose,
-                    custom_data::text AS custom_data, modified_at
+                    custom_data::text AS custom_data, external_links::text AS external_links, modified_at
                FROM strabosamples.samples
               WHERE userpkey = $1 AND id = ANY($2::text[])
               ORDER BY lower(name) NULLS LAST, id",
@@ -1040,6 +1072,7 @@ class SampleTabularService
                 'notes'              => $r->notes,
                 'latitude'           => $r->latitude,
                 'longitude'          => $r->longitude,
+                'external_links'     => samples_external_links_to_text($r->external_links),
                 'linked_systems'     => implode(', ', $linkedBits),
                 'modified_at'        => $r->modified_at,
                 '_custom'            => $custom,
@@ -1231,6 +1264,10 @@ class SampleTabularService
             'latitude/longitude   Decimal degrees (WGS84). Provide both or neither.',
             '                     Samples linked to a Field spot take their location from',
             '                     the spot — location edits for those are rejected.',
+            'external_links       This sample\'s record in other databases, such as MagIC or',
+            '                     EarthChem. Write each link as "Name: https://..." and',
+            '                     separate several with "; ". Example:',
+            '                     MagIC: https://earthref.org/MagIC/12345; EarthChem: https://...',
             '',
             'CUSTOM COLUMNS',
             'Any extra column you add becomes a custom field on the sample after you',

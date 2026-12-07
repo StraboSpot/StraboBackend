@@ -70,7 +70,7 @@ if ($ownerPkey > 0 && $sampleId !== '') {
                 latitude, longitude,
                 display_sample_type, display_sample_purpose,
                 parent_sample_id, parent_userpkey,
-                field_data, micro_data, experimental_data, custom_data,
+                field_data, micro_data, experimental_data, custom_data, external_links,
                 created_at, created_by, modified_at, modified_by
            FROM strabosamples.samples
           WHERE id=$1 AND userpkey=$2",
@@ -120,6 +120,7 @@ if (!$notFound) {
         'micro_data'             => $spineRow->micro_data        ? json_decode($spineRow->micro_data,        true) : null,
         'experimental_data'      => $spineRow->experimental_data ? json_decode($spineRow->experimental_data, true) : null,
         'custom_data'            => $spineRow->custom_data       ? json_decode($spineRow->custom_data,       true) : null,
+        'external_links'         => samples_external_links_stored($spineRow->external_links),
         'created_at'             => $spineRow->created_at,
         'created_by'             => $spineRow->created_by !== null ? (int)$spineRow->created_by : null,
         'modified_at'            => $spineRow->modified_at,
@@ -438,6 +439,7 @@ if (!$notFound) {
             // Public only through its IGSN: show what SESAR shows, no more.
             $sample['notes'] = null;
             $sample['custom_data'] = null;
+            $sample['external_links'] = array();
             $sample['field_data'] = null;
             $sample['micro_data'] = null;
             $sample['experimental_data'] = null;
@@ -1643,6 +1645,36 @@ a.sd-fc-chip:hover, a.sd-fc-chip:focus { border-color: #e44c65; color: #ffffff; 
     cursor: not-allowed;
 }
 .em-vocab-other { margin-top: 0.4em; }
+/* External links: one row per link (database name, web address, remove). */
+.em-links-hint { opacity: 0.65; font-size: 0.9em; margin-left: 0.4em; }
+.em-links-row { display: flex; gap: 0.5em; align-items: center; margin-bottom: 0.4em; }
+.em-modal-form .em-links-row input.em-links-name { flex: 0 0 32%; width: auto; min-width: 0; }
+.em-modal-form .em-links-row input.em-links-url { flex: 1 1 auto; width: auto; min-width: 0; }
+.em-links-remove {
+    flex: 0 0 auto;
+    background: transparent;
+    border: 0;
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 1.3em;
+    line-height: 1;
+    padding: 0 0.3em;
+    cursor: pointer;
+}
+.em-links-remove:hover { color: #fff; }
+.em-links-add {
+    background: transparent;
+    border: 1px dashed rgba(255, 255, 255, 0.35);
+    border-radius: 4px;
+    color: rgba(255, 255, 255, 0.85);
+    font-size: 0.9em;
+    padding: 0.3em 0.8em;
+    cursor: pointer;
+}
+.em-links-add:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+@media (max-width: 600px) {
+    .em-links-row { flex-wrap: wrap; }
+    .em-modal-form .em-links-row input.em-links-name { flex: 1 1 100%; }
+}
 .em-vocab-other[hidden] { display: none; }
 .em-form-grid {
     display: grid;
@@ -1957,6 +1989,23 @@ a.sd-fc-chip:hover, a.sd-fc-chip:focus { border-color: #e44c65; color: #ffffff; 
             <div class="em-form-row">
                 <label for="em-f-notes">Notes</label>
                 <textarea id="em-f-notes" rows="2" maxlength="4000"></textarea>
+            </div>
+            <div class="em-form-row">
+                <label id="em-links-label">External Links <span class="em-links-hint">this sample's record in another database, such as MagIC or EarthChem</span></label>
+                <div class="em-links" id="em-links" role="group" aria-labelledby="em-links-label"></div>
+                <button type="button" class="em-links-add" id="em-links-add">+ Add link</button>
+                <datalist id="em-links-names">
+                    <option value="MagIC"></option>
+                    <option value="EarthChem"></option>
+                    <option value="PetDB"></option>
+                    <option value="GEOROC"></option>
+                    <option value="Geochron"></option>
+                    <option value="Macrostrat"></option>
+                    <option value="Neotoma"></option>
+                    <option value="Paleobiology Database"></option>
+                    <option value="PANGAEA"></option>
+                    <option value="Zenodo"></option>
+                </datalist>
             </div>
             <div class="em-form-row">
                 <label for="em-f-parent">Parent Sample</label>
@@ -2320,6 +2369,21 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
              + 'opacity:.75;font-size:.9em;">Custom Fields <span style="opacity:.7">(from tabular import)</span></div>'
              + html;
     }
+    // Links to records in outside databases (MagIC, EarthChem, ...), edited
+    // in the Edit Metadata popup. The server only stores http and https
+    // addresses; the check here is a second lock on what becomes a link.
+    function externalLinksHtml(sample) {
+        var links = Array.isArray(sample.external_links) ? sample.external_links : [];
+        var html = '';
+        links.forEach(function(l) {
+            if (!l || typeof l.url !== 'string' || !/^https?:\/\//i.test(l.url)) return;
+            html += (html ? ', ' : '')
+                 + '<a href="' + escapeHtml(l.url) + '" target="_blank" rel="noopener noreferrer nofollow" title="' + escapeHtml(l.url) + '">'
+                 + escapeHtml(l.name || l.url) + '</a>';
+        });
+        if (html === '') return '';
+        return '<div><span class="sd-field-label">External Links:</span> ' + html + '</div>';
+    }
     function subsystemLabel(s) {
         if (s === 'field')        return 'StraboField';
         if (s === 'micro')        return 'StraboMicro';
@@ -2389,6 +2453,7 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
     metaHtml += igsnFieldHtml(sample);
     metaHtml += field('Description',                  sample.description);
     metaHtml += field('Notes',                        sample.notes);
+    metaHtml += externalLinksHtml(sample);
     metaHtml += customFieldsHtml(sample);
     document.getElementById('sd-metadata-fields').innerHTML = metaHtml || '<div style="opacity:.6">No metadata recorded.</div>';
 
@@ -4032,7 +4097,57 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
     var $emDesc        = document.getElementById('em-f-desc');
     var $emNotes       = document.getElementById('em-f-notes');
     var $emReadonlyNote= document.getElementById('em-readonly-note');
+    var $emLinks       = document.getElementById('em-links');
+    var $emLinksAdd    = document.getElementById('em-links-add');
+    var EM_LINKS_MAX   = 20;
     var emEscHandler   = null;
+
+    // ---- External links rows ----
+    function emAddLinkRow(link, focus) {
+        var row = document.createElement('div');
+        row.className = 'em-links-row';
+        var name = document.createElement('input');
+        name.type = 'text'; name.className = 'em-links-name'; name.maxLength = 100; name.autocomplete = 'off';
+        name.placeholder = 'Database, e.g. MagIC'; name.setAttribute('list', 'em-links-names');
+        name.setAttribute('aria-label', 'Database name');
+        name.value = (link && link.name) || '';
+        var url = document.createElement('input');
+        url.type = 'text'; url.className = 'em-links-url'; url.maxLength = 2000; url.autocomplete = 'off';
+        url.inputMode = 'url'; url.spellcheck = false;
+        url.placeholder = 'https://'; url.setAttribute('aria-label', 'Web address');
+        url.value = (link && link.url) || '';
+        var rm = document.createElement('button');
+        rm.type = 'button'; rm.className = 'em-links-remove'; rm.innerHTML = '&times;';
+        rm.title = 'Remove this link'; rm.setAttribute('aria-label', 'Remove this link');
+        rm.addEventListener('click', function() { row.remove(); emLinksSync(); });
+        row.appendChild(name); row.appendChild(url); row.appendChild(rm);
+        $emLinks.appendChild(row);
+        emLinksSync();
+        if (focus) name.focus();
+    }
+    function emLinksSync() {
+        $emLinksAdd.hidden = $emLinks.children.length >= EM_LINKS_MAX;
+    }
+    function emFillLinks(links) {
+        $emLinks.innerHTML = '';
+        (Array.isArray(links) ? links : []).forEach(function(l) { emAddLinkRow(l, false); });
+        emLinksSync();
+    }
+    // The rows as the list to save, or {error, input} for the first row that cannot be saved.
+    function emReadLinks() {
+        var out = [];
+        var rows = $emLinks.querySelectorAll('.em-links-row');
+        for (var i = 0; i < rows.length; i++) {
+            var $n = rows[i].querySelector('.em-links-name'), $u = rows[i].querySelector('.em-links-url');
+            var n = $n.value.trim(), u = $u.value.trim();
+            if (n === '' && u === '') continue;
+            if (u === '') return {error: 'Enter the web address for "' + n + '", or remove that link.', input: $u};
+            if (!/^https?:\/\/[^\s]+$/i.test(u)) return {error: 'A web address must start with http:// or https://.', input: $u};
+            out.push({name: n, url: u});
+        }
+        return {links: out};
+    }
+    $emLinksAdd.addEventListener('click', function() { emAddLinkRow(null, true); });
 
     // ---- Parent picker state ----
     // emParentPending is a three-state flag: undefined = untouched (keep
@@ -4351,6 +4466,7 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
         setVocabValue($emPurpose, $emPurposeOther, sample.display_sample_purpose || '');
         $emLat.value = (sample.latitude  === null || sample.latitude  === undefined) ? '' : String(sample.latitude);
         $emLng.value = (sample.longitude === null || sample.longitude === undefined) ? '' : String(sample.longitude);
+        emFillLinks(sample.external_links);
 
         // Lat/lng disabled when a Field link exists. Visible note explains why.
         var fieldLinked = hasFieldLink();
@@ -4412,6 +4528,7 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
         sample.display_sample_type    = updated.display_sample_type;
         sample.display_sample_purpose = updated.display_sample_purpose;
         sample.modified_at            = updated.modified_at;
+        sample.external_links         = updated.external_links || [];
 
         // Re-render the metadata block. Identical recipe to the initial
         // server render at page load (label sequence + render predicates).
@@ -4427,6 +4544,7 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
         metaHtml += igsnFieldHtml(sample);
         metaHtml += field('Description',                  sample.description);
         metaHtml += field('Notes',                        sample.notes);
+        metaHtml += externalLinksHtml(sample);
         metaHtml += customFieldsHtml(sample);
         document.getElementById('sd-metadata-fields').innerHTML = metaHtml || '<div style="opacity:.6">No metadata recorded.</div>';
         refreshSesarPush();   // an edit may leave the SESAR record behind (Phase 6, P4)
@@ -4461,6 +4579,15 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
             display_sample_type:    readVocabField($emType,    $emTypeOther),
             display_sample_purpose: readVocabField($emPurpose, $emPurposeOther),
         };
+
+        var emLinks = emReadLinks();
+        if (emLinks.error) {
+            $emError.textContent = emLinks.error;
+            $emError.hidden = false;
+            emLinks.input.focus();
+            return;
+        }
+        body.external_links = emLinks.links;
 
         // Lat/lng only included if NOT disabled — the disabled state means
         // the Field link owns geometry, and even sending them as null would
@@ -4534,6 +4661,8 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
                         msg = 'Latitude/Longitude are managed by StraboField for this sample.'; break;
                     case 'no_writable_fields':
                         msg = 'Nothing to save.'; break;
+                    case 'invalid_external_links':
+                        msg = (res.body && res.body.message) || 'An external link is not a web address. It must start with http:// or https://.'; break;
                     case 'not_authenticated':
                         msg = 'Your session has expired. Please reload the page and sign in again.'; break;
                     case 'invalid_json':

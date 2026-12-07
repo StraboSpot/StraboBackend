@@ -776,10 +776,10 @@ class ProjectTransfer
 				"INSERT INTO strabosamples.samples
 				   (id, userpkey, name, igsn, description, notes, latitude, longitude, display_sample_type,
 				    display_sample_purpose, parent_sample_id, parent_userpkey, created_at, created_by, modified_at,
-				    modified_by, field_data, micro_data, experimental_data, custom_data)
+				    modified_by, field_data, micro_data, experimental_data, custom_data, external_links)
 				 SELECT id, $2, name, igsn, description, notes, latitude, longitude, display_sample_type,
 				        display_sample_purpose, parent_sample_id, parent_userpkey, created_at, created_by, modified_at,
-				        modified_by, field_data, micro_data, experimental_data, custom_data
+				        modified_by, field_data, micro_data, experimental_data, custom_data, external_links
 				   FROM strabosamples.samples WHERE userpkey = $1 AND id = ANY($3::text[])
 				 ON CONFLICT (id, userpkey) DO NOTHING",
 				array($from, $to, $arr));

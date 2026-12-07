@@ -85,9 +85,15 @@ if (!empty($result['ok'])) {
         case 'field_link_read_only':  http_response_code(409); break;
         case 'no_writable_fields':    http_response_code(400); break;
         case 'invalid_json_field':    http_response_code(400); break;
+        case 'invalid_external_links': http_response_code(400); break;
         case 'not_authenticated':     http_response_code(401); break;
         default:                      http_response_code(500);
     }
+}
+
+// A sentence for the popup when an external link was refused.
+if (isset($result['error']) && $result['error'] === 'invalid_external_links') {
+    $result['message'] = samples_external_links_reason_text(isset($result['detail']['reason']) ? $result['detail']['reason'] : '');
 }
 
 echo json_encode($result);

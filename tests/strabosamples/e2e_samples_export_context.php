@@ -174,7 +174,7 @@ $h = $x['headers'];
 $at = array_search('modified_at', $h);
 check('the six context columns follow modified_at, in order, before the custom columns',
 	$at !== false && array_slice($h, $at + 1, 6) === $CTX && array_slice($h, $at + 7) === array('lab_code'), $h);
-check('the editable columns are unchanged', array_slice($h, 0, 9) === array('strabo_internal_id', 'sample_id', 'igsn', 'material_type', 'sampling_purpose', 'description', 'notes', 'latitude', 'longitude'), $h);
+check('the editable columns come first', array_slice($h, 0, 10) === array('strabo_internal_id', 'sample_id', 'igsn', 'material_type', 'sampling_purpose', 'description', 'notes', 'latitude', 'longitude', 'external_links'), $h);
 $r = isset($x['rows']['ectx-one']) ? $x['rows']['ectx-one'] : array_fill_keys($h, null);
 check('sample_url is the sample\'s page', $r['sample_url'] === "http://localhost/samples/$OWNER/ectx-one", $r['sample_url']);
 check('a sample on one spot: project, dataset, spot id and spot name',
@@ -263,7 +263,7 @@ $wb->disconnectWorksheets();
 section('5. the template has none of it');
 list($code, $tpl) = http('/samples_tabular_download.php?what=template&format=csv', $sOwner);
 $th = readCsv($tpl)['headers'];
-check('the template\'s header row is the nine editable columns', $code === 200 && $th === array('strabo_internal_id', 'sample_id', 'igsn', 'material_type', 'sampling_purpose', 'description', 'notes', 'latitude', 'longitude'), $th);
+check('the template\'s header row is the ten editable columns', $code === 200 && $th === array('strabo_internal_id', 'sample_id', 'igsn', 'material_type', 'sampling_purpose', 'description', 'notes', 'latitude', 'longitude', 'external_links'), $th);
 list($code, $tplX) = http('/samples_tabular_download.php?what=template', $sOwner);
 $tp = tempnam(sys_get_temp_dir(), 'ectx') . '.xlsx'; file_put_contents($tp, $tplX); $tmpFiles[] = $tp; $tmpFiles[] = substr($tp, 0, -5);
 $twb = PHPExcel_IOFactory::load($tp);
