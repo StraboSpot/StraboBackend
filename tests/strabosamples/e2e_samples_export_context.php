@@ -12,6 +12,9 @@
  *                field_spot_name  }
  *                field_tags       the project tags on the spot, by the Sample Overview's rule
  *                                 (the tag lists the spot, or one of the spot's features)
+ *                micro_project    } the StraboMicro / StraboExperimental projects the sample is
+ *                experimental_project } used in (Jason 2026-12-07); a private project's name only
+ *                                 when the project is the exporter's own
  *
  *              The template has none of them, and an upload of the exported file ignores them
  *              (they never become custom fields).
@@ -61,6 +64,9 @@ function cleanup() {
 		if ($db->get_var("select to_regclass('strabosamples.$t')")) $db->query("DELETE FROM strabosamples.$t WHERE sample_userpkey IN ($in)");
 	}
 	$db->query("DELETE FROM strabosamples.samples WHERE userpkey IN ($in)");
+	$db->query("DELETE FROM straboexp.experiment WHERE userpkey IN ($in)");
+	$db->query("DELETE FROM straboexp.project WHERE userpkey IN ($in)");
+	$db->query("DELETE FROM micro_projectmetadata WHERE strabo_id LIKE 'ectx-%'");
 	$db->query("DELETE FROM users WHERE pkey IN ($in)");
 	foreach (array_merge($sessionFiles, $tmpFiles) as $f) @unlink($f);
 }
@@ -163,8 +169,40 @@ mkLink('ectx-shared', $OWNER, $S4, $FRIEND);
 mkLink('ectx-gone', $OWNER, $SGONE, $OWNER);
 mkLink('ectx-theirs', $FRIEND, $S4, $FRIEND);
 
+// StraboMicro and StraboExperimental projects. A private project's name goes into the export only
+// when the project is the exporter's own; a public one always.
+$other = function ($id, $owner, $subsystem, $refId, $refOwner, $meta) use ($db) {
+	$db->prepare_query("INSERT INTO strabosamples.sample_subsystem_links (sample_id, sample_userpkey, subsystem, reference_id, reference_userpkey, reference_metadata)
+		VALUES ($1, $2, $3, $4, $5, $6::jsonb)", array($id, $owner, $subsystem, (string)$refId, $refOwner, json_encode($meta)));
+};
+$micro = function ($sid, $owner, $name, $public) use ($db) {
+	$db->prepare_query("INSERT INTO micro_projectmetadata (strabo_id, userpkey, name, ispublic) VALUES ($1, $2, $3, $4)", array($sid, $owner, $name, $public ? 't' : 'f'));
+};
+$exp = function ($uuid, $owner, $name, $public) use ($db) {
+	$db->prepare_query("INSERT INTO straboexp.project (userpkey, uuid, name, ispublic) VALUES ($1, $2, $3, $4)", array($owner, $uuid, $name, $public ? 't' : 'f'));
+	$pk = (int)$db->get_var_prepared("SELECT pkey FROM straboexp.project WHERE uuid = $1 AND userpkey = $2", array($uuid, $owner));
+	$db->prepare_query("INSERT INTO straboexp.experiment (project_pkey, userpkey, uuid, id) VALUES ($1, $2, $3, 'RUN')", array($pk, $owner, $uuid . '-run'));
+	return (int)$db->get_var_prepared("SELECT pkey FROM straboexp.experiment WHERE uuid = $1 AND userpkey = $2", array($uuid . '-run', $owner));
+};
+$micro('ectx-m-own', $OWNER, 'Own Thin Sections', false);
+$micro('ectx-m-own2', $OWNER, 'Second Thin Sections', false);
+$micro('ectx-m-own', $FRIEND, 'Somebody elses copy', true);       // the same project file uploaded by another account
+$micro('ectx-m-theirs', $FRIEND, 'Friend Private Sections', false);
+$micro('ectx-m-pub', $FRIEND, 'Friend Public Sections', true);
+$xOwn = $exp('ectx-x-own', $OWNER, 'Own Creep Runs', false);
+$xTheirs = $exp('ectx-x-theirs', $FRIEND, 'Friend Private Runs', false);
+$xPub = $exp('ectx-x-pub', $FRIEND, 'Friend Public Runs', true);
+$other('ectx-one', $OWNER, 'micro', 1, $OWNER, array('project_strabo_id' => 'ectx-m-own'));           // Field + Micro + Experimental
+$other('ectx-one', $OWNER, 'experimental', $xOwn, $OWNER, array('experiment_uuid' => 'ectx-x-own-run'));
+$other('ectx plain/1', $OWNER, 'micro', 1, $OWNER, array('project_strabo_id' => 'ectx-m-own'));       // two own Micro projects
+$other('ectx plain/1', $OWNER, 'micro', 2, $OWNER, array('project_strabo_id' => 'ectx-m-own2'));
+$other('ectx-gone', $OWNER, 'micro', 3, $FRIEND, array('project_strabo_id' => 'ectx-m-theirs'));      // in the friend's private projects
+$other('ectx-gone', $OWNER, 'experimental', $xTheirs, $FRIEND, array('experiment_uuid' => 'ectx-x-theirs-run'));
+$other('ectx-num', $OWNER, 'micro', 4, $FRIEND, array('project_strabo_id' => 'ectx-m-pub'));          // in the friend's public projects
+$other('ectx-num', $OWNER, 'experimental', $xPub, $FRIEND, array('experiment_uuid' => 'ectx-x-pub-run'));
+
 $sOwner = forgeSession($OWNER); $sFriend = forgeSession($FRIEND);
-$CTX = array('sample_url', 'field_project', 'field_dataset', 'field_spot_id', 'field_spot_name', 'field_tags');
+$CTX = array('sample_url', 'field_project', 'field_dataset', 'field_spot_id', 'field_spot_name', 'field_tags', 'micro_project', 'experimental_project');
 
 section('1. the CSV export');
 list($code, $csv) = http('/samples_tabular_download.php?what=export&format=csv', $sOwner);
@@ -172,8 +210,8 @@ $x = readCsv($csv);
 check('the export arrives with the owner\'s six samples', $code === 200 && count($x['rows']) === 6, array($code, array_keys($x['rows'])));
 $h = $x['headers'];
 $at = array_search('modified_at', $h);
-check('the six context columns follow modified_at, in order, before the custom columns',
-	$at !== false && array_slice($h, $at + 1, 6) === $CTX && array_slice($h, $at + 7) === array('lab_code'), $h);
+check('the eight context columns follow modified_at, in order, before the custom columns',
+	$at !== false && array_slice($h, $at + 1, 8) === $CTX && array_slice($h, $at + 9) === array('lab_code'), $h);
 check('the editable columns come first', array_slice($h, 0, 10) === array('strabo_internal_id', 'sample_id', 'igsn', 'material_type', 'sampling_purpose', 'description', 'notes', 'latitude', 'longitude', 'external_links'), $h);
 $r = isset($x['rows']['ectx-one']) ? $x['rows']['ectx-one'] : array_fill_keys($h, null);
 check('sample_url is the sample\'s page', $r['sample_url'] === "http://localhost/samples/$OWNER/ectx-one", $r['sample_url']);
@@ -198,13 +236,24 @@ check('a sample whose spot is gone from the graph: the address only',
 $r = isset($x['rows']['ectx plain/1']) ? $x['rows']['ectx plain/1'] : array_fill_keys($h, null);
 check('a sample with no Field link: the address (id encoded), the Field columns empty',
 	$r['sample_url'] === "http://localhost/samples/$OWNER/ectx%20plain%2F1" && $r['field_project'] === '' && $r['field_spot_name'] === '' && $r['field_tags'] === '', $r);
+section('1b. StraboMicro and StraboExperimental project names');
+$g = function ($id, $col) use ($x) { return $x['rows'][$id][$col] ?? null; };
+check('a sample in the exporter\'s own private Micro and Experimental projects carries both names (and its Field columns)',
+	$g('ectx-one', 'micro_project') === 'Own Thin Sections' && $g('ectx-one', 'experimental_project') === 'Own Creep Runs' && $g('ectx-one', 'field_project') === 'Sage Hen Mapping', $x['rows']['ectx-one'] ?? null);
+check('another account\'s upload of the same Micro project file is not picked up', strpos($csv, 'Somebody elses copy') === false);
+check('a sample in two Micro projects lists both', $g('ectx plain/1', 'micro_project') === 'Own Thin Sections; Second Thin Sections' && $g('ectx plain/1', 'experimental_project') === '', $x['rows']['ectx plain/1'] ?? null);
+check('a sample in someone else\'s PRIVATE projects: no names', $g('ectx-gone', 'micro_project') === '' && $g('ectx-gone', 'experimental_project') === ''
+	&& strpos($csv, 'Friend Private') === false, $x['rows']['ectx-gone'] ?? null);
+check('a sample in someone else\'s PUBLIC projects: the names', $g('ectx-num', 'micro_project') === 'Friend Public Sections' && $g('ectx-num', 'experimental_project') === 'Friend Public Runs', $x['rows']['ectx-num'] ?? null);
+check('a sample in neither: both empty', $g('ectx-two', 'micro_project') === '' && $g('ectx-two', 'experimental_project') === '');
+
 check('the friend\'s sample is not in the owner\'s export', !isset($x['rows']['ectx-theirs']) && strpos($csv, 'B-1') === false);
 
 list($code, $csvF) = http('/samples_tabular_download.php?what=export&format=csv', $sFriend);
 $xf = readCsv($csvF);
 check('the friend\'s export: their own sample with their own address', $code === 200 && array_keys($xf['rows']) === array('ectx-theirs')
 	&& $xf['rows']['ectx-theirs']['sample_url'] === "http://localhost/samples/$FRIEND/ectx-theirs" && $xf['rows']['ectx-theirs']['field_spot_name'] === 'Their spot', $xf['rows']);
-check('nothing of the owner\'s project in it', strpos($csvF, 'Sage Hen') === false && strpos($csvF, 'Big Rock') === false);
+check('nothing of the owner\'s projects in it', strpos($csvF, 'Sage Hen') === false && strpos($csvF, 'Big Rock') === false && strpos($csvF, 'Own Thin') === false && strpos($csvF, 'Own Creep') === false);
 
 list($code, $csvH) = http('/samples_tabular_download.php?what=export&format=csv', $sOwner, null, 'strabospot.example');
 $xh = readCsv($csvH);
@@ -230,7 +279,7 @@ list($code, $csvS) = http('/samples_tabular_download.php?what=export&format=csv'
 $xs = readCsv($csvS);
 $sel = array_keys($xs['rows']); sort($sel);
 check('only the two selected own samples', $code === 200 && $sel === array('ectx plain/1', 'ectx-two'), $sel);
-check('with the same context columns and values', array_slice($xs['headers'], array_search('modified_at', $xs['headers']) + 1, 6) === $CTX
+check('with the same context columns and values', array_slice($xs['headers'], array_search('modified_at', $xs['headers']) + 1, 8) === $CTX
 	&& array_intersect_key($xs['rows']['ectx-two'] ?? array(), array_flip($CTX)) === array_intersect_key($x['rows']['ectx-two'], array_flip($CTX)), $xs['rows']['ectx-two'] ?? null);
 
 section('4. the spreadsheet');
@@ -257,7 +306,7 @@ foreach ($CTX as $c) {
 check('the context cells are protected like the other read-only columns', $locked);
 check('a data cell stays editable', $sheet->getStyle('B2')->getProtection()->getLocked() !== PHPExcel_Style_Protection::PROTECTION_PROTECTED);
 $instr = implode("\n", array_map(function ($l) { return (string)$l[0]; }, $wb->getSheetByName('Instructions')->toArray(null, false, false, false)));
-check('the Instructions sheet explains the read-only columns', strpos($instr, 'sample_url') !== false && strpos($instr, 'field_tags') !== false && strpos($instr, 'READ-ONLY EXPORT COLUMNS') < strpos($instr, 'CUSTOM COLUMNS'));
+check('the Instructions sheet explains the read-only columns', strpos($instr, 'sample_url') !== false && strpos($instr, 'field_tags') !== false && strpos($instr, 'micro_project') !== false && strpos($instr, 'experimental_project') !== false && strpos($instr, 'READ-ONLY EXPORT COLUMNS') < strpos($instr, 'CUSTOM COLUMNS'));
 $wb->disconnectWorksheets();
 
 section('5. the template has none of it');

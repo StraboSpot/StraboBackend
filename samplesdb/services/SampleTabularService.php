@@ -122,17 +122,19 @@ class SampleTabularService
         // Export Builder sample-list context columns (read-only, never re-imported)
         'field_project', 'field_dataset', 'field_spot_id', 'field_spot_name',
         // My Samples export context columns (read-only, never re-imported)
-        'sample_url', 'field_tags',
+        'sample_url', 'field_tags', 'micro_project', 'experimental_project',
     );
 
     /**
      * Read-only context columns of the My Samples export, in file order:
      * the sample's page, then where it sits in StraboField (project,
-     * dataset, spot) and the project tags on that spot. Filled in by
-     * addExportContext(); ignored on import.
+     * dataset, spot) and the project tags on that spot, then the
+     * StraboMicro and StraboExperimental projects it is used in. Filled
+     * in by addExportContext(); ignored on import.
      */
     public static $EXPORT_CONTEXT_COLS = array(
         'sample_url', 'field_project', 'field_dataset', 'field_spot_id', 'field_spot_name', 'field_tags',
+        'micro_project', 'experimental_project',
     );
 
     public function __construct($db, $neodb)
@@ -913,8 +915,12 @@ class SampleTabularService
      * sample linked to StraboField spots the project, dataset, spot id,
      * spot name and the project tags on the spot. Names and tags are read
      * live from the graph (the link rows keep only ids). A sample on
-     * several spots lists each value once, joined by "; ". The rows are
-     * the caller's own samples (exportRows / exportRowsForIds).
+     * several spots lists each value once, joined by "; ". Then the names
+     * of the StraboMicro and StraboExperimental projects the sample is
+     * used in, by the rule of the My Samples list
+     * (StraboSamplesService::addProjectNames): a private project's name
+     * only when the project is the caller's own. The rows are the
+     * caller's own samples (exportRows / exportRowsForIds).
      *
      * @param array  $export  {rows, custom_keys}, changed in place
      * @param string $baseUrl scheme and host, e.g. https://strabospot.org
@@ -929,14 +935,51 @@ class SampleTabularService
             $ids[] = (string)$row['strabo_internal_id'];
         }
         unset($row);
-        if (!$ids || $this->neodb === null) return;
+        if (!$ids) return;
+        $idArr = self::pgTextArray($ids);
+
+        // StraboMicro and StraboExperimental project names (PostgreSQL).
+        $named = $this->db->get_results_prepared(
+            "SELECT DISTINCT l.sample_id, 'micro_project' AS col, p.name
+               FROM strabosamples.sample_subsystem_links l
+               JOIN micro_projectmetadata p
+                 ON p.strabo_id = l.reference_metadata->>'project_strabo_id'
+                AND p.userpkey = l.reference_userpkey
+              WHERE l.subsystem = 'micro' AND l.sample_userpkey = $1 AND l.sample_id = ANY($2::text[])
+                AND (p.ispublic = TRUE OR p.userpkey = $1)
+             UNION
+             SELECT DISTINCT l.sample_id, 'experimental_project' AS col, p.name
+               FROM strabosamples.sample_subsystem_links l
+               JOIN straboexp.experiment e
+                 ON e.uuid = l.reference_metadata->>'experiment_uuid'
+               JOIN straboexp.project p
+                 ON p.pkey = e.project_pkey
+              WHERE l.subsystem = 'experimental' AND l.sample_userpkey = $1 AND l.sample_id = ANY($2::text[])
+                AND (p.ispublic = TRUE OR e.userpkey = $1)
+              ORDER BY 1, 2, 3",
+            array($this->userpkey, $idArr)
+        );
+        $projectNames = array();   // sample id => column => name => true
+        foreach ((is_array($named) ? $named : array()) as $r) {
+            $n = trim((string)$r->name);
+            if ($n !== '') $projectNames[(string)$r->sample_id][$r->col][$n] = true;
+        }
+        foreach ($export['rows'] as &$row) {
+            $sid = (string)$row['strabo_internal_id'];
+            if (!isset($projectNames[$sid])) continue;
+            foreach ($projectNames[$sid] as $col => $vals) {
+                $row['_context'][$col] = implode('; ', array_map('strval', array_keys($vals)));
+            }
+        }
+        unset($row);
+        if ($this->neodb === null) return;
 
         $links = $this->db->get_results_prepared(
             "SELECT sample_id, reference_id, reference_userpkey
                FROM strabosamples.sample_subsystem_links
               WHERE subsystem = 'field' AND sample_userpkey = $1 AND sample_id = ANY($2::text[])
               ORDER BY sample_id, reference_id",
-            array($this->userpkey, self::pgTextArray($ids))
+            array($this->userpkey, $idArr)
         );
         if (!is_array($links) || !$links) return;
 
@@ -1300,6 +1343,8 @@ class SampleTabularService
                 '                     to a spot. A sample on several spots lists each one,',
                 '                     separated by "; ".',
                 'field_tags           The StraboField tags on that spot.',
+                'micro_project        The StraboMicro projects the sample is used in.',
+                'experimental_project The StraboExperimental projects the sample is used in.',
                 '',
             ));
         }
