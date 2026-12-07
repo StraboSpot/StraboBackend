@@ -38,6 +38,7 @@ $svc->setUserpkey($userpkey);
 if ($what === 'template') {
     $rows       = array();
     $customKeys = array();
+    $contextCols = array();
     $basename   = 'strabosamples_template';
 } else {
     // A selection posted from My Samples narrows the export; the owner-only
@@ -51,13 +52,20 @@ if ($what === 'template') {
         }
     }
     $export     = ($ids !== null) ? $svc->exportRowsForIds($ids, $userpkey) : $svc->exportRows();
+    // Read-only context: the sample's page, its StraboField project, dataset,
+    // spot and the tags on that spot. The address is built from the request
+    // host, as the Sample Overview's Share link is.
+    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    $host   = isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : 'strabospot.org';
+    $svc->addExportContext($export, $scheme . '://' . $host);
+    $contextCols = SampleTabularService::$EXPORT_CONTEXT_COLS;
     $rows       = $export['rows'];
     $customKeys = $export['custom_keys'];
     $basename   = 'strabosamples_export_' . ($ids !== null ? 'selected_' : '') . date('Ymd');
 }
 
 if ($format === 'csv') {
-    $csv = $svc->buildCsv($rows, $customKeys, $what === 'template');
+    $csv = $svc->buildCsv($rows, $customKeys, $what === 'template', $contextCols);
     header('Content-Type: text/csv; charset=UTF-8');
     header('Content-Disposition: attachment; filename="' . $basename . '.csv"');
     header('Content-Length: ' . strlen($csv));
@@ -65,7 +73,7 @@ if ($format === 'csv') {
     exit;
 }
 
-$wb = $svc->buildWorkbook($rows, $customKeys, $what === 'template');
+$wb = $svc->buildWorkbook($rows, $customKeys, $what === 'template', $contextCols);
 if (!class_exists('PHPExcel_Writer_Excel2007')) {
     require_once $_SERVER['DOCUMENT_ROOT'] . '/PHPExcel/Writer/Excel2007.php';
 }

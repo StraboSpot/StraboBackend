@@ -45,6 +45,7 @@
 
 require_once __DIR__ . '/StraboSamplesService.php';
 require_once __DIR__ . '/../lib/vocab.php';
+require_once __DIR__ . '/../lib/field_card.php';
 
 class SampleTabularService
 {
@@ -114,6 +115,18 @@ class SampleTabularService
         'linked_systems', 'modified_at', 'created_at', 'modified', 'last_modified',
         // Export Builder sample-list context columns (read-only, never re-imported)
         'field_project', 'field_dataset', 'field_spot_id', 'field_spot_name',
+        // My Samples export context columns (read-only, never re-imported)
+        'sample_url', 'field_tags',
+    );
+
+    /**
+     * Read-only context columns of the My Samples export, in file order:
+     * the sample's page, then where it sits in StraboField (project,
+     * dataset, spot) and the project tags on that spot. Filled in by
+     * addExportContext(); ignored on import.
+     */
+    public static $EXPORT_CONTEXT_COLS = array(
+        'sample_url', 'field_project', 'field_dataset', 'field_spot_id', 'field_spot_name', 'field_tags',
     );
 
     public function __construct($db, $neodb)
@@ -862,6 +875,120 @@ class SampleTabularService
         return $this->assembleExportRows($rows, $linkRows);
     }
 
+    /**
+     * Fills $export['rows'][n]['_context'] for the My Samples export
+     * (self::$EXPORT_CONTEXT_COLS): the sample's page address, and for a
+     * sample linked to StraboField spots the project, dataset, spot id,
+     * spot name and the project tags on the spot. Names and tags are read
+     * live from the graph (the link rows keep only ids). A sample on
+     * several spots lists each value once, joined by "; ". The rows are
+     * the caller's own samples (exportRows / exportRowsForIds).
+     *
+     * @param array  $export  {rows, custom_keys}, changed in place
+     * @param string $baseUrl scheme and host, e.g. https://strabospot.org
+     */
+    public function addExportContext(array &$export, $baseUrl)
+    {
+        $baseUrl = rtrim((string)$baseUrl, '/');
+        $ids = array();
+        foreach ($export['rows'] as &$row) {
+            $row['_context'] = array_fill_keys(self::$EXPORT_CONTEXT_COLS, '');
+            $row['_context']['sample_url'] = $baseUrl . '/samples/' . $this->userpkey . '/' . rawurlencode((string)$row['strabo_internal_id']);
+            $ids[] = (string)$row['strabo_internal_id'];
+        }
+        unset($row);
+        if (!$ids || $this->neodb === null) return;
+
+        $links = $this->db->get_results_prepared(
+            "SELECT sample_id, reference_id, reference_userpkey
+               FROM strabosamples.sample_subsystem_links
+              WHERE subsystem = 'field' AND sample_userpkey = $1 AND sample_id = ANY($2::text[])
+              ORDER BY sample_id, reference_id",
+            array($this->userpkey, self::pgTextArray($ids))
+        );
+        if (!is_array($links) || !$links) return;
+
+        // Spots to look up: "ownerpkey,spotid" (digits only, so safe in Cypher)
+        $pairs = array();
+        foreach ($links as $l) {
+            if (ctype_digit((string)$l->reference_id)) {
+                $pairs[(int)$l->reference_userpkey . ',' . $l->reference_id] = true;
+            }
+        }
+        $spots = array();      // "owner,spot" => {project_key, project, dataset, name}
+        $projects = array();   // owner => project id => true
+        foreach (array_chunk(array_keys($pairs), 500) as $chunk) {
+            try {
+                $found = $this->neodb->get_results(
+                    "UNWIND [[" . implode('],[', $chunk) . "]] AS pr
+                     MATCH (u:User {userpkey: pr[0]})-[:HAS_PROJECT]->(p:Project)-[:HAS_DATASET]->(d:Dataset)-[:HAS_SPOT]->(s:Spot {id: pr[1]})
+                     RETURN pr[0] AS upk, toString(pr[1]) AS sid, toString(p.id) AS pid,
+                            coalesce(p.desc_project_name, p.name, '') AS project_name,
+                            coalesce(d.name, '') AS dataset_name,
+                            coalesce(toString(s.name), '') AS spot_name"
+                );
+                foreach ((is_array($found) ? $found : array()) as $f) {
+                    $upk = (int)$f->value('upk');
+                    $pid = (string)$f->value('pid');
+                    $spots[$upk . ',' . $f->value('sid')] = array(
+                        'project_key' => $upk . ',' . $pid,
+                        'project'     => trim((string)$f->value('project_name')),
+                        'dataset'     => trim((string)$f->value('dataset_name')),
+                        'name'        => trim((string)$f->value('spot_name')),
+                    );
+                    if (ctype_digit($pid)) $projects[$upk][$pid] = true;
+                }
+            } catch (\Throwable $e) {
+                $this->neodb->reconnect();   // a failed query leaves the Bolt connection unusable
+            }
+        }
+
+        // The tag list of each project met, read once per project (it can be large).
+        $projectTags = array();   // "owner,project" => decoded json_tags
+        foreach ($projects as $upk => $pids) {
+            foreach (array_chunk(array_keys($pids), 50) as $chunk) {
+                try {
+                    $found = $this->neodb->get_results(
+                        "MATCH (u:User {userpkey: " . (int)$upk . "})-[:HAS_PROJECT]->(p:Project)
+                         WHERE p.id IN [" . implode(',', $chunk) . "]
+                         RETURN toString(p.id) AS pid, substring(toString(p.json_tags), 0, 1000000) AS json_tags"
+                    );
+                    foreach ((is_array($found) ? $found : array()) as $f) {
+                        $projectTags[(int)$upk . ',' . $f->value('pid')] = json_decode((string)$f->value('json_tags'), true);
+                    }
+                } catch (\Throwable $e) {
+                    $this->neodb->reconnect();
+                }
+            }
+        }
+
+        // sample id => column => value => true (each value once, in link order)
+        $bySample = array();
+        foreach ($links as $l) {
+            $k = (int)$l->reference_userpkey . ',' . $l->reference_id;
+            if (!isset($spots[$k])) continue;   // the spot is no longer in the graph
+            $sp = $spots[$k];
+            $c = &$bySample[(string)$l->sample_id];
+            if ($sp['project'] !== '') $c['field_project'][$sp['project']] = true;
+            if ($sp['dataset'] !== '') $c['field_dataset'][$sp['dataset']] = true;
+            $c['field_spot_id'][(string)$l->reference_id] = true;
+            if ($sp['name'] !== '') $c['field_spot_name'][$sp['name']] = true;
+            $all = isset($projectTags[$sp['project_key']]) ? $projectTags[$sp['project_key']] : null;
+            foreach (samples_field_tags_on_spot($all, $l->reference_id) as $t) {
+                $c['field_tags'][$t['name']] = true;
+            }
+            unset($c);
+        }
+        foreach ($export['rows'] as &$row) {
+            $sid = (string)$row['strabo_internal_id'];
+            if (!isset($bySample[$sid])) continue;
+            foreach ($bySample[$sid] as $col => $vals) {
+                $row['_context'][$col] = implode('; ', array_map('strval', array_keys($vals)));
+            }
+        }
+        unset($row);
+    }
+
     /** PHP string list -> PostgreSQL text[] literal for a $n::text[] parameter. */
     public static function pgTextArray(array $values)
     {
@@ -1124,6 +1251,21 @@ class SampleTabularService
             '- CSV files are accepted too (UTF-8 recommended). The Vocabulary and',
             '  Instructions sheets are only advisory — only the Data sheet is read.',
         );
+        if (!$isTemplate) {
+            // An export also explains its read-only columns, before CUSTOM COLUMNS.
+            array_splice($lines, array_search('CUSTOM COLUMNS', $lines), 0, array(
+                'READ-ONLY EXPORT COLUMNS (ignored when you upload the file)',
+                'linked_systems       The Strabo systems the sample is used in.',
+                'modified_at          When the sample last changed.',
+                'sample_url           The address of the sample\'s page on StraboSpot.',
+                'field_project, field_dataset, field_spot_id, field_spot_name',
+                '                     Where the sample sits in StraboField, when it is linked',
+                '                     to a spot. A sample on several spots lists each one,',
+                '                     separated by "; ".',
+                'field_tags           The StraboField tags on that spot.',
+                '',
+            ));
+        }
         $ir = 1;
         foreach ($lines as $line) { $instr->setCellValue('A' . $ir++, $line); }
         $instr->getColumnDimension('A')->setWidth(90);
