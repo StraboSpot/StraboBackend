@@ -29,6 +29,8 @@
  * @link       https://strabospot.org
  */
 
+require_once dirname(dirname(__DIR__)) . '/includes/straboClasses/sample_list_entries.php';
+
 if (!function_exists('samples_field_card')) {
 
     /** Photos listed on one card; the count still tells the whole number. */
@@ -137,7 +139,19 @@ if (!function_exists('samples_field_card')) {
             );
         }
 
+        // StraboField names a sample's own spot after the sample, so "where the sample was
+        // collected" is the spot it sits under (the Field Sample List's parent rule). A sample
+        // spot under no spot keeps its own name.
         $name = _samples_field_card_text($get('name'));
+        if ((string)$get('isSample') === '1') {
+            try {
+                $parents = sample_list_parent_names($neodb, $spotUserpkey, array((string)$spotId));
+                $parent = isset($parents[(string)$spotId]) ? _samples_field_card_text($parents[(string)$spotId]) : null;
+                if ($parent !== null && $parent !== '') $name = $parent;
+            } catch (\Throwable $e) {
+                $neodb->reconnect();
+            }
+        }
         return array(
             'spot' => array(
                 'id'            => (string)$spotId,
