@@ -41,7 +41,7 @@ $OWNER = 94890; $FRIEND = 94891;
 $U = array($OWNER, $FRIEND);
 $NEO_MIN = 977989000000001; $NEO_MAX = 977989000000099;
 $P1 = 977989000000001; $D1 = 977989000000002; $D2 = 977989000000003;
-$S1 = 977989000000011; $S2 = 977989000000012; $S3 = 977989000000013; $SGONE = 977989000000019;
+$S1 = 977989000000011; $S2 = 977989000000012; $S3 = 977989000000013; $SNEST = 977989000000014; $SPARENT = 977989000000015; $SALONE = 977989000000016; $SGONE = 977989000000019;
 $P2 = 977989000000021; $D3 = 977989000000022; $S4 = 977989000000023;
 $FEAT = 977989000000031;
 $sessionFiles = array(); $tmpFiles = array();
@@ -133,6 +133,7 @@ $tags1 = array(
 	array('id' => 3, 'name' => 'Float', 'type' => 'other', 'spots' => array($S1, $S2)),
 	array('id' => 4, 'name' => 'Elsewhere', 'type' => 'other', 'spots' => array(977989000000098)),
 	array('id' => 5, 'type' => 'other', 'spots' => array($S3)),
+	array('id' => 6, 'name' => 'On the sample spot', 'type' => 'other', 'spots' => array($SNEST)),
 );
 $tags2 = array(array('id' => 9, 'name' => 'Friend; tag, "quoted"', 'type' => 'other', 'spots' => array($S4)));
 $q = function ($s) { return str_replace(array('\\', "'"), array('\\\\', "\\'"), $s); };
@@ -147,6 +148,14 @@ $neodb->query("MATCH (u:User {userpkey: $OWNER})
 	CREATE (s3:Spot {id: $S3, userpkey: $OWNER, name: 42})
 	CREATE (u)-[:HAS_PROJECT]->(p) CREATE (p)-[:HAS_DATASET]->(d1) CREATE (p)-[:HAS_DATASET]->(d2)
 	CREATE (d1)-[:HAS_SPOT]->(s1) CREATE (d2)-[:HAS_SPOT]->(s2) CREATE (d1)-[:HAS_SPOT]->(s3)");
+// StraboField makes a sample its own spot, named after the sample; the spot it was collected at
+// keeps a stub of it (Ellen Nelson 2026-12-07: the export named the sample, not the site).
+// "Site01-01" sits under "Site01" (in the other dataset); "Loose-1" is a sample spot under no spot.
+$neodb->query("MATCH (d1:Dataset {id: $D1}), (d2:Dataset {id: $D2})
+	CREATE (n:Spot {id: $SNEST, userpkey: $OWNER, name: 'Site01-01', isSample: 1, json_samples: '[{\"id\":$SNEST,\"sample_id_name\":\"Site01-01\"}]'})
+	CREATE (par:Spot {id: $SPARENT, userpkey: $OWNER, name: 'Site01', json_samples: '[{\"id\":$SNEST}]'})
+	CREATE (a:Spot {id: $SALONE, userpkey: $OWNER, name: 'Loose-1', isSample: 1, json_samples: '[{\"id\":$SALONE,\"sample_id_name\":\"Loose-1\"}]'})
+	CREATE (d1)-[:HAS_SPOT]->(n) CREATE (d2)-[:HAS_SPOT]->(par) CREATE (d1)-[:HAS_SPOT]->(a)");
 // The friend's project holds a spot that one of the owner's samples sits on (a shared project).
 $neodb->query("MATCH (u:User {userpkey: $FRIEND})
 	CREATE (p:Project {id: $P2, userpkey: $FRIEND, desc_project_name: 'Friend Project', json_tags: '" . $q(json_encode($tags2)) . "'})
@@ -161,6 +170,10 @@ mkSample('ectx-shared', $OWNER, 'A-4');     // on a spot in the friend's project
 mkSample('ectx-gone', $OWNER, 'A-5');       // its spot is no longer in the graph
 mkSample('ectx plain/1', $OWNER, 'A-6');    // no Field link; an id that needs encoding
 mkSample('ectx-theirs', $FRIEND, 'B-1');    // the friend's own sample on spot 4
+mkSample('ectx-nested', $OWNER, 'Site01-01');  // its own sample spot, under the spot "Site01"
+mkSample('ectx-alone', $OWNER, 'Loose-1');     // its own sample spot, under no spot
+mkLink('ectx-nested', $OWNER, $SNEST, $OWNER);
+mkLink('ectx-alone', $OWNER, $SALONE, $OWNER);
 mkLink('ectx-one', $OWNER, $S1, $OWNER);
 mkLink('ectx-two', $OWNER, $S1, $OWNER);
 mkLink('ectx-two', $OWNER, $S2, $OWNER);
@@ -207,7 +220,7 @@ $CTX = array('sample_url', 'field_project', 'field_dataset', 'field_spot_name', 
 section('1. the CSV export');
 list($code, $csv) = http('/samples_tabular_download.php?what=export&format=csv', $sOwner);
 $x = readCsv($csv);
-check('the export arrives with the owner\'s six samples', $code === 200 && count($x['rows']) === 6, array($code, array_keys($x['rows'])));
+check('the export arrives with the owner\'s eight samples', $code === 200 && count($x['rows']) === 8, array($code, array_keys($x['rows'])));
 $h = $x['headers'];
 $at = array_search('modified_at', $h);
 check('the seven context columns follow modified_at, in order, before the custom columns',
@@ -237,6 +250,11 @@ check('a sample whose spot is gone from the graph: the address only',
 $r = isset($x['rows']['ectx plain/1']) ? $x['rows']['ectx plain/1'] : array_fill_keys($h, null);
 check('a sample with no Field link: the address (id encoded), the Field columns empty',
 	$r['sample_url'] === "http://localhost/samples/$OWNER/ectx%20plain%2F1" && $r['field_project'] === '' && $r['field_spot_name'] === '' && $r['field_tags'] === '', $r);
+$r = isset($x['rows']['ectx-nested']) ? $x['rows']['ectx-nested'] : array_fill_keys($h, null);
+check('a sample that is its own spot: the spot name is the spot it sits under, not its own name', $r['field_spot_name'] === 'Site01', $r);
+check('its dataset and tags stay those of the sample\'s own spot', $r['field_dataset'] === 'Week one' && $r['field_tags'] === 'On the sample spot' && $r['field_project'] === 'Sage Hen Mapping', $r);
+$r = isset($x['rows']['ectx-alone']) ? $x['rows']['ectx-alone'] : array_fill_keys($h, null);
+check('a sample spot under no spot keeps its own name', $r['field_spot_name'] === 'Loose-1', $r);
 section('1b. StraboMicro and StraboExperimental project names');
 $g = function ($id, $col) use ($x) { return $x['rows'][$id][$col] ?? null; };
 check('a sample in the exporter\'s own private Micro and Experimental projects carries both names (and its Field columns)',
@@ -330,7 +348,7 @@ foreach (array('xlsx' => $xp, 'csv' => null) as $kind => $path) {
 	check("$kind: the file reads", !empty($parsed['ok']), $parsed['error'] ?? null);
 	check("$kind: the context columns are not offered as custom fields (only lab_code is)", ($parsed['custom_headers'] ?? null) === array('lab_code'), $parsed['custom_headers'] ?? null);
 	$plan = $svc->plan($parsed, array('custom_columns' => array('lab_code' => 'import')));
-	check("$kind: the plan is clean and changes no sample", $plan['clean'] === true && $plan['counts']['noop'] === 6 && $plan['counts']['create'] === 0 && $plan['counts']['update'] === 0, $plan['counts']);
+	check("$kind: the plan is clean and changes no sample", $plan['clean'] === true && $plan['counts']['noop'] === 8 && $plan['counts']['create'] === 0 && $plan['counts']['update'] === 0, $plan['counts']);
 }
 $cd = $db->get_var_prepared("SELECT custom_data::text FROM strabosamples.samples WHERE id = 'ectx-one' AND userpkey = $1", array($OWNER));
 check('the sample\'s custom fields are as before', json_decode($cd, true) === array('lab_code' => 'L-17'), $cd);

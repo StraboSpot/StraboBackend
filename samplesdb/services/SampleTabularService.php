@@ -47,6 +47,7 @@ require_once __DIR__ . '/StraboSamplesService.php';
 require_once __DIR__ . '/../lib/vocab.php';
 require_once __DIR__ . '/../lib/field_card.php';
 require_once __DIR__ . '/../lib/external_links.php';
+require_once dirname(dirname(__DIR__)) . '/includes/straboClasses/sample_list_entries.php';
 
 class SampleTabularService
 {
@@ -995,6 +996,7 @@ class SampleTabularService
         }
         $spots = array();      // "owner,spot" => {project_key, project, dataset, name}
         $projects = array();   // owner => project id => true
+        $sampleSpots = array();   // owner => id of a spot that is itself a sample => true
         foreach (array_chunk(array_keys($pairs), 500) as $chunk) {
             try {
                 $found = $this->neodb->get_results(
@@ -1003,7 +1005,8 @@ class SampleTabularService
                      RETURN pr[0] AS upk, toString(pr[1]) AS sid, toString(p.id) AS pid,
                             coalesce(p.desc_project_name, p.name, '') AS project_name,
                             coalesce(d.name, '') AS dataset_name,
-                            coalesce(toString(s.name), '') AS spot_name"
+                            coalesce(toString(s.name), '') AS spot_name,
+                            toString(s.isSample) AS is_sample"
                 );
                 foreach ((is_array($found) ? $found : array()) as $f) {
                     $upk = (int)$f->value('upk');
@@ -1014,10 +1017,29 @@ class SampleTabularService
                         'dataset'     => trim((string)$f->value('dataset_name')),
                         'name'        => trim((string)$f->value('spot_name')),
                     );
+                    if (in_array((string)$f->value('is_sample'), array('1', 'true'), true)) {
+                        $sampleSpots[$upk][(string)$f->value('sid')] = true;
+                    }
                     if (ctype_digit($pid)) $projects[$upk][$pid] = true;
                 }
             } catch (\Throwable $e) {
                 $this->neodb->reconnect();   // a failed query leaves the Bolt connection unusable
+            }
+        }
+
+        // StraboField names a sample's own spot after the sample, so the spot the sample
+        // was collected at is the PARENT spot, the one whose samples list holds it (same
+        // rule as the Field Sample List). A sample spot with no parent keeps its own name.
+        foreach ($sampleSpots as $upk => $ids) {
+            try {
+                $parents = sample_list_parent_names($this->neodb, (int)$upk, array_keys($ids));
+            } catch (\Throwable $e) {
+                $this->neodb->reconnect();
+                continue;
+            }
+            foreach ($parents as $sid => $parentName) {
+                $parentName = trim((string)$parentName);
+                if ($parentName !== '' && isset($spots[$upk . ',' . $sid])) $spots[$upk . ',' . $sid]['name'] = $parentName;
             }
         }
 
