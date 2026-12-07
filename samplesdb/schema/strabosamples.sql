@@ -70,6 +70,10 @@ CREATE TABLE strabosamples.samples (
   -- reads or writes this column.
   custom_data              JSONB,
 
+  -- Links to records in outside databases (MagIC, EarthChem, ...): a list of
+  -- {"name", "url"}, NULL when none. See schema/external_links.sql (2026-12-07).
+  external_links           JSONB,
+
   PRIMARY KEY (id, userpkey),
 
   -- Self-FK for the parent link. DEFERRABLE so cycles during a single migration

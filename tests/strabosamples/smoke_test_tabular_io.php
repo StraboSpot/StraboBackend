@@ -91,7 +91,7 @@ try {
     $parsedTpl = $svc->parseUpload($tplPath, 'template.xlsx');
     check("template re-parses ok",           !empty($parsedTpl['ok']));
     check("template has 0 data rows",        count($parsedTpl['rows']) === 0);
-    check("all 9 standard fields recognized", count($parsedTpl['fields_present']) === 9);
+    check("all 10 standard fields recognized", count($parsedTpl['fields_present']) === 10);
 
     // Read-only id column: Data sheet protection on, header locked, data
     // region unlocked by default (full reader — not setReadDataOnly — so

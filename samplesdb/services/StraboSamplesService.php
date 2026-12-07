@@ -23,6 +23,7 @@
 
 require_once __DIR__ . '/SampleCollabAuth.php';
 require_once __DIR__ . '/../../includes/UUID.php';
+require_once __DIR__ . '/../lib/external_links.php';
 
 
 class StraboSamplesService
@@ -364,7 +365,7 @@ class StraboSamplesService
                     s.display_sample_type, s.display_sample_purpose,
                     s.parent_sample_id, s.parent_userpkey,
                     s.field_data, s.micro_data, s.experimental_data,
-                    s.custom_data,
+                    s.custom_data, s.external_links,
                     s.created_at, s.created_by, s.modified_at, s.modified_by
                FROM strabosamples.samples s
               WHERE s.id = $1 AND s.userpkey = $2",
@@ -381,6 +382,8 @@ class StraboSamplesService
         $sample['micro_data']        = $this->decodeJson($row->micro_data);
         $sample['experimental_data'] = $this->decodeJson($row->experimental_data);
         $sample['custom_data']       = $this->decodeJson($row->custom_data);
+        // Links to outside databases: always a list ([] when none).
+        $sample['external_links']    = samples_external_links_stored($this->decodeJson($row->external_links));
 
         // Child tables
         $sample['composition']      = $this->fetchComposition($id, $ownerPkey);
@@ -1414,6 +1417,16 @@ class StraboSamplesService
         if ($badJsonb !== null) {
             return $badJsonb;
         }
+        $linksGiven = array_key_exists('external_links', $input);
+        $links = array();
+        if ($linksGiven) {
+            $norm = samples_external_links_normalize($input['external_links']);
+            if (empty($norm['ok'])) {
+                return array('ok' => false, 'error' => 'invalid_external_links',
+                             'detail' => array('index' => $norm['index'], 'reason' => $norm['reason']));
+            }
+            $links = $norm['links'];
+        }
 
         // Build column + value lists.
         $cols   = array('id', 'userpkey', 'created_by', 'modified_by');
@@ -1434,6 +1447,11 @@ class StraboSamplesService
                 $params[]       = $this->encodeJsonOrNull($input[$f]);
                 $placeholders[] = '$' . $idx++;
             }
+        }
+        if ($links) {
+            $cols[]         = 'external_links';
+            $params[]       = json_encode($links);
+            $placeholders[] = '$' . $idx++;
         }
         if ($parentSampleId !== null) {
             $cols[]   = 'parent_sample_id';   $params[] = $parentSampleId;
@@ -1457,6 +1475,9 @@ class StraboSamplesService
             if (array_key_exists($f, $input)) {
                 $initial[$f] = $input[$f];
             }
+        }
+        if ($links) {
+            $initial['external_links'] = samples_external_links_to_text($links);
         }
         if ($parentSampleId !== null) {
             $initial['parent_sample_id'] = $parentSampleId;
@@ -1508,7 +1529,19 @@ class StraboSamplesService
                 $jsonbUpdates[$f] = $input[$f];
             }
         }
-        if (empty($spineUpdates) && empty($jsonbUpdates)) {
+        // Links to outside databases: the whole list is replaced; an empty
+        // list (or null) removes them.
+        $linksGiven = array_key_exists('external_links', $input);
+        $links = array();
+        if ($linksGiven) {
+            $norm = samples_external_links_normalize($input['external_links']);
+            if (empty($norm['ok'])) {
+                return array('ok' => false, 'error' => 'invalid_external_links',
+                             'detail' => array('index' => $norm['index'], 'reason' => $norm['reason']));
+            }
+            $links = $norm['links'];
+        }
+        if (empty($spineUpdates) && empty($jsonbUpdates) && !$linksGiven) {
             return array('ok' => false, 'error' => 'no_writable_fields');
         }
 
@@ -1531,6 +1564,7 @@ class StraboSamplesService
 
         // Capture old values for changelog (only the fields we're about to change).
         $oldValuesNeeded = array_merge(array_keys($spineUpdates), array_keys($jsonbUpdates));
+        if ($linksGiven) $oldValuesNeeded[] = 'external_links::text AS external_links';
         $oldRow = $this->db->get_row_prepared(
             "SELECT " . implode(', ', $oldValuesNeeded) . "
                FROM strabosamples.samples WHERE id=$1 AND userpkey=$2",
@@ -1546,6 +1580,9 @@ class StraboSamplesService
         }
         foreach ($jsonbUpdates as $f => $v) {
             $setParts[] = "$f = \$$idx";  $params[] = $this->encodeJsonOrNull($v);  $idx++;
+        }
+        if ($linksGiven) {
+            $setParts[] = "external_links = \$$idx";  $params[] = $links ? json_encode($links) : null;  $idx++;
         }
         $setParts[] = "modified_at = now()";
         $setParts[] = "modified_by = \$$idx";  $params[] = $this->userpkey;  $idx++;
@@ -1571,6 +1608,15 @@ class StraboSamplesService
         foreach ($jsonbUpdates as $f => $v) {
             // JSONB diffs would be noisy; log presence + new value only.
             $changes[$f] = array('updated' => true);
+        }
+        if ($linksGiven) {
+            // Logged as the text a spreadsheet cell would hold, so the
+            // history reads "MagIC: https://..." on both sides.
+            $oldLinks = ($oldRow !== null && isset($oldRow->external_links)) ? samples_external_links_to_text($oldRow->external_links) : '';
+            $newLinks = samples_external_links_to_text($links);
+            if ($oldLinks !== $newLinks) {
+                $changes['external_links'] = array('old' => $oldLinks === '' ? null : $oldLinks, 'new' => $newLinks === '' ? null : $newLinks);
+            }
         }
         if (!empty($changes)) {
             $this->logChange($id, $ownerPkey, 'update', $changes);
@@ -2690,6 +2736,16 @@ class StraboSamplesService
             );
             $shared++;
         }
+
+        // Links to outside databases the person typed on the old row go
+        // along when the target has none of its own.
+        $this->db->prepare_query(
+            "UPDATE strabosamples.samples t SET external_links = f.external_links
+               FROM strabosamples.samples f
+              WHERE t.id=$1 AND t.userpkey=$2 AND f.id=$3 AND f.userpkey=$2
+                AND t.external_links IS NULL AND f.external_links IS NOT NULL",
+            array($toId, $ownerPkey, $fromId)
+        );
 
         $this->logChange($toId, $ownerPkey, 'field_link_adopted', array(
             'from_sample_id'       => $fromId,

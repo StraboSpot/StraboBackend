@@ -333,6 +333,7 @@ class SampleController extends MyController
             case 'already_accepted':
             case 'missing_required_field':
             case 'invalid_json_field':
+            case 'invalid_external_links':
                 header("Bad Request", true, 400);
                 break;
             case 'duplicate_id':

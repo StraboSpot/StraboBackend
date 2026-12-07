@@ -239,9 +239,9 @@ check('no em dash in the new code', $newCode !== '' && strpos($newCode, "\xE2\x8
 
 section('2. export selected');
 list($code, $csv) = http('/samples_tabular_download.php?what=export&format=csv', $sOwner);
-check('the plain export still holds all five own samples and not the shared one', $code === 200 && substr_count($csv, 'msel-') === 5 && strpos($csv, 'msel-theirs') === false, array($code, substr($csv, 0, 300)));
+check('the plain export still holds all five own samples and not the shared one', $code === 200 && preg_match_all('/^msel-/m', $csv) === 5 && strpos($csv, 'msel-theirs') === false, array($code, substr($csv, 0, 300)));
 list($code, $csv) = http('/samples_tabular_download.php?what=export&format=csv', $sOwner, null, array('ids' => json_encode(array('msel-field', 'msel-plain', 'msel-theirs', 'msel-far', 'no-such-sample'))));
-check('a posted selection: only the selected own samples', $code === 200 && strpos($csv, 'msel-field') !== false && strpos($csv, 'msel-plain') !== false && substr_count($csv, 'msel-') === 2, array($code, substr($csv, 0, 400)));
+check('a posted selection: only the selected own samples', $code === 200 && strpos($csv, 'msel-field') !== false && strpos($csv, 'msel-plain') !== false && preg_match_all('/^msel-/m', $csv) === 2, array($code, substr($csv, 0, 400)));
 check('the shared sample and the stranger\'s sample are not in it', strpos($csv, 'msel-theirs') === false && strpos($csv, 'msel-far') === false && strpos($csv, 'Far') === false);
 list($code, $csv0) = http('/samples_tabular_download.php?what=export&format=csv', $sOwner, null, array('ids' => json_encode(array('msel-far'))));
 check('a selection with none of the caller\'s own samples: the header row only', $code === 200 && strpos($csv0, 'msel-') === false && substr_count(trim($csv0), "\n") === 0, array($code, $csv0));

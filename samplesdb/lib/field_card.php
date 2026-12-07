@@ -113,22 +113,7 @@ if (!function_exists('samples_field_card')) {
         }
 
         // ---- Tags on the spot (they live in the project's json_tags). ----
-        $tags = array();
-        $allTags = json_decode((string)$rows[0]->value('json_tags'), true);
-        foreach (is_array($allTags) ? $allTags : array() as $t) {
-            if (!is_array($t)) continue;
-            $on = false;
-            if (isset($t['spots']) && is_array($t['spots'])) {
-                foreach ($t['spots'] as $sid) { if ((string)$sid === (string)$spotId) { $on = true; break; } }
-            }
-            if (!$on && isset($t['features']) && is_array($t['features']) && array_key_exists((string)$spotId, $t['features'])) $on = true;
-            if (!$on) continue;
-            $name = _samples_field_card_text(isset($t['name']) ? $t['name'] : null);
-            $tags[] = array(
-                'name' => $name !== null ? $name : 'Unnamed tag',
-                'type' => _samples_field_card_text(isset($t['type']) ? $t['type'] : null),
-            );
-        }
+        $tags = samples_field_tags_on_spot(json_decode((string)$rows[0]->value('json_tags'), true), $spotId);
 
         // ---- The owner's other samples from the same spot. ----
         $siblings = array();
@@ -180,6 +165,35 @@ if (!function_exists('samples_field_card')) {
     {
         if (is_string($raw)) $raw = json_decode($raw, true);
         return is_array($raw) ? $raw : array();
+    }
+
+    /**
+     * The project tags on one spot: a tag counts when the spot is in its
+     * spot list, or when one of the spot's features carries it. The Sample
+     * Overview card and the samples export both use this, so they agree.
+     *
+     * @param mixed      $allTags the project's decoded json_tags
+     * @param int|string $spotId
+     * @return array list of {name, type}
+     */
+    function samples_field_tags_on_spot($allTags, $spotId)
+    {
+        $tags = array();
+        foreach (is_array($allTags) ? $allTags : array() as $t) {
+            if (!is_array($t)) continue;
+            $on = false;
+            if (isset($t['spots']) && is_array($t['spots'])) {
+                foreach ($t['spots'] as $sid) { if ((string)$sid === (string)$spotId) { $on = true; break; } }
+            }
+            if (!$on && isset($t['features']) && is_array($t['features']) && array_key_exists((string)$spotId, $t['features'])) $on = true;
+            if (!$on) continue;
+            $name = _samples_field_card_text(isset($t['name']) ? $t['name'] : null);
+            $tags[] = array(
+                'name' => $name !== null ? $name : 'Unnamed tag',
+                'type' => _samples_field_card_text(isset($t['type']) ? $t['type'] : null),
+            );
+        }
+        return $tags;
     }
 
     /** Trimmed text or null. */
