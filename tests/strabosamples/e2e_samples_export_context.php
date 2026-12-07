@@ -8,7 +8,7 @@
  *                sample_url       the sample's page (/samples/{owner}/{id})
  *                field_project    } where the sample sits in StraboField, read live from the
  *                field_dataset    } graph; a sample on several spots lists each value once,
- *                field_spot_id    } joined by "; "
+ *                                 } joined by "; " (no spot id: Jason 2026-12-07)
  *                field_spot_name  }
  *                field_tags       the project tags on the spot, by the Sample Overview's rule
  *                                 (the tag lists the spot, or one of the spot's features)
@@ -202,7 +202,7 @@ $other('ectx-num', $OWNER, 'micro', 4, $FRIEND, array('project_strabo_id' => 'ec
 $other('ectx-num', $OWNER, 'experimental', $xPub, $FRIEND, array('experiment_uuid' => 'ectx-x-pub-run'));
 
 $sOwner = forgeSession($OWNER); $sFriend = forgeSession($FRIEND);
-$CTX = array('sample_url', 'field_project', 'field_dataset', 'field_spot_id', 'field_spot_name', 'field_tags', 'micro_project', 'experimental_project');
+$CTX = array('sample_url', 'field_project', 'field_dataset', 'field_spot_name', 'field_tags', 'micro_project', 'experimental_project');
 
 section('1. the CSV export');
 list($code, $csv) = http('/samples_tabular_download.php?what=export&format=csv', $sOwner);
@@ -210,29 +210,30 @@ $x = readCsv($csv);
 check('the export arrives with the owner\'s six samples', $code === 200 && count($x['rows']) === 6, array($code, array_keys($x['rows'])));
 $h = $x['headers'];
 $at = array_search('modified_at', $h);
-check('the eight context columns follow modified_at, in order, before the custom columns',
-	$at !== false && array_slice($h, $at + 1, 8) === $CTX && array_slice($h, $at + 9) === array('lab_code'), $h);
+check('the seven context columns follow modified_at, in order, before the custom columns',
+	$at !== false && array_slice($h, $at + 1, 7) === $CTX && array_slice($h, $at + 8) === array('lab_code'), $h);
+check('no spot id column', !in_array('field_spot_id', $h, true) && strpos($csv, (string)$S1) === false);
 check('the editable columns come first', array_slice($h, 0, 10) === array('strabo_internal_id', 'sample_id', 'igsn', 'material_type', 'sampling_purpose', 'description', 'notes', 'latitude', 'longitude', 'external_links'), $h);
 $r = isset($x['rows']['ectx-one']) ? $x['rows']['ectx-one'] : array_fill_keys($h, null);
 check('sample_url is the sample\'s page', $r['sample_url'] === "http://localhost/samples/$OWNER/ectx-one", $r['sample_url']);
-check('a sample on one spot: project, dataset, spot id and spot name',
-	$r['field_project'] === 'Sage Hen Mapping' && $r['field_dataset'] === 'Week one' && $r['field_spot_id'] === (string)$S1 && $r['field_spot_name'] === 'Outcrop 7', $r);
+check('a sample on one spot: project, dataset and spot name',
+	$r['field_project'] === 'Sage Hen Mapping' && $r['field_dataset'] === 'Week one' && $r['field_spot_name'] === 'Outcrop 7', $r);
 check('its tags: the ones that list the spot, not the tag of another spot', $r['field_tags'] === 'Big Rock; Float', $r['field_tags']);
 check('its custom field is still exported', $r['lab_code'] === 'L-17', $r);
 $r = isset($x['rows']['ectx-two']) ? $x['rows']['ectx-two'] : array_fill_keys($h, null);
 check('a sample on two spots lists both spots and both datasets, the project once',
-	$r['field_project'] === 'Sage Hen Mapping' && $r['field_dataset'] === 'Week one; Week two' && $r['field_spot_id'] === "$S1; $S2" && $r['field_spot_name'] === 'Outcrop 7; Creek bend', $r);
+	$r['field_project'] === 'Sage Hen Mapping' && $r['field_dataset'] === 'Week one; Week two' && $r['field_spot_name'] === 'Outcrop 7; Creek bend', $r);
 check('its tags come from both spots, each once, a tag on a feature of the spot included', $r['field_tags'] === 'Big Rock; Float; Fold hinge', $r['field_tags']);
 $r = isset($x['rows']['ectx-num']) ? $x['rows']['ectx-num'] : array_fill_keys($h, null);
-check('a spot named with a number', $r['field_spot_name'] === '42' && $r['field_spot_id'] === (string)$S3, $r);
+check('a spot named with a number', $r['field_spot_name'] === '42', $r);
 check('a tag without a name reads as on the sample page', $r['field_tags'] === 'Unnamed tag', $r['field_tags']);
 $r = isset($x['rows']['ectx-shared']) ? $x['rows']['ectx-shared'] : array_fill_keys($h, null);
 check('a sample on a spot in another account\'s project: that project\'s names',
-	$r['field_project'] === 'Friend Project' && $r['field_dataset'] === 'Shared set' && $r['field_spot_id'] === (string)$S4 && $r['field_spot_name'] === 'Their spot', $r);
+	$r['field_project'] === 'Friend Project' && $r['field_dataset'] === 'Shared set' && $r['field_spot_name'] === 'Their spot', $r);
 check('and that project\'s tag, punctuation kept', $r['field_tags'] === 'Friend; tag, "quoted"', $r['field_tags']);
 $r = isset($x['rows']['ectx-gone']) ? $x['rows']['ectx-gone'] : array_fill_keys($h, null);
 check('a sample whose spot is gone from the graph: the address only',
-	$r['sample_url'] === "http://localhost/samples/$OWNER/ectx-gone" && $r['field_project'] === '' && $r['field_dataset'] === '' && $r['field_spot_id'] === '' && $r['field_spot_name'] === '' && $r['field_tags'] === '', $r);
+	$r['sample_url'] === "http://localhost/samples/$OWNER/ectx-gone" && $r['field_project'] === '' && $r['field_dataset'] === '' && $r['field_spot_name'] === '' && $r['field_tags'] === '', $r);
 $r = isset($x['rows']['ectx plain/1']) ? $x['rows']['ectx plain/1'] : array_fill_keys($h, null);
 check('a sample with no Field link: the address (id encoded), the Field columns empty',
 	$r['sample_url'] === "http://localhost/samples/$OWNER/ectx%20plain%2F1" && $r['field_project'] === '' && $r['field_spot_name'] === '' && $r['field_tags'] === '', $r);
@@ -279,7 +280,7 @@ list($code, $csvS) = http('/samples_tabular_download.php?what=export&format=csv'
 $xs = readCsv($csvS);
 $sel = array_keys($xs['rows']); sort($sel);
 check('only the two selected own samples', $code === 200 && $sel === array('ectx plain/1', 'ectx-two'), $sel);
-check('with the same context columns and values', array_slice($xs['headers'], array_search('modified_at', $xs['headers']) + 1, 8) === $CTX
+check('with the same context columns and values', array_slice($xs['headers'], array_search('modified_at', $xs['headers']) + 1, 7) === $CTX
 	&& array_intersect_key($xs['rows']['ectx-two'] ?? array(), array_flip($CTX)) === array_intersect_key($x['rows']['ectx-two'], array_flip($CTX)), $xs['rows']['ectx-two'] ?? null);
 
 section('4. the spreadsheet');

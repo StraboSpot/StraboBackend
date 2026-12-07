@@ -130,10 +130,13 @@ class SampleTabularService
      * the sample's page, then where it sits in StraboField (project,
      * dataset, spot) and the project tags on that spot, then the
      * StraboMicro and StraboExperimental projects it is used in. Filled
-     * in by addExportContext(); ignored on import.
+     * in by addExportContext(); ignored on import. No spot id here
+     * (Jason 2026-12-07: a number nobody reading the sheet can use); the
+     * Export Builder's sample list keeps its own field_spot_id, beside
+     * the spot files it joins to.
      */
     public static $EXPORT_CONTEXT_COLS = array(
-        'sample_url', 'field_project', 'field_dataset', 'field_spot_id', 'field_spot_name', 'field_tags',
+        'sample_url', 'field_project', 'field_dataset', 'field_spot_name', 'field_tags',
         'micro_project', 'experimental_project',
     );
 
@@ -912,8 +915,8 @@ class SampleTabularService
     /**
      * Fills $export['rows'][n]['_context'] for the My Samples export
      * (self::$EXPORT_CONTEXT_COLS): the sample's page address, and for a
-     * sample linked to StraboField spots the project, dataset, spot id,
-     * spot name and the project tags on the spot. Names and tags are read
+     * sample linked to StraboField spots the project, dataset, spot name
+     * and the project tags on the spot. Names and tags are read
      * live from the graph (the link rows keep only ids). A sample on
      * several spots lists each value once, joined by "; ". Then the names
      * of the StraboMicro and StraboExperimental projects the sample is
@@ -1046,7 +1049,6 @@ class SampleTabularService
             $c = &$bySample[(string)$l->sample_id];
             if ($sp['project'] !== '') $c['field_project'][$sp['project']] = true;
             if ($sp['dataset'] !== '') $c['field_dataset'][$sp['dataset']] = true;
-            $c['field_spot_id'][(string)$l->reference_id] = true;
             if ($sp['name'] !== '') $c['field_spot_name'][$sp['name']] = true;
             $all = isset($projectTags[$sp['project_key']]) ? $projectTags[$sp['project_key']] : null;
             foreach (samples_field_tags_on_spot($all, $l->reference_id) as $t) {
@@ -1332,21 +1334,33 @@ class SampleTabularService
             '  Instructions sheets are only advisory — only the Data sheet is read.',
         );
         if (!$isTemplate) {
-            // An export also explains its read-only columns, before CUSTOM COLUMNS.
-            array_splice($lines, array_search('CUSTOM COLUMNS', $lines), 0, array(
+            // An export also explains the read-only columns it holds, before CUSTOM COLUMNS.
+            $fieldCols = array_values(array_intersect(array('field_project', 'field_dataset', 'field_spot_id', 'field_spot_name'), $contextCols));
+            $readOnly = array(
                 'READ-ONLY EXPORT COLUMNS (ignored when you upload the file)',
                 'linked_systems       The Strabo systems the sample is used in.',
                 'modified_at          When the sample last changed.',
-                'sample_url           The address of the sample\'s page on StraboSpot.',
-                'field_project, field_dataset, field_spot_id, field_spot_name',
-                '                     Where the sample sits in StraboField, when it is linked',
-                '                     to a spot. A sample on several spots lists each one,',
-                '                     separated by "; ".',
-                'field_tags           The StraboField tags on that spot.',
-                'micro_project        The StraboMicro projects the sample is used in.',
-                'experimental_project The StraboExperimental projects the sample is used in.',
-                '',
-            ));
+            );
+            if (in_array('sample_url', $contextCols)) {
+                $readOnly[] = 'sample_url           The address of the sample\'s page on StraboSpot.';
+            }
+            if ($fieldCols) {
+                $readOnly[] = implode(', ', $fieldCols);
+                $readOnly[] = '                     Where the sample sits in StraboField, when it is linked';
+                $readOnly[] = '                     to a spot. A sample on several spots lists each one,';
+                $readOnly[] = '                     separated by "; ".';
+            }
+            if (in_array('field_tags', $contextCols)) {
+                $readOnly[] = 'field_tags           The StraboField tags on that spot.';
+            }
+            if (in_array('micro_project', $contextCols)) {
+                $readOnly[] = 'micro_project        The StraboMicro projects the sample is used in.';
+            }
+            if (in_array('experimental_project', $contextCols)) {
+                $readOnly[] = 'experimental_project The StraboExperimental projects the sample is used in.';
+            }
+            $readOnly[] = '';
+            array_splice($lines, array_search('CUSTOM COLUMNS', $lines), 0, $readOnly);
         }
         $ir = 1;
         foreach ($lines as $line) { $instr->setCellValue('A' . $ir++, $line); }
