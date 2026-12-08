@@ -1840,10 +1840,13 @@ if($step === 'accounts'){
 <?php }else{ ?>
 				<div class="fc-field">
 					<label for="fcTemplate">Username template</label>
-					<input type="text" name="username_template" id="fcTemplate" maxlength="60" autocomplete="off"
-						value="<?php echo htmlspecialchars($template); ?>" placeholder="e.g. ku_camp27_{n}">
-					<div class="fc-hint">Put <code>{n}</code> where the account number goes:
-						<code>ku_camp27_{n}</code> gives ku_camp27_1, ku_camp27_2 and so on.
+					<input type="text" name="username_template" id="fcTemplate" class="fc-template" maxlength="60" autocomplete="off"
+						autocapitalize="off" spellcheck="false"
+						value="<?php echo htmlspecialchars($template); ?>" placeholder="ku_camp27_{n}">
+					<div class="fc-hint">Type <code>{n}</code> where the account number goes. Those are
+						<strong>curly brackets</strong>, not parentheses.
+						<div class="fc-example"><code>ku_camp27_{n}</code> <span>gives</span> <code>ku_camp27_1</code>
+							<code>ku_camp27_2</code> <code>ku_camp27_3</code> <span>and so on.</span></div>
 						Include your school and the year so the names are yours alone.</div>
 				</div>
 <?php } ?>
@@ -2085,7 +2088,16 @@ if($step === 'accounts'){
 					});
 			}
 			function later(){ clearTimeout(timer); timer = setTimeout(preview, 300); }
-			if(tpl.type !== 'hidden') tpl.addEventListener('input', later);
+			// (n), [n] and <n> become {n} as they are typed: the curly brackets are easy to misread.
+			// Same length, so the caret stays where it was. The server does the same.
+			function curly(){
+				var fixed = tpl.value.replace(/[(\[<]n[)\]>]/gi, '{n}');
+				if(fixed === tpl.value) return;
+				var at = tpl.selectionStart;
+				tpl.value = fixed;
+				try{ tpl.setSelectionRange(at, at); }catch(e){}
+			}
+			if(tpl.type !== 'hidden') tpl.addEventListener('input', function(){ curly(); later(); });
 			count.addEventListener('input', later);
 			preview();
 		})();
