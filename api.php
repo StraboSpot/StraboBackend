@@ -3003,6 +3003,9 @@ File content of image is returned.
 }
 </pre>
 </div>
+		<p>The list holds every image of the project: the images on its spots and the images on its memos (reports).
+		<code class="literal">modified_timestamp</code> is the value sent with the image's upload; a later upload of the same image replaces it.
+		It is <code class="literal">null</code> for an image whose file has not been uploaded yet.</p>
 	</div>
 
 <!-- ******************************************************************************** -->
