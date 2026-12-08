@@ -3271,7 +3271,12 @@ class StraboSpot
 		** deprecated, but leaving in. JMA 02/23/2016
 		*******************************************************
 		*/
-		$imagesha1 = sha1_file($imagefiletmp_name);
+		// An upload that arrives without its file (no image_file part, or one PHP refused for its
+		// size) has no path: sha1_file("") throws on PHP 8, a 500 where "No image file provided" was meant.
+		if($imagefiletmp_name == "" || !is_file($imagefiletmp_name)){
+			$imagefiletmp_name = "";
+		}
+		$imagesha1 = $imagefiletmp_name != "" ? sha1_file($imagefiletmp_name) : "";
 
 		$error="";
 

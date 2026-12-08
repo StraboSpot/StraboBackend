@@ -171,6 +171,19 @@ $db->prepare_query("UPDATE collaborators SET disabled = true WHERE strabo_projec
 upload('editor', $I(7));
 ok(nodeOf($I(7), $owner)['f'] === '', "halted editor upload leaves the owner's node alone");
 
+section("7. an upload that arrives without its file, or without an id (2026-12-08: a 500 on prod)");
+list($c, $j, $raw) = api('POST', 'image', 'owner', null, array('id' => (string)$I(20), 'modified_timestamp' => (string)(time() * 1000)));
+ok($c == 400 && is_array($j) && strpos((string)$j['Error'], 'No image file provided') !== false, "no file part: 400 and 'No image file provided' (HTTP $c, " . substr($raw, 0, 120) . ")");
+ok(count(nodes($I(20))) == 0, "no Image node was made for it");
+list($c, $j, $raw) = api('POST', 'image', 'owner', null, array('modified_timestamp' => (string)(time() * 1000)));
+ok($c == 400 && is_array($j) && strpos((string)$j['Error'], 'No image file provided') !== false && strpos((string)$j['Error'], 'ID must be provided') !== false, "no file and no id: 400, both said (HTTP $c)");
+list($c, $j, $raw) = api('POST', 'image', 'owner', null, array('modified_timestamp' => (string)(time() * 1000), 'image_file' => new CURLFile($tmpimg, 'image/jpeg', "photo_noid.jpg")));
+ok($c == 400 && is_array($j) && strpos((string)$j['Error'], 'ID must be provided') !== false, "a file without an id: 400 and 'ID must be provided' (HTTP $c)");
+list($c, $j, $raw) = api('POST', 'image', 'owner', null, array('id' => (string)$I(20), 'modified_timestamp' => (string)(time() * 1000), 'other_name' => new CURLFile($tmpimg, 'image/jpeg', "photo_x.jpg")));
+ok($c == 400 && count(nodes($I(20))) == 0, "the file under another field name: 400, nothing kept (HTTP $c)");
+list($c, $j) = upload('owner', $I(20));
+ok($c == 201 && is_array($j) && $j['id'] == $I(20) && nodeOf($I(20), $owner)['file'], "the same id with its file: 201 and the file is kept (HTTP $c)");
+
 } finally {
 	section("cleanup");
 	$pks = implode(',', array_map(function($u){ return (int)$u['pk']; }, $users));
