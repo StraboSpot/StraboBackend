@@ -225,6 +225,32 @@ check('spots without samples: job done with a warning, no sample file, geojson s
 check('no xlsx without csv flag', !in_array('samples.csv', $zl, true));
 check('worker left no workspaces', count(glob(rtrim($cfg['work_root'], '/') . '/*', GLOB_ONLYDIR)) === 0);
 
+// ------------------------------------------------------------------ 3. a sample that is its own spot
+// StraboField names a sample's own spot after the sample; the spot it was collected at keeps a stub
+// of it. field_spot_name is that spot (Ellen Nelson 2026-12-07), also when it is outside the export.
+$S6 = 945613006; $S7 = 945613007; $S8 = 945613008; $SF = '945615006'; $SG = '945615007';
+spot($DS_A, $S6, 'Nest-1', 'POINT (-118.25 34.06)');
+spot($DS_B, $S7, 'Site Parent', 'POINT (-118.25 34.06)');
+spot($DS_A, $S8, 'Loose-1', 'POINT (-118.25 34.07)');
+$neodb->query("MATCH (s:Spot {id: $S6, userpkey: $OWNER}) SET s.isSample = 1, s.json_samples = '[{\"id\":$S6,\"sample_id_name\":\"Nest-1\"}]'");
+$neodb->query("MATCH (s:Spot {id: $S7, userpkey: $OWNER}) SET s.json_samples = '[{\"id\":$S6}]'");
+$neodb->query("MATCH (s:Spot {id: $S8, userpkey: $OWNER}) SET s.isSample = 1, s.json_samples = '[{\"id\":$S8,\"sample_id_name\":\"Loose-1\"}]'");
+foreach (array($S6, $S7, $S8) as $sid) StraboSearchSync::touchSpot($db, $neodb, $sid, $OWNER);
+sample($SF, $OWNER, 'Nest-1'); sample($SG, $OWNER, 'Loose-1');
+slink($SF, $OWNER, 'field', $S6, $OWNER, $DS_A);
+slink($SG, $OWNER, 'field', $S8, $OWNER, $DS_A);
+$j = run_job($svc, array('v' => 1, 'plugin' => 'field', 'scope' => array('projects' => array(array('id' => (string)$P1, 'owner' => $OWNER)),
+	'datasets' => array(array('id' => (string)$DS_A, 'project_id' => (string)$P1, 'owner' => $OWNER))), 'formats' => array('sample_list'), 'layout' => 'merged', 'sample_list_csv' => true), 'sample spots');
+$rows = $j['status'] === 'done' ? csv_rows(ejt_zip_read($j, 'samples.csv')) : array();
+$byName = array(); foreach ($rows as $r) $byName[$r['sample_id']] = $r;
+check('sample spot: job done, both samples listed', $j['status'] === 'done' && isset($byName['Nest-1']) && isset($byName['Loose-1']), $j['status'] . ' ' . $j['error_text'] . ' ' . json_encode(names_of($rows)));
+check('sample spot under a spot: the spot name is the spot it sits under (which is in another dataset, outside this export)',
+	isset($byName['Nest-1']) && $byName['Nest-1']['field_spot_name'] === 'Site Parent', json_encode($byName['Nest-1'] ?? null));
+check('its spot id and dataset stay those of the sample\'s own spot', isset($byName['Nest-1']) && $byName['Nest-1']['field_spot_id'] === (string)$S6 && $byName['Nest-1']['field_dataset'] === 'Alpha Dataset');
+check('a sample spot under no spot keeps its own name', isset($byName['Loose-1']) && $byName['Loose-1']['field_spot_name'] === 'Loose-1' && $byName['Loose-1']['field_spot_id'] === (string)$S8);
+check('a sample inside a normal spot is named as before', isset($byName['Alpha Sample']) && $byName['Alpha Sample']['field_spot_name'] === 'Spot One');
+check('no warning about the lookup', strpos((string)ejt_zip_read($j, 'README.txt'), 'could not be looked up') === false);
+
 // ------------------------------------------------------------------ cleanup
 cleanup();
 check('zero residue', (int)$neodb->query("MATCH (u:User {userpkey: $OWNER}) RETURN count(u) AS c")[0]->value('c') === 0

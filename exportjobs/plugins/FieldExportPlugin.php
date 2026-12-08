@@ -81,6 +81,7 @@ class FieldExportPlugin implements ExportPlugin
 		require_once dirname(__DIR__, 2) . '/db/strabospotclass.php';
 		require_once dirname(__DIR__, 2) . '/includes/straboClasses/straboOutputClass.php';
 		require_once dirname(__DIR__, 2) . '/samplesdb/services/SampleTabularService.php';
+		require_once dirname(__DIR__, 2) . '/includes/straboClasses/sample_list_entries.php';
 	}
 
 	public function key() { return 'field'; }
@@ -363,7 +364,7 @@ class FieldExportPlugin implements ExportPlugin
 	}
 
 	/**
-	 * spot id => {ds: dataset id, name} for the project's final ids, anchored
+	 * spot id => {ds: dataset id, name, sample: the spot is itself a sample} for the project's final ids, anchored
 	 * through the owner's User node (ids are not unique across accounts).
 	 */
 	private function spotMap(array $sc)
@@ -375,10 +376,11 @@ class FieldExportPlugin implements ExportPlugin
 				"MATCH (u:User {userpkey: " . (int)$sc['owner'] . "})-[:HAS_PROJECT]->(p:Project {id: " . (int)$sc['project_id'] . "})
 				 -[:HAS_DATASET]->(d:Dataset)-[:HAS_SPOT]->(s:Spot)
 				 WHERE s.id IN [" . implode(',', $ids) . "]
-				 RETURN toString(s.id) AS sid, toString(d.id) AS did, s.name AS name");
+				 RETURN toString(s.id) AS sid, toString(d.id) AS did, s.name AS name, toString(s.isSample) AS is_sample");
 			if (!$rows) continue;
 			foreach ($rows as $r) {
-				$map[(string)$r->value('sid')] = array('ds' => (string)$r->value('did'), 'name' => (string)$r->value('name'));
+				$map[(string)$r->value('sid')] = array('ds' => (string)$r->value('did'), 'name' => (string)$r->value('name'),
+					'sample' => (string)$r->value('is_sample') === '1');
 			}
 		}
 		return $map;
@@ -409,20 +411,39 @@ class FieldExportPlugin implements ExportPlugin
 				if (isset($m['spot_map'][$sid]) && !in_array($m['spot_map'][$sid]['ds'], $want, true)) continue;
 				$ids[] = $sid;
 			}
+			$linkRows = array();
 			foreach (array_chunk($ids, $chunk) as $part) {
 				$rows = $this->db->get_results_prepared(
 					"SELECT sample_id, sample_userpkey, reference_id
 					   FROM strabosamples.sample_subsystem_links
 					  WHERE subsystem = 'field' AND reference_userpkey = $1 AND reference_id = ANY($2::text[])",
 					array((int)$m['owner'], SampleTabularService::pgTextArray($part)));
-				if (!is_array($rows)) continue;
-				foreach ($rows as $r) {
-					$sid = (string)$r->reference_id;
-					$sm = isset($m['spot_map'][$sid]) ? $m['spot_map'][$sid] : array('ds' => '', 'name' => '');
-					$dsName = $sm['ds'] !== '' && isset($m['dataset_names'][$sm['ds']]) ? $m['dataset_names'][$sm['ds']] : $sm['ds'];
-					$bySample[(int)$r->sample_userpkey][(string)$r->sample_id][] = array(
-						'spot_id' => $sid, 'spot_name' => $sm['name'], 'project' => $m['project_name'], 'dataset' => $dsName);
+				if (is_array($rows)) foreach ($rows as $r) $linkRows[] = $r;
+			}
+			// StraboField names a sample's own spot after the sample, so the spot NAME given for
+			// such a sample is the spot it sits under (the Field Sample List's parent rule; the
+			// parent may be outside this export). field_spot_id stays the linked spot's id, and a
+			// sample spot under no spot keeps its own name.
+			$sampleSpots = array();
+			foreach ($linkRows as $r) {
+				$sid = (string)$r->reference_id;
+				if (!empty($m['spot_map'][$sid]['sample'])) $sampleSpots[$sid] = true;
+			}
+			$parents = array();
+			if ($sampleSpots) {
+				try {
+					$parents = sample_list_parent_names($this->neodb, (int)$m['owner'], array_keys($sampleSpots));
+				} catch (\Throwable $e) {
+					$warnings[] = 'sample_list' . $label . ': the spots some samples sit under could not be looked up; those rows name the sample\'s own spot';
 				}
+			}
+			foreach ($linkRows as $r) {
+				$sid = (string)$r->reference_id;
+				$sm = isset($m['spot_map'][$sid]) ? $m['spot_map'][$sid] : array('ds' => '', 'name' => '');
+				$dsName = $sm['ds'] !== '' && isset($m['dataset_names'][$sm['ds']]) ? $m['dataset_names'][$sm['ds']] : $sm['ds'];
+				$spotName = isset($parents[$sid]) && trim((string)$parents[$sid]) !== '' ? (string)$parents[$sid] : $sm['name'];
+				$bySample[(int)$r->sample_userpkey][(string)$r->sample_id][] = array(
+					'spot_id' => $sid, 'spot_name' => $spotName, 'project' => $m['project_name'], 'dataset' => $dsName);
 			}
 		}
 
