@@ -169,6 +169,25 @@ check('tags: by spot list, by feature map, a nameless one; not another spot\'s',
 	&& $names === array('Granite unit', 'By feature', 'Unnamed tag'), $names);
 check('same-spot samples: the other ones of this owner, not itself', array_map(function ($s) { return $s['id']; }, $c['siblings']) === array('fcard-a2', 'fcard-mixed'), $c['siblings']);
 
+section('samples_field_card(): a sample that is its own spot');
+// StraboField names a sample's own spot after the sample; the spot it was collected at keeps a
+// stub of it. The card names that spot (Ellen Nelson 2026-12-07: "Site01-05" should read "Site01").
+$SPOT_N = 977970000000021; $SPOT_P = 977970000000022; $SPOT_L = 977970000000023;
+$neodb->query("MATCH (d:Dataset {id: $DS})
+	CREATE (n:Spot {id: $SPOT_N, userpkey: $OWNER, name: 'Site01-05', isSample: 1, geometrytype: 'Point', wkt: 'POINT (-122.48 48.73)', origwkt: 'POINT (-122.48 48.73)',
+	                json_samples: " . q(json_encode(array(array('id' => $SPOT_N, 'sample_id_name' => 'Site01-05')))) . "})
+	CREATE (par:Spot {id: $SPOT_P, userpkey: $OWNER, name: 'Site01', json_samples: " . q(json_encode(array(array('id' => $SPOT_N)))) . "})
+	CREATE (l:Spot {id: $SPOT_L, userpkey: $OWNER, name: 'Loose-1', isSample: 1,
+	                json_samples: " . q(json_encode(array(array('id' => $SPOT_L, 'sample_id_name' => 'Loose-1')))) . "})
+	CREATE (d)-[:HAS_SPOT]->(n) CREATE (d)-[:HAS_SPOT]->(par) CREATE (d)-[:HAS_SPOT]->(l)");
+$n = samples_field_card($db, $neodb, $SPOT_N, $OWNER, 'fcard-n', $OWNER);
+check('the spot name is the spot the sample sits under, not the sample\'s own name', $n !== null && $n['spot']['name'] === 'Site01', $n);
+check('the rest of the card is still the sample\'s own spot (id, place, its one sample)', $n['spot']['id'] === (string)$SPOT_N
+	&& $n['geometry'] === array('type' => 'Point', 'coordinates' => array(-122.48, 48.73)) && $n['counts']['samples'] === 1, $n);
+$l = samples_field_card($db, $neodb, $SPOT_L, $OWNER, 'fcard-l', $OWNER);
+check('a sample spot under no spot keeps its own name', $l !== null && $l['spot']['name'] === 'Loose-1', $l);
+check('a normal spot keeps its name', $c['spot']['name'] === 'Outcrop A');
+
 section('samples_field_card(): spots without a place on the map');
 $b = samples_field_card($db, $neodb, $SPOT_B, $OWNER, 'fcard-b1', $OWNER);
 check('drawn on a photo: no geometry, says so', $b !== null && $b['geometry'] === null && $b['drawn_on'] === 'photo', $b);
