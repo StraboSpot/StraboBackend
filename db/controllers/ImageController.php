@@ -128,9 +128,13 @@ class ImageController extends MyController
 	 */
 	public function postAction($request) {
 
-		$data = $this->strabo->insertImage($_POST,$_FILES['image_file']);
+		$data = $this->strabo->insertImage($_POST, isset($_FILES['image_file']) ? $_FILES['image_file'] : array());
 
-		if($data->Error != ""){
+		// insertImage answers with an array; its "Error" was read as an object's before, so a refused
+		// upload went out as 201.
+		$error = is_array($data) && isset($data['Error']) ? $data['Error'] : (is_object($data) && isset($data->Error) ? $data->Error : "");
+
+		if($error != ""){
 			header("Bad Request", true, 400);
 		}else{
 			header("Image saved.", true, 201);
