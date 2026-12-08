@@ -62,6 +62,14 @@
 	border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; color: #ffffff; padding: 0.6em 0.8em;
 	font-size: 1em; }
 .fc-field input.fc-short { max-width: 160px; }
+/* The username template: a fixed-width face, large, so { } cannot be taken for ( ). */
+.fc-field input.fc-template, .fc-field input.fc-template::placeholder {
+	font-family: Menlo, Consolas, "DejaVu Sans Mono", "Courier New", monospace; }
+.fc-field input.fc-template { font-size: 1.15em; letter-spacing: 0.02em; }
+.fc-field .fc-hint code { font-family: Menlo, Consolas, "DejaVu Sans Mono", "Courier New", monospace;
+	font-size: 1.2em; color: #ffffff; background: rgba(255,255,255,0.12); border: 0; border-radius: 4px;
+	padding: 0.1em 0.4em; margin: 0; letter-spacing: 0.02em; }
+.fc-field .fc-hint .fc-example { margin: 0.5em 0; }
 .fc-field input:focus { border-color: #e44c65; outline: none; }
 .fc-row { display: flex; flex-wrap: wrap; gap: 0 1.5em; }
 .fc-buttons { display: flex; flex-wrap: wrap; gap: 0.6em; align-items: center; margin-top: 0.5em; }

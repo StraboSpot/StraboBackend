@@ -185,6 +185,17 @@ foreach ($cases as $tpl => $ok) {
 	list($norm, $problem) = FieldCamp::validateTemplate($tpl);
 	check("template '" . substr($tpl, 0, 30) . "' " . ($ok ? 'accepted' : 'refused'), ($problem === '') === $ok, $problem);
 }
+// Curly brackets misread as other brackets are taken as {n} (none of them may appear in a username).
+foreach (array('fctest94_(n)', 'FCTest94_[N]', 'fctest94_<n>', 'fctest94_{ n }', 'fctest94_(n)x') as $tpl) {
+	list($norm, $problem) = FieldCamp::validateTemplate($tpl);
+	check("template '$tpl' is taken as {n}", $problem === '' && strpos($norm, 'fctest94_{n}') === 0, "$norm / $problem");
+}
+foreach (array('fctest94_(n)_{n}', 'fctest94_(m)', 'fctest94_n', 'fctest94_()') as $tpl) {
+	list(, $problem) = FieldCamp::validateTemplate($tpl);
+	check("template '$tpl' refused", $problem !== '', $problem);
+}
+list(, $problem) = FieldCamp::validateTemplate('fctest94');
+check('the refusal names curly brackets', strpos($problem, 'curly brackets') !== false, $problem);
 list($norm) = FieldCamp::validateTemplate(' FCTest94_{N} ');
 check('template is stored lower case, trimmed', $norm === 'fctest94_{n}', $norm);
 check('usernameFor', FieldCamp::usernameFor('fctest94_{n}', 7) === 'fctest94_7');

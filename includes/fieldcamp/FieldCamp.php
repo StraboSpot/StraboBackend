@@ -625,9 +625,12 @@ class FieldCamp
 	public static function validateTemplate($template)
 	{
 		$t = strtolower(trim((string)$template));
+		// The curly brackets are easy to misread as parentheses, so (n), [n] and <n> are taken as {n}.
+		// None of those brackets may appear in a username, so nothing else can be meant by them.
+		$t = preg_replace('/[({\[<]\s*n\s*[)}\]>]/', '{n}', $t);
 		if ($t === '') return array($t, "Enter a username template, for example ku_camp26_{n}.");
 		if (substr_count($t, '{n}') !== 1) {
-			return array($t, "The template needs {n} exactly once; that is where the account number goes.");
+			return array($t, "The template needs {n} exactly once: the letter n inside curly brackets { }, not parentheses. That is where the account number goes.");
 		}
 		if (!preg_match('/^[a-z0-9._-]*\{n\}[a-z0-9._-]*$/', $t)) {
 			return array($t, "Use only letters, digits, dots, dashes and underscores around {n}.");
