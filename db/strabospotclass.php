@@ -5591,7 +5591,16 @@ public function getSpotName($id){
 
 	}
 
+	/**
+	 * GET /db/projectImages/{id}: every image of the project as {id, modified_timestamp}.
+	 * The images on spots, then the images on the project's memos (reports) that no spot
+	 * lists (Jessica, 2026-12-08: the app compares these timestamps with its own to decide
+	 * what to upload). modified_timestamp is the one sent with the image's upload; null
+	 * when the file has not been uploaded.
+	 */
 	public function getProjectImagesForAPI($projectid){
+
+		if(!preg_match('/^\d+$/', (string)$projectid)) return null;
 
 		//get the feature from neo4j
 		$querystring = "match (p:Project {id:$projectid,userpkey:$this->userpkey})-[:HAS_DATASET]->(d:Dataset)-[r:HAS_SPOT]->(s:Spot)-[:HAS_IMAGE]->(i:Image) return i;";
@@ -5599,9 +5608,10 @@ public function getSpotName($id){
 
 		$count=count($featuredata);
 
-		if($count > 0){
+		$x=0;
+		$listed = array();
 
-			$x=0;
+		if($count > 0){
 
 			foreach($featuredata as $fd){
 
@@ -5609,13 +5619,72 @@ public function getSpotName($id){
 
 				$data['images'][$x]['id']=$id['id'];
 				$data['images'][$x]['modified_timestamp']=$id['modified_timestamp'];
+				$listed[(string)$id['id']] = true;
 
 				$x++;
 			}
 
 		}
 
+		foreach($this->projectMemoImageTimestamps($projectid) as $id => $modified_timestamp){
+			if(isset($listed[(string)$id])) continue;
+			$data['images'][$x]['id']=(int)$id;
+			$data['images'][$x]['modified_timestamp']=$modified_timestamp;
+			$x++;
+		}
+
 		return $data;
+
+	}
+
+	/**
+	 * The images on a project's memos (reports, kept as JSON on the project): image id =>
+	 * the modified_timestamp of its upload, null when no file has been uploaded.
+	 *
+	 * A memo's image is an Image node no spot links to, stored under whoever uploaded it
+	 * (the project's owner or a collaborator), so the nodes are looked up by id among the
+	 * project's people only. When two of them uploaded the same image, the newest counts.
+	 * $this->userpkey is the project's owner here (the controller sets it).
+	 */
+	private function projectMemoImageTimestamps($projectid){
+
+		$out = array();
+
+		$json = $this->neodb->get_var("match (p:Project {id:$projectid,userpkey:$this->userpkey}) return p.json_reports limit 1;");
+		$reports = $json != "" ? json_decode((string)$json, true) : null;
+		if(!is_array($reports)) return $out;
+
+		foreach($reports as $report){
+			if(!is_array($report) || !isset($report['images']) || !is_array($report['images'])) continue;
+			foreach($report['images'] as $image){
+				$id = is_array($image) && isset($image['id']) ? (string)$image['id'] : "";
+				if(preg_match('/^\d+$/', $id)) $out[$id] = null;
+			}
+		}
+		if(!$out) return $out;
+
+		$people = array((int)$this->userpkey => true);
+		$rows = $this->db->get_results_prepared(
+			"SELECT collaborator_user_pkey FROM collaborators
+			 WHERE strabo_project_id = $1 AND project_owner_user_pkey = $2 AND accepted = true",
+			array((string)$projectid, (int)$this->userpkey)
+		);
+		foreach($rows ?: array() as $row){
+			$people[(int)$row->collaborator_user_pkey] = true;
+		}
+		$people = implode(",", array_keys($people));
+
+		foreach(array_chunk(array_keys($out), 500) as $ids){
+			$rows = $this->neodb->get_results("match (i:Image) where i.id in [".implode(",", $ids)."] and i.userpkey in [$people] return i.id as id, i.modified_timestamp as t;");
+			foreach($rows ?: array() as $row){
+				$id = (string)$row->get("id");
+				$t = $row->get("t");
+				if(!array_key_exists($id, $out) || $t === null || $t === "") continue;
+				if($out[$id] === null || (float)$t > (float)$out[$id]) $out[$id] = $t;
+			}
+		}
+
+		return $out;
 
 	}
 
