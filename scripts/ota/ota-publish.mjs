@@ -10,6 +10,7 @@
  * Environment:
  *   OTA_SERVER   server address (default https://strabospot.org)
  *   OTA_TOKEN    publish token (required)
+ *   OTA_PATH     the app's path on the server (default /ota)
  *
  * Commands:
  *   publish   --dist <dir> --runtime-ios <ver> --runtime-android <ver> --key <private-key.pem>
@@ -23,8 +24,9 @@
  *       Phones stop being offered it. Phones that already have it keep it: follow with
  *       `republish <older releaseId>` (or rollback-to-embedded) to move them off it.
  *   restore   <releaseId>
- *   republish <releaseId> --key <private-key.pem> [--message <text>]
+ *   republish <releaseId> --key <private-key.pem> [--message <text>] [--channel <name>]
  *       The same files under a new id and today's date, so phones take it as newest.
+ *       With --channel the copy goes to that channel (a tested beta update to production).
  *   rollback-to-embedded --platform ios|android --runtime <ver> [--channel production] --key <pem>
  *       Tells phones on that build to go back to the bundle inside the store build.
  *   stats     [--days 30]
@@ -41,6 +43,7 @@ import { execFileSync } from 'node:child_process';
 
 const SERVER = (process.env.OTA_SERVER || 'https://strabospot.org').replace(/\/+$/, '');
 const TOKEN = process.env.OTA_TOKEN || '';
+const PATH = '/' + (process.env.OTA_PATH || '/ota').replace(/^\/+|\/+$/g, '');
 
 const MIME = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
@@ -84,7 +87,7 @@ async function api(method, path, body, raw = false) {
     headers['content-type'] = 'application/json';
     payload = JSON.stringify(body);
   }
-  const res = await fetch(`${SERVER}/ota/publish/${path}`, { method, headers, body: payload });
+  const res = await fetch(`${SERVER}${PATH}/publish/${path}`, { method, headers, body: payload });
   const text = await res.text();
   let data;
   try { data = JSON.parse(text); } catch { data = { error: 'not_json', message: text.slice(0, 300) }; }
@@ -201,7 +204,7 @@ async function republish(args) {
   m.createdAt = new Date().toISOString();
   const body = JSON.stringify(m);
   const r = await api('POST', 'releases', {
-    kind: 'update', platform: old.platform, runtimeVersion: old.runtimeVersion, channel: old.channel,
+    kind: 'update', platform: old.platform, runtimeVersion: old.runtimeVersion, channel: args.channel || old.channel,
     body, signature: sign(body, args.key), message: args.message || `republish of release ${id}`,
   });
   console.log(`republished release ${id} as release ${r.releaseId}, update ${r.updateId}`);

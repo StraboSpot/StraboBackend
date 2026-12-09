@@ -28,6 +28,7 @@ for (let i = 0; i < argv.length; i++) {
   else args[a] = argv[++i];
 }
 const server = (args.server || process.env.OTA_SERVER || 'https://strabospot.org').replace(/\/+$/, '');
+const otaPath = '/' + (process.env.OTA_PATH || '/ota').replace(/^\/+|\/+$/g, '');
 let failures = 0;
 const ok = (msg) => console.log('  ok    ' + msg);
 const bad = (msg) => { failures++; console.log('  FAIL  ' + msg); };
@@ -80,8 +81,8 @@ async function main() {
   if (args.current) headers['expo-current-update-id'] = args.current;
   if (certPem) headers['expo-expect-signature'] = 'sig, keyid="main", alg="rsa-v1_5-sha256"';
 
-  console.log(`GET ${server}/ota/manifest (${args.platform}, runtime ${args.runtime}, channel ${args.channel || 'production'})`);
-  const res = await fetch(`${server}/ota/manifest`, { headers });
+  console.log(`GET ${server}${otaPath}/manifest (${args.platform}, runtime ${args.runtime}, channel ${args.channel || 'production'})`);
+  const res = await fetch(`${server}${otaPath}/manifest`, { headers });
   const buf = Buffer.from(await res.arrayBuffer());
   res.headers.get('expo-protocol-version') === '1' ? ok('expo-protocol-version: 1') : bad('expo-protocol-version missing');
   res.headers.get('expo-sfv-version') === '0' ? ok('expo-sfv-version: 0') : bad('expo-sfv-version missing');

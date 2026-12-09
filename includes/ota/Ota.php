@@ -24,6 +24,17 @@
  *                OTA_ALLOW_UNSIGNED       ... unless this is true (local tests only).
  *                OTA_CODE_SIGNING_KEYID   keyid in expo-signature (default 'main').
  *                OTA_DATA_DIR             where files are kept (default <web root>/ota_data).
+ *                OTA_APPS                 optional: more apps served by this server, each
+ *                                         under /ota/<name>/ with its own publish token,
+ *                                         certificate, releases, files and statistics:
+ *                                           array('<name>' => array(
+ *                                             'token_sha256' => '<hex>', 'cert' => '<path>',
+ *                                             'keyid' => 'main'))            // keyid optional
+ *                                         <name>: 1 to 24 of a-z 0-9, not manifest, assets
+ *                                         or publish. The app at /ota/ itself (the settings
+ *                                         above) is unaffected: a token works for its own
+ *                                         app only, and no answer of one app tells anything
+ *                                         about another.
  *
  * @package    StraboSpot Web Site
  * @author     Jason Ash <jasonash@ku.edu>
@@ -49,6 +60,54 @@ class Ota {
 	const RUNTIME_RE = '/^[A-Za-z0-9._+-]{1,128}$/';
 	const CHANNEL_RE = '/^[a-z0-9][a-z0-9_-]{0,31}$/';
 	const DEFAULT_CHANNEL = 'production';
+	/** The app served at /ota/ itself; every row made before apps existed belongs to it. */
+	const MAIN_APP = 'main';
+	const APP_RE = '/^[a-z0-9]{1,24}$/';
+
+	/** The app this request is for. */
+	public static $app = self::MAIN_APP;
+
+	/** The settings of the other apps (OTA_APPS), by name. */
+	private static function apps() {
+		return defined('OTA_APPS') && is_array(OTA_APPS) ? OTA_APPS : array();
+	}
+
+	/** Is this first part of a path the name of another app? */
+	public static function isApp($name) {
+		$apps = self::apps();
+		return is_string($name) && preg_match(self::APP_RE, $name) === 1
+			&& !in_array($name, array(self::MAIN_APP, 'manifest', 'assets', 'publish'), true)
+			&& isset($apps[$name]) && is_array($apps[$name]);
+	}
+
+	public static function useApp($name) {
+		self::$app = $name;
+	}
+
+	/** One setting of the current app: the constant for the main app, the OTA_APPS entry for another. */
+	private static function setting($constant, $key) {
+		if (self::$app === self::MAIN_APP) {
+			return defined($constant) ? constant($constant) : null;
+		}
+		$apps = self::apps();
+		return isset($apps[self::$app][$key]) ? $apps[self::$app][$key] : null;
+	}
+
+	/** Lowercase hex SHA-256 of the current app's publish token, or null when publishing is not set up. */
+	public static function tokenHash() {
+		$h = self::setting('OTA_PUBLISH_TOKEN_SHA256', 'token_sha256');
+		return is_string($h) && preg_match('/^[0-9a-f]{64}$/', $h) ? $h : null;
+	}
+
+	/** '/ota' for the main app, '/ota/<name>' for another. */
+	public static function pathBase() {
+		return self::$app === self::MAIN_APP ? '/ota' : '/ota/' . self::$app;
+	}
+
+	/** What every asset URL of the current app's manifests starts with. */
+	public static function assetUrlPrefix() {
+		return self::publicBase() . self::pathBase() . '/assets/';
+	}
 
 	public static function enabled() {
 		return defined('OTA_ENABLED') && OTA_ENABLED === true;
@@ -70,15 +129,17 @@ class Ota {
 	}
 
 	public static function keyId() {
-		return defined('OTA_CODE_SIGNING_KEYID') ? OTA_CODE_SIGNING_KEYID : 'main';
+		$k = self::setting('OTA_CODE_SIGNING_KEYID', 'keyid');
+		return is_string($k) && $k !== '' ? $k : 'main';
 	}
 
 	/** The public key releases are checked against, or null when signing is off. */
 	public static function signingKey() {
-		if (!defined('OTA_CODE_SIGNING_CERT') || OTA_CODE_SIGNING_CERT === '' || OTA_CODE_SIGNING_CERT === null) {
+		$cert = self::setting('OTA_CODE_SIGNING_CERT', 'cert');
+		if ($cert === '' || $cert === null) {
 			return null;
 		}
-		$pem = @file_get_contents(OTA_CODE_SIGNING_CERT);
+		$pem = @file_get_contents($cert);
 		$key = $pem === false ? false : openssl_pkey_get_public($pem);
 		if ($key === false) {
 			throw new OtaError(500, 'signing_misconfigured', 'The code signing certificate could not be read');
