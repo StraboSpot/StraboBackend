@@ -24,8 +24,9 @@
  *       Phones stop being offered it. Phones that already have it keep it: follow with
  *       `republish <older releaseId>` (or rollback-to-embedded) to move them off it.
  *   restore   <releaseId>
- *   republish <releaseId> --key <private-key.pem> [--message <text>]
+ *   republish <releaseId> --key <private-key.pem> [--message <text>] [--channel <name>]
  *       The same files under a new id and today's date, so phones take it as newest.
+ *       With --channel the copy goes to that channel (a tested beta update to production).
  *   rollback-to-embedded --platform ios|android --runtime <ver> [--channel production] --key <pem>
  *       Tells phones on that build to go back to the bundle inside the store build.
  *   stats     [--days 30]
@@ -203,7 +204,7 @@ async function republish(args) {
   m.createdAt = new Date().toISOString();
   const body = JSON.stringify(m);
   const r = await api('POST', 'releases', {
-    kind: 'update', platform: old.platform, runtimeVersion: old.runtimeVersion, channel: old.channel,
+    kind: 'update', platform: old.platform, runtimeVersion: old.runtimeVersion, channel: args.channel || old.channel,
     body, signature: sign(body, args.key), message: args.message || `republish of release ${id}`,
   });
   console.log(`republished release ${id} as release ${r.releaseId}, update ${r.updateId}`);
