@@ -71,9 +71,9 @@ class OtaServe {
 	public static function pick(OtaDb $odb, $platform, $runtime, $channel) {
 		return $odb->row(
 			"SELECT pkey, kind, update_id, body, signature FROM ota_releases
-			  WHERE platform = $1 AND runtime_version = $2 AND channel = $3 AND withdrawn_at IS NULL
+			  WHERE platform = $1 AND runtime_version = $2 AND channel = $3 AND app = $4 AND withdrawn_at IS NULL
 			  ORDER BY created_at DESC, pkey DESC LIMIT 1",
-			array($platform, $runtime, $channel));
+			array($platform, $runtime, $channel, Ota::$app));
 	}
 
 	public static function manifest(OtaDb $odb) {
@@ -151,26 +151,26 @@ class OtaServe {
 		if ($hash !== null) {
 			$odb->q(
 				"INSERT INTO ota_daily_clients (day, client_hash, platform, runtime_version, channel,
-				     current_update_id, embedded_update_id)
-				 VALUES (current_date, $1, $2, $3, $4, $5, $6)
+				     current_update_id, embedded_update_id, app)
+				 VALUES (current_date, $1, $2, $3, $4, $5, $6, $7)
 				 ON CONFLICT (day, client_hash) DO UPDATE SET requests = ota_daily_clients.requests + 1,
 				     last_seen = now(), platform = EXCLUDED.platform, runtime_version = EXCLUDED.runtime_version,
 				     channel = EXCLUDED.channel, current_update_id = EXCLUDED.current_update_id,
-				     embedded_update_id = EXCLUDED.embedded_update_id",
-				array($hash, $req['platform'], $req['runtime'], $req['channel'], $req['current'], $req['embedded']));
+				     embedded_update_id = EXCLUDED.embedded_update_id, app = EXCLUDED.app",
+				array($hash, $req['platform'], $req['runtime'], $req['channel'], $req['current'], $req['embedded'], Ota::$app));
 		}
 		if ($req['fatal'] !== null && $req['fatal'] !== '') {
 			$err = mb_substr($req['fatal'], 0, 2000);
 			$seen = $odb->val(
-				"SELECT 1 FROM ota_fatal_errors WHERE client_hash IS NOT DISTINCT FROM $1 AND error = $2
+				"SELECT 1 FROM ota_fatal_errors WHERE client_hash IS NOT DISTINCT FROM $1 AND error = $2 AND app = $3
 				   AND received_at > now() - interval '1 day' LIMIT 1",
-				array($hash, $err));
+				array($hash, $err, Ota::$app));
 			if ($seen === null) {
 				$odb->q(
 					"INSERT INTO ota_fatal_errors (client_hash, platform, runtime_version, channel,
-					     current_update_id, embedded_update_id, error) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+					     current_update_id, embedded_update_id, error, app) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
 					array($hash, $req['platform'], $req['runtime'], $req['channel'], $req['current'],
-						$req['embedded'], $err));
+						$req['embedded'], $err, Ota::$app));
 			}
 		}
 		if (mt_rand(1, 1000) === 1) {
@@ -178,11 +178,12 @@ class OtaServe {
 		}
 	}
 
-	/** GET|HEAD /ota/assets/<hex><ext>: only files some release uses. */
+	/** GET|HEAD /ota/assets/<hex><ext>: only files some release of this app uses. */
 	public static function asset(OtaDb $odb, $hex, $ext, $head) {
 		$ct = $odb->val(
-			"SELECT content_type FROM ota_release_assets WHERE sha256 = $1 AND ext = $2 LIMIT 1",
-			array($hex, $ext));
+			"SELECT a.content_type FROM ota_release_assets a JOIN ota_releases r ON r.pkey = a.release_pkey
+			  WHERE a.sha256 = $1 AND a.ext = $2 AND r.app = $3 LIMIT 1",
+			array($hex, $ext, Ota::$app));
 		$path = Ota::assetPath($hex);
 		if ($ct === null || !is_file($path)) {
 			throw new OtaError(404, 'not_found', 'No such file');

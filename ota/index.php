@@ -6,6 +6,7 @@
  *                GET /ota/manifest              phones (no auth)
  *                GET|HEAD /ota/assets/<file>    phones (no auth)
  *                /ota/publish/...               publish script (Bearer token)
+ *                /ota/<name>/...                the same three for another app (OTA_APPS)
  *              Design: docs/StraboField_Update_Server/DESIGN.md.
  *
  * @package    StraboSpot Web Site
@@ -24,6 +25,12 @@ $method = strtoupper($_SERVER['REQUEST_METHOD']);
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $pos = strpos($path, '/ota/');
 $route = $pos === false ? '' : trim(substr($path, $pos + strlen('/ota/')), '/');
+// Another app (OTA_APPS) has the same endpoints under /ota/<name>/.
+$first = strstr($route, '/', true);
+if ($first !== false && Ota::isApp($first)) {
+	Ota::useApp($first);
+	$route = substr($route, strlen($first) + 1);
+}
 
 $routes = array(
 	array('GET',  '#^manifest$#',                                   array('OtaServe', 'manifest'), false),

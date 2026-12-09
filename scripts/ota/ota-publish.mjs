@@ -10,6 +10,7 @@
  * Environment:
  *   OTA_SERVER   server address (default https://strabospot.org)
  *   OTA_TOKEN    publish token (required)
+ *   OTA_PATH     the app's path on the server (default /ota)
  *
  * Commands:
  *   publish   --dist <dir> --runtime-ios <ver> --runtime-android <ver> --key <private-key.pem>
@@ -41,6 +42,7 @@ import { execFileSync } from 'node:child_process';
 
 const SERVER = (process.env.OTA_SERVER || 'https://strabospot.org').replace(/\/+$/, '');
 const TOKEN = process.env.OTA_TOKEN || '';
+const PATH = '/' + (process.env.OTA_PATH || '/ota').replace(/^\/+|\/+$/g, '');
 
 const MIME = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
@@ -84,7 +86,7 @@ async function api(method, path, body, raw = false) {
     headers['content-type'] = 'application/json';
     payload = JSON.stringify(body);
   }
-  const res = await fetch(`${SERVER}/ota/publish/${path}`, { method, headers, body: payload });
+  const res = await fetch(`${SERVER}${PATH}/publish/${path}`, { method, headers, body: payload });
   const text = await res.text();
   let data;
   try { data = JSON.parse(text); } catch { data = { error: 'not_json', message: text.slice(0, 300) }; }

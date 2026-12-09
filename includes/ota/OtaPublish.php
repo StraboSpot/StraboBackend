@@ -32,7 +32,8 @@ class OtaPublish {
 	const MAX_BODY_BYTES = 4194304;      // release JSON (manifest + public app config)
 
 	public static function authorize() {
-		if (!defined('OTA_PUBLISH_TOKEN_SHA256') || !preg_match('/^[0-9a-f]{64}$/', OTA_PUBLISH_TOKEN_SHA256)) {
+		$expected = Ota::tokenHash(); // this app's own token: another app's token is simply a wrong one here
+		if ($expected === null) {
 			throw new OtaError(503, 'publishing_off', 'Publishing is not set up on this server');
 		}
 		$auth = null;
@@ -43,7 +44,7 @@ class OtaPublish {
 			}
 		}
 		if ($auth === null || !preg_match('/^Bearer\s+(\S+)$/', trim($auth), $m)
-			|| !hash_equals(OTA_PUBLISH_TOKEN_SHA256, hash('sha256', $m[1]))) {
+			|| !hash_equals($expected, hash('sha256', $m[1]))) {
 			usleep(300000);
 			header('WWW-Authenticate: Bearer');
 			throw new OtaError(401, 'unauthorized', 'A valid publish token is required');
@@ -54,7 +55,7 @@ class OtaPublish {
 		Ota::json(200, array(
 			'ok' => true,
 			'publicBase' => Ota::publicBase(),
-			'assetUrlPrefix' => Ota::publicBase() . '/ota/assets/',
+			'assetUrlPrefix' => Ota::assetUrlPrefix(),
 			'certificateInstalled' => Ota::signingKey() !== null,
 			'keyid' => Ota::keyId(),
 		));
@@ -70,12 +71,20 @@ class OtaPublish {
 			if (!is_string($h) || !preg_match('/^[0-9a-f]{64}$/', $h)) {
 				throw new OtaError(400, 'bad_hash', 'Each hash must be 64 lowercase hex characters');
 			}
-			$have = $odb->val("SELECT 1 FROM ota_assets WHERE sha256 = $1", array($h));
-			if ($have === null || !is_file(Ota::assetPath($h))) {
+			if (!self::hasAsset($odb, $h)) {
 				$missing[] = $h;
 			}
 		}
 		Ota::json(200, array('missing' => $missing));
+	}
+
+	/**
+	 * Does THIS app have the file? Files are stored once by their hash, but each app only knows of
+	 * the ones it uploaded itself (ota_asset_apps), so one app cannot learn what another has.
+	 */
+	private static function hasAsset(OtaDb $odb, $hex) {
+		return $odb->val("SELECT 1 FROM ota_asset_apps WHERE sha256 = $1 AND app = $2", array($hex, Ota::$app)) !== null
+			&& is_file(Ota::assetPath($hex));
 	}
 
 	public static function putAsset(OtaDb $odb, $hex) {
@@ -127,6 +136,7 @@ class OtaPublish {
 		@chmod($final, 0644);
 		$odb->q("INSERT INTO ota_assets (sha256, bytes) VALUES ($1, $2)
 		         ON CONFLICT (sha256) DO UPDATE SET bytes = EXCLUDED.bytes", array($hex, $bytes));
+		$odb->q("INSERT INTO ota_asset_apps (sha256, app) VALUES ($1, $2) ON CONFLICT DO NOTHING", array($hex, Ota::$app));
 		Ota::json(201, array('sha256' => $hex, 'bytes' => $bytes));
 	}
 
@@ -150,7 +160,7 @@ class OtaPublish {
 		if (!preg_match('#^[a-z0-9.+-]+/[a-z0-9.+-]+$#i', $a['contentType']) || strlen($a['contentType']) > 128) {
 			throw new OtaError(400, 'bad_manifest', "$where.contentType is not a MIME type");
 		}
-		$prefix = Ota::publicBase() . '/ota/assets/' . $hex;
+		$prefix = Ota::assetUrlPrefix() . $hex;
 		if (strpos($a['url'], $prefix) !== 0 || !preg_match('/^(\.[A-Za-z0-9]{1,10})?$/', substr($a['url'], strlen($prefix)))) {
 			throw new OtaError(400, 'bad_asset_url',
 				"$where.url must be $prefix followed by an optional extension (got {$a['url']})");
@@ -261,14 +271,14 @@ class OtaPublish {
 			}
 			$missing = array();
 			foreach ($assets as $a) {
-				if ($odb->val("SELECT 1 FROM ota_assets WHERE sha256 = $1", array($a[0])) === null || !is_file(Ota::assetPath($a[0]))) {
+				if (!self::hasAsset($odb, $a[0])) {
 					$missing[] = $a[0];
 				}
 			}
 			if ($missing) {
 				throw new OtaError(409, 'assets_missing', 'Upload these files first: ' . implode(', ', array_unique($missing)));
 			}
-			if ($odb->val("SELECT 1 FROM ota_releases WHERE update_id = $1", array($updateId)) !== null) {
+			if ($odb->val("SELECT 1 FROM ota_releases WHERE update_id = $1 AND app = $2", array($updateId, Ota::$app)) !== null) {
 				throw new OtaError(409, 'duplicate_id', 'An update with this id was already published; every publish needs a new id');
 			}
 		} else {
@@ -281,9 +291,9 @@ class OtaPublish {
 
 		$newest = $odb->row(
 			"SELECT pkey, " . OtaDb::iso('created_at') . " AS created_at, (created_at >= $4::timestamptz) AS not_older
-			   FROM ota_releases WHERE platform = $1 AND runtime_version = $2 AND channel = $3 AND withdrawn_at IS NULL
+			   FROM ota_releases WHERE platform = $1 AND runtime_version = $2 AND channel = $3 AND app = $5 AND withdrawn_at IS NULL
 			  ORDER BY created_at DESC, pkey DESC LIMIT 1",
-			array($platform, $runtime, $channel, $createdAt));
+			array($platform, $runtime, $channel, $createdAt, Ota::$app));
 		if ($newest !== null && $newest['not_older'] === 't') {
 			throw new OtaError(409, 'not_newest',
 				"Release {$newest['pkey']} is dated {$newest['created_at']}; a new release must be dated later or phones would ignore it");
@@ -293,9 +303,9 @@ class OtaPublish {
 		try {
 			$pkey = $odb->val(
 				"INSERT INTO ota_releases (kind, update_id, platform, runtime_version, channel, created_at, body,
-				     signature, message, published_from)
-				 VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, $8, $9, $10) RETURNING pkey",
-				array($kind, $updateId, $platform, $runtime, $channel, $createdAt, $body, $sig, $message, Ota::clientIp()));
+				     signature, message, published_from, app)
+				 VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, $8, $9, $10, $11) RETURNING pkey",
+				array($kind, $updateId, $platform, $runtime, $channel, $createdAt, $body, $sig, $message, Ota::clientIp(), Ota::$app));
 			foreach ($assets as $a) {
 				$odb->q(
 					"INSERT INTO ota_release_assets (release_pkey, sha256, ext, content_type, is_launch)
@@ -318,7 +328,7 @@ class OtaPublish {
 			        (SELECT count(*) FROM ota_release_assets a WHERE a.release_pkey = r.pkey) AS files,
 			        (SELECT coalesce(sum(s.bytes), 0) FROM ota_release_assets a JOIN ota_assets s USING (sha256)
 			          WHERE a.release_pkey = r.pkey) AS bytes
-			   FROM ota_releases r WHERE pkey = $1", array($pkey));
+			   FROM ota_releases r WHERE pkey = $1 AND app = $2", array($pkey, Ota::$app));
 		if ($r === null) {
 			throw new OtaError(404, 'not_found', 'No such release');
 		}
@@ -353,8 +363,8 @@ class OtaPublish {
 	}
 
 	public static function listReleases(OtaDb $odb) {
-		$where = array();
-		$params = array();
+		$where = array('app = $1');
+		$params = array(Ota::$app);
 		foreach (array('platform' => 'platform', 'runtimeVersion' => 'runtime_version', 'channel' => 'channel') as $q => $col) {
 			if (isset($_GET[$q]) && $_GET[$q] !== '') {
 				$params[] = (string)$_GET[$q];
@@ -369,7 +379,7 @@ class OtaPublish {
 			        (SELECT count(*) FROM ota_release_assets a WHERE a.release_pkey = r.pkey) AS files,
 			        (SELECT coalesce(sum(s.bytes), 0) FROM ota_release_assets a JOIN ota_assets s USING (sha256)
 			          WHERE a.release_pkey = r.pkey) AS bytes
-			   FROM ota_releases r" . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . "
+			   FROM ota_releases r WHERE " . implode(' AND ', $where) . "
 			  ORDER BY created_at DESC, pkey DESC LIMIT $limit", $params);
 		$out = array();
 		foreach ($rows as $r) {
@@ -386,7 +396,7 @@ class OtaPublish {
 		}
 		$n = pg_affected_rows($odb->q(
 			"UPDATE ota_releases SET withdrawn_at = coalesce(withdrawn_at, now()), withdrawn_note = coalesce($2, withdrawn_note)
-			  WHERE pkey = $1", array((int)$pkey, $note)));
+			  WHERE pkey = $1 AND app = $3", array((int)$pkey, $note, Ota::$app)));
 		if ($n === 0) {
 			throw new OtaError(404, 'not_found', 'No such release');
 		}
@@ -395,7 +405,7 @@ class OtaPublish {
 
 	public static function restore(OtaDb $odb, $pkey) {
 		$n = pg_affected_rows($odb->q(
-			"UPDATE ota_releases SET withdrawn_at = NULL, withdrawn_note = NULL WHERE pkey = $1", array((int)$pkey)));
+			"UPDATE ota_releases SET withdrawn_at = NULL, withdrawn_note = NULL WHERE pkey = $1 AND app = $2", array((int)$pkey, Ota::$app)));
 		if ($n === 0) {
 			throw new OtaError(404, 'not_found', 'No such release');
 		}
@@ -407,11 +417,11 @@ class OtaPublish {
 		$builds = $odb->rows(
 			"SELECT platform, runtime_version, channel, count(DISTINCT client_hash) AS installs, sum(requests) AS requests,
 			        max(day)::text AS last_day
-			   FROM ota_daily_clients WHERE day > current_date - $1::int
-			  GROUP BY platform, runtime_version, channel ORDER BY installs DESC", array($days));
+			   FROM ota_daily_clients WHERE day > current_date - $1::int AND app = $2
+			  GROUP BY platform, runtime_version, channel ORDER BY installs DESC", array($days, Ota::$app));
 		$running = $odb->rows(
 			"SELECT DISTINCT ON (client_hash) platform, runtime_version, channel, current_update_id
-			   FROM ota_daily_clients WHERE day > current_date - $1::int ORDER BY client_hash, day DESC", array($days));
+			   FROM ota_daily_clients WHERE day > current_date - $1::int AND app = $2 ORDER BY client_hash, day DESC", array($days, Ota::$app));
 		$byUpdate = array();
 		foreach ($running as $r) {
 			$k = $r['platform'] . '|' . $r['runtime_version'] . '|' . $r['channel'] . '|' . (string)$r['current_update_id'];
@@ -424,8 +434,8 @@ class OtaPublish {
 		$errors = $odb->rows(
 			"SELECT " . OtaDb::iso('received_at') . " AS received_at, platform, runtime_version, channel, current_update_id,
 			        embedded_update_id, error
-			   FROM ota_fatal_errors WHERE received_at > now() - ($1::int * interval '1 day')
-			  ORDER BY received_at DESC LIMIT 200", array($days));
+			   FROM ota_fatal_errors WHERE received_at > now() - ($1::int * interval '1 day') AND app = $2
+			  ORDER BY received_at DESC LIMIT 200", array($days, Ota::$app));
 		$outBuilds = array();
 		foreach ($builds as $b) {
 			$outBuilds[] = array('platform' => $b['platform'], 'runtimeVersion' => $b['runtime_version'],

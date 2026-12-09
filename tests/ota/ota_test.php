@@ -8,11 +8,14 @@
  *              withdrawn, current update, directives), the protocol envelope
  *              (headers, multipart, JSON form, 406/400), asset serving
  *              (content type, caching, ETag, HEAD, unreferenced files) and the
- *              install / crash logging.
+ *              install / crash logging; and a second app (OTA_APPS) whose token,
+ *              certificate, releases, files and statistics are its own, with
+ *              nothing of either app showing in the other's answers.
  *
  *              Needs the dev settings in includes/config.inc.php (token
  *              "ota-dev-test-token", OTA_CODE_SIGNING_CERT) and the dev key pair
- *              in ota_data/dev_keys/. Uses channel "phptest" and removes every
+ *              in ota_data/dev_keys/, and for the second app OTA_APPS['phpapp']
+ *              (token "ota-dev-app2-token", dev_keys/app2-*.pem). Uses channel "phptest" and removes every
  *              release, log row and file it made.
  *
  *              Run inside the container:
@@ -334,6 +337,132 @@ check('stats: android build with 2 installs', $s === 200 && $found, $j['builds']
 $found = false;
 foreach ($j['fatalErrors'] ?? array() as $e) if ($e['error'] === 'TypeError: boom') $found = true;
 check('stats: crash report listed', $found);
+
+section('A second app (OTA_APPS): its own token, certificate, releases, files and statistics');
+$APP = 'phpapp';
+$TOKEN2 = 'ota-dev-app2-token';
+$KEY2 = openssl_pkey_get_private(file_get_contents('/srv/app/www/ota_data/dev_keys/app2-private-key.pem'));
+$RT2 = $RT . '-two';
+function sign2($body) { global $KEY2; openssl_sign($body, $sig, $KEY2, OPENSSL_ALGO_SHA256); return base64_encode($sig); }
+/** A publish call to the second app (or, with $app '', to the main one) with a given token. */
+function pubAt($app, $token, $method, $path, $json = null) {
+	$h = array('Authorization' => 'Bearer ' . $token);
+	$body = null;
+	if ($json !== null) { $h['Content-Type'] = 'application/json'; $body = json_encode($json, JSON_UNESCAPED_SLASHES); }
+	list($s, $hd, $b) = http($method, '/ota/' . ($app === '' ? '' : "$app/") . 'publish/' . $path, $h, $body);
+	return array($s, json_decode($b, true), $b);
+}
+function releaseAt($app, $token, $platform, $runtime, $doc, $sig) {
+	global $CH;
+	$body = json_encode($doc, JSON_UNESCAPED_SLASHES);
+	return pubAt($app, $token, 'POST', 'releases', array('kind' => 'update', 'platform' => $platform, 'runtimeVersion' => $runtime,
+		'channel' => $CH, 'body' => $body, 'signature' => $sig($body), 'message' => 'phptest second app'));
+}
+function phoneAt($app, $platform, $runtime, $extra = array()) {
+	global $CH;
+	$h = array_merge(array('expo-protocol-version' => '1', 'expo-platform' => $platform,
+		'expo-runtime-version' => $runtime, 'expo-channel-name' => $CH,
+		'accept' => 'multipart/mixed,application/expo+json,application/json'), $extra);
+	return http('GET', '/ota/' . ($app === '' ? '' : "$app/") . 'manifest', $h);
+}
+$mainPingBefore = pub('GET', 'ping');
+check('main ping: the same five answers as before apps existed', $mainPingBefore[0] === 200
+	&& array_keys($mainPingBefore[1]) === array('ok', 'publicBase', 'assetUrlPrefix', 'certificateInstalled', 'keyid')
+	&& $mainPingBefore[1]['assetUrlPrefix'] === $BASE . '/ota/assets/', $mainPingBefore[1]);
+list($s, $j) = pubAt($APP, $TOKEN2, 'GET', 'ping');
+check('second app ping with its own token', $s === 200 && $j['assetUrlPrefix'] === "$BASE/ota/$APP/assets/" && $j['certificateInstalled'] === true, $j);
+list($s) = pubAt($APP, $TOKEN, 'GET', 'ping');
+check("the main app's token is refused by the second app: 401", $s === 401, $s);
+list($s) = pubAt('', $TOKEN2, 'GET', 'ping');
+check("the second app's token is refused by the main app: 401", $s === 401, $s);
+list($s) = http('GET', '/ota/nosuchapp/manifest');
+check('an app that is not set up: 404, as any unknown path', $s === 404, $s);
+list($s) = http('GET', '/ota/main/manifest');
+check('"main" is not an app name in the address: 404', $s === 404, $s);
+
+// A file uploaded to the second app is the second app's alone.
+$bundle2 = "second app bundle $tag";
+$hex2 = hash('sha256', $bundle2);
+$madeAssets[] = $hex2;
+list($s) = http('PUT', "/ota/$APP/publish/assets/$hex2", array('Authorization' => "Bearer $TOKEN2", 'Content-Type' => 'application/octet-stream'), $bundle2);
+check('second app: file uploaded', $s === 201, $s);
+list($s, $j) = pub('POST', 'assets/missing', array('sha256' => array($hex2)));
+check('main app does not know of the second app\'s file', $s === 200 && $j['missing'] === array($hex2), $j);
+list($s, $j) = pubAt($APP, $TOKEN2, 'POST', 'assets/missing', array('sha256' => array($hex2)));
+check('second app knows its own file', $s === 200 && $j['missing'] === array(), $j);
+$entry2 = array('hash' => b64url(hash('sha256', $bundle2, true)), 'key' => md5($bundle2), 'contentType' => 'application/javascript',
+	'fileExtension' => '.hbc', 'url' => "$BASE/ota/$APP/assets/$hex2.hbc");
+$entry2main = array_merge($entry2, array('url' => "$BASE/ota/assets/$hex2.hbc"));
+
+// Releases: each app's certificate signs for that app only.
+$doc2 = manifest($RT2, $entry2, array());
+list($s, $j) = releaseAt($APP, $TOKEN2, 'ios', $RT2, $doc2, 'sign');
+check("second app refuses a release signed with the main app's key", $s === 400 && $j['error'] === 'bad_signature', $j);
+list($s, $j) = releaseAt('', $TOKEN, 'ios', $RT2, manifest($RT2, $entry2main, array()), 'sign2');
+check("main app refuses a release signed with the second app's key", $s === 400 && $j['error'] === 'bad_signature', $j);
+list($s, $j) = releaseAt('', $TOKEN, 'ios', $RT2, manifest($RT2, $entry2main, array()), 'sign');
+check("main app cannot release with the second app's file: assets_missing", $s === 409 && $j['error'] === 'assets_missing', $j);
+list($s, $j) = releaseAt($APP, $TOKEN2, 'ios', $RT2, manifest($RT2, $entry2main, array()), 'sign2');
+check('second app refuses asset URLs of the main app', $s === 400 && $j['error'] === 'bad_asset_url', $j);
+list($s, $j) = releaseAt($APP, $TOKEN2, 'ios', $RT2, $doc2, 'sign2');
+check('second app: release stored', $s === 201 && $j['signed'] === true, $j);
+$relTwo = $j['releaseId'] ?? 0;
+
+// Phones.
+list($s, $hd, $b) = phoneAt($APP, 'ios', $RT2, array('expo-expect-signature' => 'sig, keyid="main", alg="rsa-v1_5-sha256"'));
+$p = parts($hd, $b);
+$sigOk = false;
+if (isset($p['manifest']) && preg_match('/sig="([^"]+)"/', $p['manifest']['headers']['expo-signature'] ?? '', $mm)) {
+	$sigOk = openssl_verify($p['manifest']['body'], base64_decode($mm[1]),
+		openssl_pkey_get_public(file_get_contents('/srv/app/www/ota_data/dev_keys/app2-certificate.pem')), OPENSSL_ALGO_SHA256) === 1;
+}
+check("second app's phone gets its update, signed with the second app's key", $s === 200 && $sigOk && strpos($p['manifest']['body'], $doc2['id']) !== false, $s);
+list($s) = phoneAt('', 'ios', $RT2);
+check("main app's phone on the same runtime and channel gets nothing: 204", $s === 204, $s);
+list($s, $hd, $b) = http('GET', "/ota/$APP/assets/$hex2.hbc");
+check('second app serves its file', $s === 200 && $b === $bundle2, $s);
+list($s) = http('GET', "/ota/assets/$hex2.hbc");
+check("main app does not serve the second app's file: 404", $s === 404, $s);
+list($s) = http('GET', "/ota/$APP/assets/" . hash('sha256', $png) . '.png');
+check("second app does not serve the main app's file: 404", $s === 404, $s);
+
+// The publish API of one app never shows the other's.
+list($s, $j) = pub('GET', 'releases?limit=500');
+$seen = false;
+foreach ($j['releases'] ?? array() as $r) if ($r['releaseId'] === $relTwo || $r['runtimeVersion'] === $RT2) $seen = true;
+check("main list has no release of the second app", $s === 200 && !$seen);
+list($s, $j) = pubAt($APP, $TOKEN2, 'GET', 'releases?limit=500');
+$only = $s === 200 && count($j['releases']) === 1 && $j['releases'][0]['releaseId'] === $relTwo;
+check("second app's list has its one release and none of the main app's", $only, $j);
+list($s) = pub('GET', "releases/$relTwo");
+check("main app: show the second app's release: 404", $s === 404, $s);
+list($s) = pub('POST', "releases/$relTwo/withdraw", array('note' => 'x'));
+check("main app: withdraw the second app's release: 404", $s === 404, $s);
+list($s) = pub('POST', "releases/$relTwo/restore");
+check("main app: restore the second app's release: 404", $s === 404, $s);
+list($s) = phoneAt($APP, 'ios', $RT2);
+check('second app\'s release is still offered after those', $s === 200, $s);
+list($s) = pubAt($APP, $TOKEN2, 'GET', "releases/$rel1");
+check("second app: show a main app release: 404", $s === 404, $s);
+
+// The same update id may exist in both apps; neither learns of the other.
+$docSame = manifest($RT2, entry($bundleA, '.hbc', 'application/javascript'), array());
+$docSame['id'] = $doc2['id'];
+$docSame['createdAt'] = gmdate('Y-m-d\TH:i:s.000\Z');
+list($s, $j) = releaseAt('', $TOKEN, 'android', $RT2, $docSame, 'sign');
+check("main app may use an id the second app used (no 'duplicate' that would give it away)", $s === 201, $j);
+
+// Statistics.
+phoneAt($APP, 'ios', $RT2, array('eas-client-id' => "client-two-$tag", 'expo-fatal-error' => 'RangeError: second app'));
+list($s, $j) = pub('GET', 'stats?days=1');
+$leak = strpos(json_encode($j), 'second app') !== false;
+foreach ($j['builds'] ?? array() as $bld) if ($bld['runtimeVersion'] === $RT2 && $bld['platform'] === 'ios') $leak = true;
+check("main stats show nothing of the second app", $s === 200 && !$leak, $j);
+list($s, $j) = pubAt($APP, $TOKEN2, 'GET', 'stats?days=1');
+$mine = false;
+foreach ($j['builds'] ?? array() as $bld) if ($bld['runtimeVersion'] === $RT2 && $bld['installs'] === 1) $mine = true;
+check("second app's stats: its one install and its crash report, nothing of the main app", $s === 200 && $mine
+	&& count($j['builds']) === 1 && count($j['fatalErrors']) === 1 && $j['fatalErrors'][0]['error'] === 'RangeError: second app', $j);
 
 section('Routing');
 list($s) = http('GET', '/ota/nothing');
