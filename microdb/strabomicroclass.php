@@ -185,6 +185,71 @@ class StraboMicro
 		return $out;
 	}
 
+	/**
+	 * The viewer package of a project: only the files the StraboMicro web
+	 * viewer reads, zipped, for showing the project offline in the Field app
+	 * (lib/viewer_package.php). Same readers as the other downloads
+	 * (findReadableProject). With $infoOnly: what the zip would hold, as an
+	 * object for the JSON view, without building it.
+	 * A project the viewer has nothing to show for is "not found".
+	 */
+	public function getViewerProject($project_id, $owner = null, $infoOnly = false){
+		$project = $this->findReadableProject($project_id, $owner);
+		$out = new stdClass();
+		if(!$project){
+			$out->Error = "Project not found.";
+			return $out;
+		}
+		require_once __DIR__ . '/lib/viewer_package.php';
+		$pkey = (int)$project->id;
+		$ownerPkey = (int)$project->userpkey;
+		$project_id = $project->strabo_id;   // matches the id pattern (findReadableProject)
+		$docRoot = $_SERVER['DOCUMENT_ROOT'];
+		$src = "$docRoot/straboMicroFiles/$pkey";
+
+		$info = micro_viewer_package_info($src);
+		if($info === null){
+			$out->Error = "This project has no files for the viewer.";
+			return $out;
+		}
+
+		if($infoOnly){
+			$mod = $this->db->get_var_prepared("select
+										CASE
+											WHEN modifiedtimestamp IS NULL OR modifiedtimestamp = '' THEN NULL
+											WHEN modifiedtimestamp ~ '^[0-9]+$' THEN modifiedtimestamp::bigint
+											ELSE (extract(epoch from modifiedtimestamp::timestamptz) * 1000)::bigint
+										END as modifiedtimestamp
+							from micro_projectmetadata where id = $1", array($pkey));
+			$out->project_id = $project_id;
+			$out->owner = $ownerPkey;
+			$out->name = $project->name;
+			$out->kind = $info['kind'];
+			$out->bytes = $info['bytes'];
+			$out->files = $info['files'];
+			$out->modifiedtimestamp = ($mod === null || $mod === '') ? null : (int)$mod;
+			return $out;
+		}
+
+		$uuid = $this->uuid->v4();
+		$work = "$docRoot/ziptemp/$uuid";
+		mkdir($work);
+		$zipPath = micro_viewer_package_build($this->db, $src, $work, $project_id, $ownerPkey);
+		if($zipPath === null){
+			exec("rm -rf " . escapeshellarg($work));
+			$out->Error = "This project has no files for the viewer.";
+			return $out;
+		}
+
+		header("Content-Type: application/zip");
+		header("Content-Disposition: attachment; filename=$project_id.zip");
+		header("Content-Length: " . filesize($zipPath));
+		readfile($zipPath);
+		// The package can be large: do not leave it behind
+		exec("rm -rf " . escapeshellarg($work));
+		exit();
+	}
+
 	public function oldgetProjectPDF_20241122($project_id){
 		$project = $this->db->get_row("select * from micro_projectmetadata where userpkey = $this->userpkey and strabo_id='$project_id'");
 		$out = new stdClass();
