@@ -1,0 +1,87 @@
+-- Research Groups (2026-12-14).
+--
+-- A Research Group is a lab: one owner, optional managers, and members with a
+-- permission level (editor, contributor, viewer). The owner and managers add
+-- projects they own to the group, and every active member then works in those
+-- projects at their level. A member's level can differ on one project
+-- (project_access), including no access at all.
+--
+-- Projects keep their own owner (straboexp.project.userpkey and so on); the
+-- group only grants access. The app column lets StraboField and StraboMicro
+-- projects join later without a schema change. StraboExperimental is first.
+--
+-- Deploy: apply BEFORE pulling the code that references it, as postgres.
+-- Safe to run more than once:
+--   docker exec -i strabo-postgres psql -U postgres -d strabospot \
+--     -v ON_ERROR_STOP=1 < sql/research_groups.sql
+
+CREATE SCHEMA IF NOT EXISTS strabogroups;
+
+CREATE TABLE IF NOT EXISTS strabogroups.groups (
+	id          serial PRIMARY KEY,
+	uuid        varchar NOT NULL UNIQUE,
+	name        varchar NOT NULL,
+	description text NOT NULL DEFAULT '',
+	created_by  integer NOT NULL REFERENCES public.users(pkey),
+	created_at  timestamptz NOT NULL DEFAULT now(),
+	modified_at timestamptz NOT NULL DEFAULT now(),
+	-- A deleted group is kept (its member and project rows too) and grants nothing.
+	deleted_at  timestamptz,
+	deleted_by  integer REFERENCES public.users(pkey)
+);
+
+CREATE TABLE IF NOT EXISTS strabogroups.members (
+	id              serial PRIMARY KEY,
+	group_id        integer NOT NULL REFERENCES strabogroups.groups(id) ON DELETE CASCADE,
+	user_pkey       integer NOT NULL REFERENCES public.users(pkey),
+	role            varchar NOT NULL,
+	state           varchar NOT NULL,
+	invited_by      integer REFERENCES public.users(pkey),
+	invited_at      timestamptz NOT NULL DEFAULT now(),
+	responded_at    timestamptz,
+	removed_at      timestamptz,
+	removed_by      integer REFERENCES public.users(pkey),
+	role_changed_at timestamptz,
+	invite_token    varchar,
+	CONSTRAINT members_group_user_key UNIQUE (group_id, user_pkey),
+	CONSTRAINT members_role_check CHECK (role IN ('owner', 'manager', 'editor', 'contributor', 'viewer')),
+	-- removed = taken out by the owner or a manager; left = went on their own
+	CONSTRAINT members_state_check CHECK (state IN ('invited', 'active', 'declined', 'removed', 'left'))
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS members_one_owner
+	ON strabogroups.members (group_id) WHERE role = 'owner' AND state = 'active';
+CREATE INDEX IF NOT EXISTS members_user_open
+	ON strabogroups.members (user_pkey) WHERE state IN ('active', 'invited');
+
+-- A project sits in at most one group. project_id is text because the three
+-- applications number their projects differently.
+CREATE TABLE IF NOT EXISTS strabogroups.projects (
+	id         serial PRIMARY KEY,
+	group_id   integer NOT NULL REFERENCES strabogroups.groups(id) ON DELETE CASCADE,
+	app        varchar NOT NULL,
+	project_id varchar NOT NULL,
+	added_by   integer NOT NULL REFERENCES public.users(pkey),
+	added_at   timestamptz NOT NULL DEFAULT now(),
+	CONSTRAINT projects_app_project_key UNIQUE (app, project_id),
+	CONSTRAINT projects_app_check CHECK (app IN ('experimental', 'field', 'micro'))
+);
+
+CREATE INDEX IF NOT EXISTS projects_group ON strabogroups.projects (group_id);
+
+-- One member's level on one project, where it differs from their level in the
+-- group. Rows go away with the project's place in the group.
+CREATE TABLE IF NOT EXISTS strabogroups.project_access (
+	id               serial PRIMARY KEY,
+	group_project_id integer NOT NULL REFERENCES strabogroups.projects(id) ON DELETE CASCADE,
+	user_pkey        integer NOT NULL REFERENCES public.users(pkey),
+	access           varchar NOT NULL,
+	set_by           integer NOT NULL REFERENCES public.users(pkey),
+	set_at           timestamptz NOT NULL DEFAULT now(),
+	CONSTRAINT project_access_project_user_key UNIQUE (group_project_id, user_pkey),
+	CONSTRAINT project_access_check CHECK (access IN ('editor', 'contributor', 'viewer', 'none'))
+);
+
+GRANT USAGE ON SCHEMA strabogroups TO strabodbuser;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA strabogroups TO strabodbuser;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA strabogroups TO strabodbuser;
