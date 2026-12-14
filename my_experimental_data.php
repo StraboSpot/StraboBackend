@@ -17,6 +17,11 @@ include("prepare_connections.php");
 
 $credentials = $_SESSION['credentials'];
 require_once(__DIR__ . '/experimental/lib/exp_access.php');
+require_once(__DIR__ . '/researchgroups/lib/rg_web.php');
+// Invitations to research groups are answered here too: the email may never arrive
+$rgInvites = RgGroups::myInvitations(rg_db($db), (int)$userpkey);
+$rgCsrf = rg_token();
+$rgResult = rg_take_result(-1);
 $experimentalrows = $db->get_results_prepared("SELECT pkey, uuid, name, notes, to_char(modified_timestamp, 'Month DD, YYYY, HH:MI:SS pm TZ') as timestamp, ispublic FROM straboexp.project WHERE userpkey = $1 ORDER BY modified_timestamp DESC", array($userpkey));
 $experimentalrows = is_array($experimentalrows) ? $experimentalrows : array();
 // The research group each of my own projects sits in (uuid => id, name)
@@ -43,6 +48,10 @@ include("includes/mheader.php");
 ?>
 
 <style>
+.rgResult { padding:10px 14px; margin-bottom:20px; border:1px solid #2e7d32; }
+.rgResult.bad { border-color:#c0392b; }
+.rgForm { margin:0; }
+.rgInvites { margin-bottom:2em; }
 .expGroupLine { margin:-0.6em 0 0.9em 0; opacity:0.8; font-size:0.9em; }
 </style>
 
@@ -134,10 +143,19 @@ include("includes/mheader.php");
 							<div style="text-align:center;"><a href="experimental/add_project">(Add Project)</a></div>
 							<section id="content">
 
+<?php if ($rgResult !== null) { ?>
+			<div class="rgResult<?php echo $rgResult['ok'] ? '' : ' bad'?>"><?php echo htmlspecialchars($rgResult['text'])?></div>
+<?php } ?>
+<?php if (count($rgInvites) > 0) { ?>
+			<div class="rgInvites">
+<?php rg_invitations_block($rgInvites, $rgCsrf, 'experimental'); ?>
+				<div style="opacity:0.75;font-size:0.9em;">Once you accept, the group's projects are listed on this page. Your invitations and groups are also under <a href="/my_research_groups">My Research Groups</a>.</div>
+			</div>
+<?php } ?>
 <?php
 if(empty($experimentalrows)){
 	?>
-		<div style="text-align:center;margin-bottom:500px;">No Projects found.<br>Click <a href="/experimental/add_project">here</a> to add project.</div>
+		<div style="text-align:center;margin-bottom:<?php echo count($rgInvites) > 0 ? '200' : '500'?>px;">No Projects found.<br>Click <a href="/experimental/add_project">here</a> to add project.</div>
 	<?php
 }else{
 

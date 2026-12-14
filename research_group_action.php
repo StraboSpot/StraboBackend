@@ -34,6 +34,12 @@ $action = isset($_POST['action']) ? (string)$_POST['action'] : '';
 // Where the result is shown: the group's page, or the list (gid 0)
 $onList = in_array($action, array('create', 'delete', 'leave', 'accept', 'decline'), true) || $gid <= 0;
 $back = $onList ? $LIST : '/research_group?g=' . $gid;
+// An invitation answered on My StraboExperimental Data returns there
+// (result mark -1, see rg_take_result)
+$fromExperimental = in_array($action, array('accept', 'decline'), true) && isset($_POST['from']) && $_POST['from'] === 'experimental';
+if ($fromExperimental) {
+	$back = '/my_experimental_data';
+}
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 	header('Location: ' . $back);
@@ -114,6 +120,9 @@ if ($post('ajax') === '1') {
 	exit();
 }
 
+if ($fromExperimental) {
+	$result['gid'] = -1;
+}
 $_SESSION['rg_result'] = $result;
 header('Location: ' . $back);
 exit();

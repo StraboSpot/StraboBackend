@@ -52,45 +52,7 @@ include 'includes/mheader.php';
 <?php } ?>
 			<p>A research group is the people you work with, such as a lab. The group's owner and managers add projects to it, and every member can then work in those projects together.</p>
 
-<?php if (count($invites) > 0) { ?>
-			<div>You have been invited to join the following research groups:</div>
-			<div class="table-wrapper">
-				<table class="myDataTable">
-					<thead>
-						<tr>
-							<th>Research group</th>
-							<th class="hideSmall">Role</th>
-							<th class="hideSmall">Invited by</th>
-							<th></th>
-							<th></th>
-						</tr>
-					</thead>
-					<tbody>
-<?php foreach ($invites as $inv) { ?>
-						<tr>
-							<td><?php echo htmlspecialchars($inv['name'])?></td>
-							<td class="hideSmall"><?php echo htmlspecialchars(RgGroups::roleLabel($inv['role']))?></td>
-							<td class="hideSmall"><?php echo htmlspecialchars(rg_who($inv['invitedBy']))?></td>
-							<td>
-								<form method="post" action="/research_group_action" class="rgForm">
-									<?php echo rg_form_fields($inv['id'], $csrf)?>
-									<input type="hidden" name="token" value="<?php echo htmlspecialchars((string)$inv['token'])?>">
-									<button type="submit" name="action" value="accept" class="button primary fit small">Accept</button>
-								</form>
-							</td>
-							<td>
-								<form method="post" action="/research_group_action" class="rgForm">
-									<?php echo rg_form_fields($inv['id'], $csrf)?>
-									<input type="hidden" name="token" value="<?php echo htmlspecialchars((string)$inv['token'])?>">
-									<button type="submit" name="action" value="decline" class="button fit small">Decline</button>
-								</form>
-							</td>
-						</tr>
-<?php } ?>
-					</tbody>
-				</table>
-			</div>
-<?php } ?>
+<?php rg_invitations_block($invites, $csrf); ?>
 
 <?php if (count($groups) > 0) { ?>
 			<div class="table-wrapper">

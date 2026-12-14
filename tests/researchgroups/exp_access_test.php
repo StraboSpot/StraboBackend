@@ -547,6 +547,25 @@ try {
 		RgGroups::invite($rg, $P['owner'], $G, $U['contributor']['email'], 'editor');
 		return page('GET', "$API/get_project.php?id=$PROJ", $S['contributor'])['code'] === 404;
 	})());
+	$pg = page('GET', '/my_experimental_data', $S['contributor']);
+	check('the invitation waits on My StraboExperimental Data too, with Accept and Decline', $pg['code'] === 200
+		&& strpos($pg['body'], 'You have been invited to join the following research groups') !== false && strpos($pg['body'], "{$PREFIX}Lab $run") !== false
+		&& strpos($pg['body'], 'name="from" value="experimental"') !== false && strpos($pg['body'], 'value="accept"') !== false && strpos($pg['body'], 'value="decline"') !== false);
+	check('someone without an invitation sees no such block there', strpos(page('GET', '/my_experimental_data', $S['outsider'])['body'], 'You have been invited') === false);
+	$tok = $db->get_var_prepared("SELECT invite_token FROM strabogroups.members WHERE group_id = $1 AND user_pkey = $2", array($G, $P['contributor']));
+	preg_match('/name="csrf" value="([0-9a-f]+)"/', $pg['body'], $mm);
+	$r = page('POST', '/research_group_action', $S['contributor'], array('gid' => $G, 'csrf' => $mm[1], 'action' => 'accept', 'token' => $tok, 'from' => 'experimental'));
+	$pg = page('GET', '/my_experimental_data', $S['contributor']);
+	check('accepted there: back on that page, told so, and the group\'s project is listed', $r['code'] === 302 && $r['location'] === '/my_experimental_data'
+		&& strpos($pg['body'], 'You joined') !== false && strpos($pg['body'], 'You have been invited') === false && strpos($pg['body'], htmlspecialchars($projName)) !== false);
+	check('the message is shown once', strpos(page('GET', '/my_experimental_data', $S['contributor'])['body'], 'You joined') === false);
+	check('My Research Groups still shows invitations the same way', (function () use ($rg, $G, $P, $U, $S) {
+		RgGroups::invite($rg, $P['owner'], $G, $U['outsider']['email'], 'viewer');
+		$b = page('GET', '/my_research_groups', $S['outsider'])['body'];
+		$ok = strpos($b, 'You have been invited to join the following research groups') !== false && strpos($b, 'name="from"') === false;
+		RgGroups::remove($rg, $P['owner'], $G, $P['outsider']);
+		return $ok;
+	})());
 	RgGroups::leave($rg, $P['manager'], $G);
 	check('a manager who leaves takes their project along', page('GET', "$API/get_project.php?id=$MPROJ", $S['editor'])['code'] === 404
 		&& page('GET', "$API/get_project.php?id=$PROJ", $S['manager'])['code'] === 404
