@@ -2,7 +2,9 @@
 /**
  * File: research_group.php
  * Description: One research group (?g=id), open to its active members: the
- *              people in it with their roles, and the group's projects. The
+ *              group's landing page. Its projects first, as cards (owner,
+ *              the caller's role, the experiments saved last, Overview and
+ *              Add Experiment), then the people in it with their roles. The
  *              owner and managers invite people (one address or many pasted),
  *              change roles, remove people, and add projects they own; a
  *              project's owner sets a member's level on that one project and
@@ -54,6 +56,16 @@ foreach ($members as $m) {
 		$levelMembers[] = $m;
 	}
 }
+$ownerName = '';
+$activeCount = 0;
+foreach ($members as $m) {
+	if ($m['state'] === 'active') {
+		$activeCount++;
+	}
+	if ($m['role'] === 'owner') {
+		$ownerName = (int)$m['user']['pkey'] === $me ? 'You' : $m['user']['name'];
+	}
+}
 $myLevelText = array('owner' => 'Yours', 'editor' => 'Editor', 'contributor' => 'Contributor', 'viewer' => 'Viewer');
 
 include 'includes/mheader.php';
@@ -73,6 +85,33 @@ include 'includes/mheader.php';
 .rgRow select { width:auto; min-width:12em; }
 .rgHelp { opacity:0.75; font-size:0.9em; }
 .rgRoles { margin:0 0 1em 1.2em; }
+.rgSummary { opacity:0.8; margin-bottom:0; }
+.rgFirst { margin-top:1.5em; }
+.rgCards { display:grid; grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:16px; margin-bottom:1em; }
+.rgCard { display:flex; flex-direction:column; border:1px solid rgba(255,255,255,0.16); border-radius:6px; background:rgba(255,255,255,0.04); padding:14px 16px; min-width:0; }
+.rgCardTop { display:flex; justify-content:space-between; gap:8px; font-size:0.8em; opacity:0.8; }
+.rgKind { text-transform:uppercase; letter-spacing:0.06em; }
+.rgCardName { margin:0.35em 0 0.2em 0; font-size:1.2em; line-height:1.3; overflow-wrap:anywhere; }
+.rgCardMeta { font-size:0.9em; opacity:0.8; }
+.rgRecentTitle { margin-top:0.8em; font-size:0.8em; text-transform:uppercase; letter-spacing:0.06em; opacity:0.65; }
+.rgRecent { list-style:none; margin:0.2em 0 0 0; padding:0; font-size:0.9em; }
+.rgRecent li { padding:0; overflow-wrap:anywhere; }
+.rgRecent span { opacity:0.7; font-size:0.9em; }
+.rgCardActions { display:flex; gap:8px; flex-wrap:wrap; margin-top:auto; padding-top:0.9em; }
+.rgCardActions .button { padding:0 1.1em; }
+.rgCard .rgAccess { margin-top:0.8em; font-size:0.95em; }
+.rgCard .rgLevels { margin-left:0; }
+.rgCard .rgLevel { gap:4px 12px; padding:0.35em 0; }
+.rgCard .rgLevel .rgWho { flex:1 1 100%; min-width:0; font-size:0.9em; opacity:0.85; }
+.rgCard .rgLevel form { flex:1 1 100%; min-width:0; }
+.rgCard .rgLevel .rgSaved { flex:1 1 100%; text-align:right; }
+.rgCard .rgLevel .rgSaved:empty { display:none; }
+.rgCard .rgLevel select { min-width:0; width:100%; max-width:100%; box-sizing:border-box; }
+.rgCardFoot { margin-top:0.8em; font-size:0.95em; }
+.rgCardFoot .rgAccess { margin-top:0; }
+.rgCardFoot .rgForm { text-align:right; margin-top:0.3em; }
+.rgTakeOut { background:none; border:0; box-shadow:none; padding:0; height:auto; line-height:inherit; color:inherit; opacity:0.7; text-decoration:underline; cursor:pointer; font-size:inherit; font-weight:inherit; letter-spacing:0; text-transform:none; white-space:nowrap; }
+.rgTakeOut:hover { opacity:1; background:none; }
 .rgDiffers { display:block; opacity:0.75; font-size:0.85em; }
 .rgAccess summary { cursor:pointer; }
 .rgLevels { margin:0.6em 0 0.4em 1.1em; }
@@ -102,6 +141,7 @@ td .rgSaved { display:block; }
 <?php if ($g['description'] !== '') { ?>
 			<p><?php echo nl2br(htmlspecialchars($g['description']))?></p>
 <?php } ?>
+			<p class="rgSummary">Owner: <?php echo htmlspecialchars($ownerName)?> &middot; <?php echo $activeCount?> <?php echo $activeCount === 1 ? 'member' : 'members'?> &middot; <?php echo count($projects)?> <?php echo count($projects) === 1 ? 'project' : 'projects'?> &middot; Your role: <?php echo htmlspecialchars(RgGroups::roleLabel($g['role']))?></p>
 <?php if ($result !== null && isset($result['report'])) {
 	$rep = $result['report'];
 	$kinds = array('invited' => 'Invited', 'again' => 'Invitation sent again', 'member' => 'Already members');
@@ -129,10 +169,112 @@ td .rgSaved { display:block; }
 <?php } elseif ($result !== null) { ?>
 			<div class="rgResult<?php echo $result['ok'] ? '' : ' bad'?>"><?php echo htmlspecialchars($result['text'])?></div>
 <?php } ?>
-<?php if (!$manages) { ?>
-			<p>Only the group's owner and managers can change this list.</p>
+			<div class="rgBlock rgFirst">
+				<h3>Projects</h3>
+<?php if (count($projects) > 0) { ?>
+				<div class="rgCards">
+<?php foreach ($projects as $pr) { ?>
+					<div class="rgCard">
+						<div class="rgCardTop">
+							<span class="rgKind"><?php echo htmlspecialchars(RgProjects::APP_LABEL[$pr['app']])?></span>
+							<span class="rgMyRole"><?php echo $pr['mine'] ? 'Your project' : 'You: ' . $myLevelText[$pr['myLevel']]?></span>
+						</div>
+						<h4 class="rgCardName"><a href="/experimental/overview_project.php?u=<?php echo htmlspecialchars($pr['projectId'])?>" target="_blank" rel="noopener"><?php echo htmlspecialchars($pr['name'])?></a></h4>
+						<div class="rgCardMeta">Owner: <?php echo htmlspecialchars($pr['mine'] ? 'You' : $pr['owner']['name'])?> &middot; <?php echo $pr['itemCount']?> <?php echo $pr['itemCount'] === 1 ? 'experiment' : 'experiments'?></div>
+<?php if (count($pr['recent']) > 0) { ?>
+						<div class="rgRecentTitle">Recently saved</div>
+						<ul class="rgRecent">
+<?php foreach ($pr['recent'] as $re) { ?>
+							<li><a href="/experimental/view_experiment?e=<?php echo $re['pkey']?>"><?php echo htmlspecialchars($re['experimentId'] !== '' ? $re['experimentId'] : 'Experiment')?></a> <span><?php echo htmlspecialchars($re['savedOn'])?>, <?php echo htmlspecialchars($re['savedBy'])?></span></li>
 <?php } ?>
+						</ul>
+<?php } else { ?>
+						<div class="rgRecentTitle">No experiments yet</div>
+<?php } ?>
+						<div class="rgCardActions">
+							<a class="button small" href="/experimental/overview_project.php?u=<?php echo htmlspecialchars($pr['projectId'])?>" target="_blank" rel="noopener">Overview</a>
+<?php if ($pr['myLevel'] !== 'viewer') { ?>
+							<a class="button small" href="/experimental/add_experiment?ppk=<?php echo $pr['projectKey']?>">Add Experiment</a>
+<?php } ?>
+						</div>
+<?php if ($pr['canRemove'] || ($pr['mine'] && count($levelMembers) > 0)) { ?>
+						<div class="rgCardFoot">
+<?php if ($pr['mine'] && count($levelMembers) > 0) { ?>
+						<details class="rgAccess"<?php echo count($pr['exceptions']) > 0 ? ' open' : ''?>>
+							<summary>Who can do what in this project<span data-set-here="<?php echo $pr['id']?>"><?php echo count($pr['exceptions']) > 0 ? ' (' . count($pr['exceptions']) . ' set here)' : ''?></span></summary>
+							<div class="rgLevels">
+<?php foreach ($levelMembers as $lm) {
+	$lpkey = (int)$lm['user']['pkey'];
+	$set = isset($pr['exceptions'][$lpkey]) ? $pr['exceptions'][$lpkey] : 'default';
+?>
+								<div class="rgLevel">
+									<span class="rgWho"><?php echo htmlspecialchars($lm['user']['name'])?><?php echo $lm['state'] === 'invited' ? ' (invited)' : ''?></span>
+									<form method="post" action="/research_group_action" class="rgForm rgAuto">
+										<?php echo rg_form_fields($gid, $csrf)?>
+										<input type="hidden" name="action" value="access">
+										<input type="hidden" name="gpid" value="<?php echo $pr['id']?>">
+										<input type="hidden" name="pkey" value="<?php echo $lpkey?>">
+										<select name="access" data-level-of="<?php echo $lpkey?>" aria-label="What <?php echo htmlspecialchars($lm['user']['name'])?> can do in <?php echo htmlspecialchars($pr['name'])?>">
+											<option value="default"<?php echo $set === 'default' ? ' selected' : ''?>>Group role (<?php echo RgGroups::roleLabel($lm['role'])?>)</option>
+<?php foreach (RgProjects::ACCESS as $a) { ?>
+											<option value="<?php echo $a?>"<?php echo $set === $a ? ' selected' : ''?>><?php echo RgProjects::accessLabel($a)?></option>
+<?php } ?>
+										</select>
+									</form>
+									<span class="rgSaved" aria-live="polite"></span>
+								</div>
+<?php } ?>
+							</div>
+						</details>
+<?php } else { ?>
+							<span></span>
+<?php } ?>
+<?php if ($pr['canRemove']) { ?>
+							<form method="post" action="/research_group_action" class="rgForm" onsubmit="return confirm('Take this project out of the group? The members lose access to it. The project itself is not changed.')">
+								<?php echo rg_form_fields($gid, $csrf)?>
+								<input type="hidden" name="action" value="remove_project">
+								<input type="hidden" name="gpid" value="<?php echo $pr['id']?>">
+								<button type="submit" class="rgTakeOut" title="The members lose access to it. The project itself is not changed.">Take out of group</button>
+							</form>
+<?php } ?>
+						</div>
+<?php } ?>
+					</div>
+<?php } ?>
+				</div>
+				<p class="rgHelp">The group's projects are also listed on each member's <a href="/my_experimental_data">My StraboExperimental Data</a> page, with every experiment in them.</p>
+<?php } else { ?>
+				<p>There are no projects in this group yet.<?php echo $manages ? '' : ' The group\'s owner and managers add them.'?></p>
+<?php } ?>
+<?php if ($manages) { ?>
+<?php if (count($addable) > 0) { ?>
+				<form method="post" action="/research_group_action">
+					<?php echo rg_form_fields($gid, $csrf)?>
+					<input type="hidden" name="action" value="add_project">
+					<input type="hidden" name="app" value="experimental">
+					<div class="rgRow">
+						<label for="rgProject" style="margin:0;">Add one of my StraboExperimental projects</label>
+						<select id="rgProject" name="project_id" required>
+							<option value="" selected disabled>Choose a project...</option>
+<?php foreach ($addable as $ap) { ?>
+							<option value="<?php echo htmlspecialchars($ap['project_id'])?>"><?php echo htmlspecialchars($ap['name'])?></option>
+<?php } ?>
+						</select>
+						<button type="submit" class="button primary small">Add to Group</button>
+					</div>
+					<p class="rgHelp">The project stays yours. Members work in it at their role in the group, and you can set a different level for one person on one project, or hide it from them.</p>
+				</form>
+<?php } else { ?>
+				<p class="rgHelp">You have no StraboExperimental project to add: each of yours is already in a research group, or you have not made one yet. <a href="/experimental/add_project">Add a project</a></p>
+<?php } ?>
+<?php } ?>
+			</div>
 
+			<div class="rgBlock">
+				<h3>People</h3>
+<?php if (!$manages) { ?>
+				<p class="rgHelp">Only the group's owner and managers can change this list.</p>
+<?php } ?>
 			<div class="table-wrapper">
 				<table class="myDataTable">
 					<thead>
@@ -212,100 +354,6 @@ td .rgSaved { display:block; }
 					</tbody>
 				</table>
 			</div>
-
-			<div class="rgBlock">
-				<h3>Projects</h3>
-<?php if (count($projects) > 0) { ?>
-				<div class="table-wrapper">
-					<table class="myDataTable">
-						<thead>
-							<tr>
-								<th>Project</th>
-								<th class="hideSmall">Kind</th>
-								<th class="hideSmall">Owner</th>
-								<th>My role</th>
-								<th></th>
-							</tr>
-						</thead>
-						<tbody>
-<?php foreach ($projects as $pr) { ?>
-							<tr>
-								<td>
-									<a href="/experimental/overview_project.php?u=<?php echo htmlspecialchars($pr['projectId'])?>" target="_blank" rel="noopener"><?php echo htmlspecialchars($pr['name'])?></a>
-									<span class="rgDiffers"><?php echo $pr['itemCount']?> <?php echo $pr['itemCount'] === 1 ? 'experiment' : 'experiments'?></span>
-<?php if ($pr['mine'] && count($levelMembers) > 0) { ?>
-									<details class="rgAccess"<?php echo count($pr['exceptions']) > 0 ? ' open' : ''?>>
-										<summary>Who can do what in this project<span data-set-here="<?php echo $pr['id']?>"><?php echo count($pr['exceptions']) > 0 ? ' (' . count($pr['exceptions']) . ' set here)' : ''?></span></summary>
-										<div class="rgLevels">
-<?php foreach ($levelMembers as $lm) {
-	$lpkey = (int)$lm['user']['pkey'];
-	$set = isset($pr['exceptions'][$lpkey]) ? $pr['exceptions'][$lpkey] : 'default';
-?>
-											<div class="rgLevel">
-												<span class="rgWho"><?php echo htmlspecialchars($lm['user']['name'])?><?php echo $lm['state'] === 'invited' ? ' (invited)' : ''?></span>
-												<form method="post" action="/research_group_action" class="rgForm rgAuto">
-													<?php echo rg_form_fields($gid, $csrf)?>
-													<input type="hidden" name="action" value="access">
-													<input type="hidden" name="gpid" value="<?php echo $pr['id']?>">
-													<input type="hidden" name="pkey" value="<?php echo $lpkey?>">
-													<select name="access" data-level-of="<?php echo $lpkey?>" aria-label="What <?php echo htmlspecialchars($lm['user']['name'])?> can do in <?php echo htmlspecialchars($pr['name'])?>">
-														<option value="default"<?php echo $set === 'default' ? ' selected' : ''?>>Group role (<?php echo RgGroups::roleLabel($lm['role'])?>)</option>
-<?php foreach (RgProjects::ACCESS as $a) { ?>
-														<option value="<?php echo $a?>"<?php echo $set === $a ? ' selected' : ''?>><?php echo RgProjects::accessLabel($a)?></option>
-<?php } ?>
-													</select>
-												</form>
-												<span class="rgSaved" aria-live="polite"></span>
-											</div>
-<?php } ?>
-										</div>
-									</details>
-<?php } ?>
-								</td>
-								<td class="hideSmall"><?php echo htmlspecialchars(RgProjects::APP_LABEL[$pr['app']])?></td>
-								<td class="hideSmall"><?php echo htmlspecialchars($pr['mine'] ? 'You' : $pr['owner']['name'])?></td>
-								<td><?php echo $myLevelText[$pr['myLevel']]?></td>
-								<td>
-<?php if ($pr['canRemove']) { ?>
-									<form method="post" action="/research_group_action" class="rgForm" onsubmit="return confirm('Take this project out of the group? The members lose access to it. The project itself is not changed.')">
-										<?php echo rg_form_fields($gid, $csrf)?>
-										<input type="hidden" name="action" value="remove_project">
-										<input type="hidden" name="gpid" value="<?php echo $pr['id']?>">
-										<button type="submit" class="button small">Take Out</button>
-									</form>
-<?php } ?>
-								</td>
-							</tr>
-<?php } ?>
-						</tbody>
-					</table>
-				</div>
-				<p class="rgHelp">The group's projects are also listed on each member's <a href="/my_experimental_data">My StraboExperimental Data</a> page, where they are opened and worked in.</p>
-<?php } else { ?>
-				<p>There are no projects in this group yet.</p>
-<?php } ?>
-<?php if ($manages) { ?>
-<?php if (count($addable) > 0) { ?>
-				<form method="post" action="/research_group_action">
-					<?php echo rg_form_fields($gid, $csrf)?>
-					<input type="hidden" name="action" value="add_project">
-					<input type="hidden" name="app" value="experimental">
-					<div class="rgRow">
-						<label for="rgProject" style="margin:0;">Add one of my StraboExperimental projects</label>
-						<select id="rgProject" name="project_id" required>
-							<option value="" selected disabled>Choose a project...</option>
-<?php foreach ($addable as $ap) { ?>
-							<option value="<?php echo htmlspecialchars($ap['project_id'])?>"><?php echo htmlspecialchars($ap['name'])?></option>
-<?php } ?>
-						</select>
-						<button type="submit" class="button primary small">Add to Group</button>
-					</div>
-					<p class="rgHelp">The project stays yours. Members work in it at their role in the group, and you can set a different level for one person on one project, or hide it from them.</p>
-				</form>
-<?php } else { ?>
-				<p class="rgHelp">You have no StraboExperimental project to add: each of yours is already in a research group, or you have not made one yet. <a href="/experimental/add_project">Add a project</a></p>
-<?php } ?>
-<?php } ?>
 			</div>
 
 <?php if ($manages) { ?>

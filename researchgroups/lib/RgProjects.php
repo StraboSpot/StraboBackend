@@ -242,7 +242,22 @@ class RgProjects {
 			  WHERE gp.group_id = $1", array($g['id'])) as $a) {
 			$exceptions[(int)$a['group_project_id']][(int)$a['user_pkey']] = $a['access'];
 		}
-		$users = RgGroups::users($db, array_column($rows, 'owner_pkey'));
+		// For the cards: each project's three most recently saved experiments
+		$recent = array();
+		$people = array_column($rows, 'owner_pkey');
+		foreach ($db->rows(
+			"SELECT * FROM (
+			   SELECT e.pkey, e.project_pkey, e.id AS experiment_id, COALESCE(e.modified_by, e.created_by, e.userpkey) AS saved_by,
+			          to_char(e.modified_timestamp AT TIME ZONE 'UTC', 'Mon DD, YYYY') AS saved_on,
+			          row_number() OVER (PARTITION BY e.project_pkey ORDER BY e.modified_timestamp DESC, e.pkey DESC) AS place
+			     FROM straboexp.experiment e
+			     JOIN straboexp.project p ON p.pkey = e.project_pkey
+			     JOIN strabogroups.projects gp ON gp.app = 'experimental' AND gp.project_id = p.uuid AND gp.group_id = $1
+			 ) x WHERE place <= 3 ORDER BY project_pkey, place", array($g['id'])) as $e) {
+			$recent[(int)$e['project_pkey']][] = $e;
+			$people[] = $e['saved_by'];
+		}
+		$users = RgGroups::users($db, $people);
 		$out = array();
 		foreach ($rows as $r) {
 			$id = (int)$r['id'];
@@ -270,6 +285,10 @@ class RgProjects {
 				'myLevel'    => $level,
 				'canRemove'  => $mine || $g['role'] === 'owner',
 				'exceptions' => $mine ? $ex : array(),
+				'recent'     => array_map(function ($e) use ($users) {
+					return array('pkey' => (int)$e['pkey'], 'experimentId' => (string)$e['experiment_id'], 'savedOn' => $e['saved_on'],
+						'savedBy' => RgGroups::user($users, (int)$e['saved_by'])['name']);
+				}, isset($recent[(int)$r['project_pkey']]) ? $recent[(int)$r['project_pkey']] : array()),
 			);
 		}
 		return $out;

@@ -509,10 +509,20 @@ try {
 	check('the group page lists the projects, with the owner\'s level table and the add form', strpos($body, '<h3>Projects</h3>') !== false
 		&& strpos($body, htmlspecialchars($projName)) !== false && strpos($body, "Manager project $run") !== false
 		&& strpos($body, 'Who can do what in this project') !== false && strpos($body, 'Add to Group') !== false
-		&& strpos($body, htmlspecialchars("{$PREFIX}Private $run")) !== false && substr_count($body, 'Take Out') === 2);
+		&& strpos($body, htmlspecialchars("{$PREFIX}Private $run")) !== false && substr_count($body, 'Take out of group</button>') === 2);
+	check('as cards: kind, whose it is, the experiments saved last with who saved them, Overview and Add Experiment', substr_count($body, 'class="rgCard"') === 2
+		&& strpos($body, 'Your project') !== false && strpos($body, 'You: Editor') !== false && strpos($body, 'Recently saved') !== false
+		&& preg_match('#<a href="/experimental/view_experiment\?e=\d+">RGX-[^<]+</a> <span>[A-Z][a-z]{2} \d\d, \d{4}, [^<]+</span>#', $body) === 1
+		&& strpos($body, "/experimental/add_experiment?ppk=$PROJ\"") !== false && strpos($body, "/experimental/overview_project.php?u=$PUUID\"") !== false
+		&& strpos($body, 'Owner: You &middot; 5 members &middot; 2 projects &middot; Your role: Owner') !== false && strpos($body, '<h3>People</h3>') !== false
+		&& strpos($body, '<h3>Projects</h3>') < strpos($body, '<h3>People</h3>'), substr($body, strpos($body, 'rgSummary'), 200));
 	$body = page('GET', "/research_group?g=$G", $S['editor'])['body'];
 	check('an editor sees the projects and can change nothing about them', strpos($body, htmlspecialchars($projName)) !== false
-		&& strpos($body, 'Who can do what') === false && strpos($body, 'Add to Group') === false && strpos($body, 'Take Out') === false);
+		&& strpos($body, 'Who can do what') === false && strpos($body, 'Add to Group') === false && strpos($body, 'Take out of group') === false
+		&& strpos($body, "/experimental/add_experiment?ppk=$PROJ\"") !== false && strpos($body, 'Owner: Test Owner &middot;') !== false && strpos($body, 'Your role: Editor') !== false);
+	$body = page('GET', "/research_group?g=$G", $S['viewer'])['body'];
+	check('a viewer gets the cards with Overview and no Add Experiment', strpos($body, 'You: Viewer') !== false && strpos($body, 'overview_project.php') !== false
+		&& strpos($body, '/experimental/add_experiment') === false);
 	page('POST', '/research_group_action', $S['owner'], array('gid' => $G, 'csrf' => $CO, 'action' => 'access', 'gpid' => $GP, 'pkey' => $P['viewer'], 'access' => 'none'));
 	$body = page('GET', "/research_group?g=$G", $S['owner'])['body'];
 	check('the owner sets a level from the page', RgProjects::level($rg, $P['viewer'], 'experimental', $PUUID) === null
