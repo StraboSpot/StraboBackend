@@ -506,22 +506,24 @@ try {
 	$CO = $csrf('owner');
 	$CE = $csrf('editor');
 	$body = page('GET', "/research_group?g=$G", $S['owner'])['body'];
-	check('the group page lists the projects, with the owner\'s level table and the add form', strpos($body, '<h3>Projects</h3>') !== false
+	check('the group page lists the projects, with the owner\'s level table and the add form', strpos($body, '<h3>Projects <small>2</small></h3>') !== false
 		&& strpos($body, htmlspecialchars($projName)) !== false && strpos($body, "Manager project $run") !== false
 		&& strpos($body, 'Who can do what in this project') !== false && strpos($body, 'Add to Group') !== false
 		&& strpos($body, htmlspecialchars("{$PREFIX}Private $run")) !== false && substr_count($body, 'Take Out of Group</button>') === 2);
-	check('as cards: kind, whose it is, the experiments saved last with who saved them, Overview and Add Experiment', substr_count($body, 'class="rgCard"') === 2
-		&& strpos($body, 'Your project') !== false && strpos($body, 'You: Editor') !== false && strpos($body, 'Recently saved') !== false
-		&& preg_match('#<a href="/experimental/view_experiment\?e=\d+">RGX-[^<]+</a> <span>[A-Z][a-z]{2} \d\d, \d{4}, [^<]+</span>#', $body) === 1
-		&& strpos($body, "/experimental/add_experiment?ppk=$PROJ\"") !== false && strpos($body, "/experimental/overview_project.php?u=$PUUID\"") !== false
-		&& strpos($body, 'Owner: You &middot; 5 members &middot; 2 projects &middot; Your role: Owner') !== false && strpos($body, '<h3>People</h3>') !== false
-		&& strpos($body, '<h3>Projects</h3>') < strpos($body, '<h3>People</h3>'), substr($body, strpos($body, 'rgSummary'), 200));
+	check('as cards, each built the same: kind and counts, owner and my role, the experiments saved last with who saved them, Overview and Add Experiment', substr_count($body, 'class="rgCard"') === 2
+		&& substr_count($body, 'class="rgCardHead"') === 2 && substr_count($body, '<div class="rgSub">Recently saved</div>') === 2
+		&& strpos($body, '<span class="rgLabel">Your role</span>Owner') !== false && strpos($body, '<span class="rgLabel">Your role</span>Editor') !== false
+		&& preg_match('#<a href="/experimental/view_experiment\?e=\d+">RGX-[^<]+</a>\s*<span>[A-Z][a-z]{2} \d\d, \d{4} &middot; [^<]+</span>#', $body) === 1
+		&& strpos($body, "/experimental/add_experiment?ppk=$PROJ\"") !== false && strpos($body, "/experimental/overview_project.php?u=$PUUID\"") !== false, '');
+	check('the group\'s own panel counts projects and members, and the parts come in order: group, projects, people', strpos($body, '<b>2</b><span>projects</span>') !== false
+		&& strpos($body, '<b>5</b><span>members</span>') !== false && strpos($body, '<b>You</b><span>owner</span>') !== false && strpos($body, '<b>Owner</b><span>your role</span>') !== false
+		&& strpos($body, 'rgHero') < strpos($body, '<h3>Projects ') && strpos($body, '<h3>Projects ') < strpos($body, '<h3>People '));
 	$body = page('GET', "/research_group?g=$G", $S['editor'])['body'];
 	check('an editor sees the projects and can change nothing about them', strpos($body, htmlspecialchars($projName)) !== false
 		&& strpos($body, 'Who can do what') === false && strpos($body, 'Add to Group') === false && strpos($body, 'Take Out of Group') === false
-		&& strpos($body, "/experimental/add_experiment?ppk=$PROJ\"") !== false && strpos($body, 'Owner: Test Owner &middot;') !== false && strpos($body, 'Your role: Editor') !== false);
+		&& strpos($body, "/experimental/add_experiment?ppk=$PROJ\"") !== false && strpos($body, '<b>Test Owner</b><span>owner</span>') !== false && strpos($body, '<b>Editor</b><span>your role</span>') !== false);
 	$body = page('GET', "/research_group?g=$G", $S['viewer'])['body'];
-	check('a viewer gets the cards with Overview and no Add Experiment', strpos($body, 'You: Viewer') !== false && strpos($body, 'overview_project.php') !== false
+	check('a viewer gets the cards with Overview and no Add Experiment', strpos($body, '<span class="rgLabel">Your role</span>Viewer') !== false && strpos($body, 'overview_project.php') !== false
 		&& strpos($body, '/experimental/add_experiment') === false);
 	page('POST', '/research_group_action', $S['owner'], array('gid' => $G, 'csrf' => $CO, 'action' => 'access', 'gpid' => $GP, 'pkey' => $P['viewer'], 'access' => 'none'));
 	$body = page('GET', "/research_group?g=$G", $S['owner'])['body'];

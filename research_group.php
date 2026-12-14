@@ -78,57 +78,63 @@ include 'includes/mheader.php';
 .rgResult textarea { background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); color:inherit; height:5em; }
 .rgForm { margin:0; }
 .rgActions { display:flex; gap:8px; flex-wrap:wrap; }
-.rgBlock { margin-top:2em; }
+.rgEnd { margin-top:1.5em; }
+/* Each part of the page is a panel of its own, as on the Sample Overview page */
+.rgBlock { background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.12); border-radius:6px; padding:1.25em 1.5em; margin-bottom:1.25em; }
+.rgBlock > h3 { display:flex; align-items:baseline; gap:0.6em; color:#ffffff; font-size:1.1em; margin:0 0 1em 0; padding-bottom:0.45em; border-bottom:1px solid rgba(255,255,255,0.12); }
+.rgBlock > h3 small { font-size:0.85em; font-weight:400; color:rgba(255,255,255,0.6); }
+.rgBlock > :last-child { margin-bottom:0; }
+.rgBlock .table-wrapper { margin-bottom:0; }
+.rgBlock table { margin-bottom:0; }
 .rgBlock input[type=text], .rgBlock textarea { background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); color:inherit; margin-bottom:1em; }
 .rgBlock textarea { height:7em; }
 .rgRow { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:1em; }
 .rgRow select { width:auto; min-width:12em; }
 .rgHelp { opacity:0.75; font-size:0.9em; }
 .rgRoles { margin:0 0 1em 1.2em; }
-.rgSummary { opacity:0.8; margin-bottom:0; }
-.rgFirst { margin-top:1.5em; }
-/* One project fills the row, two share it, more become narrow cards; a card lays itself out by its own width */
-.rgCards { display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:16px; margin-bottom:1em; }
-.rgCard { container-type:inline-size; border:1px solid rgba(255,255,255,0.16); border-radius:6px; background:rgba(255,255,255,0.04); padding:14px 16px; min-width:0; }
-.rgCardIn { display:flex; flex-direction:column; height:100%; }
-.rgCardMain { display:flex; flex-direction:column; }
-.rgCardRecent { flex:1 1 auto; }
-.rgCard .rgLevels { margin-left:0; }
-.rgCard .rgLevel { gap:4px 12px; padding:0.35em 0; }
-.rgCard .rgLevel .rgWho { flex:1 1 100%; min-width:0; font-size:0.9em; opacity:0.85; }
-.rgCard .rgLevel form { flex:1 1 100%; min-width:0; }
-.rgCard .rgLevel .rgSaved { flex:1 1 100%; text-align:right; }
-.rgCard .rgLevel .rgSaved:empty { display:none; }
-@container (min-width: 620px) {
-	.rgCardIn { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); column-gap:36px; align-items:start; height:auto; }
-	.rgCardTop, .rgCardFoot { grid-column:1 / -1; }
-	.rgCard .rgCardFoot { flex-direction:row; justify-content:space-between; align-items:flex-start; gap:12px; }
-	.rgCard .rgCardFoot > .rgForm { align-self:flex-start; margin-left:auto; }
-	.rgCardRecent .rgRecentTitle { margin-top:0.5em; }
-	/* Room for the name beside its picker */
-	.rgCard .rgLevel { flex-wrap:nowrap; max-width:36em; }
-	.rgCard .rgLevel .rgWho { flex:0 0 14em; font-size:1em; opacity:1; }
-	.rgCard .rgLevel form { flex:0 1 16em; }
-	.rgCard .rgLevel .rgSaved { flex:0 0 auto; text-align:left; }
-}
-.rgCardTop { display:flex; justify-content:space-between; gap:8px; font-size:0.8em; opacity:0.8; }
-.rgKind { text-transform:uppercase; letter-spacing:0.06em; }
-.rgCardName { margin:0.35em 0 0.2em 0; font-size:1.2em; line-height:1.3; overflow-wrap:anywhere; }
-.rgCardMeta { font-size:0.9em; opacity:0.8; }
-.rgRecentTitle { margin-top:0.8em; font-size:0.8em; text-transform:uppercase; letter-spacing:0.06em; opacity:0.65; }
-.rgRecent { list-style:none; margin:0.2em 0 0 0; padding:0; font-size:0.9em; }
-.rgRecent li { padding:0; overflow-wrap:anywhere; }
-.rgRecent li { margin-bottom:0.15em; }
-.rgRecent span { opacity:0.7; font-size:0.9em; white-space:nowrap; }
-.rgCardActions { display:flex; gap:8px; flex-wrap:wrap; padding-top:0.9em; }
-.rgCardActions .button { padding:0 1.1em; }
-.rgCard .rgAccess { margin-top:0.8em; font-size:0.95em; }
-.rgCard .rgLevel select { min-width:0; width:100%; max-width:100%; box-sizing:border-box; }
-/* The foot of a card: what its owner manages, apart from the content above */
-.rgCardFoot { display:flex; flex-direction:column; gap:8px; margin-top:1em; padding-top:0.8em; border-top:1px solid rgba(255,255,255,0.12); font-size:0.95em; }
-.rgCardFoot .rgAccess { margin-top:0; flex:1 1 auto; min-width:0; }
+/* The group itself */
+.rgHero { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:1em 2.5em; }
+.rgHeroText { flex:1 1 24em; min-width:0; }
+.rgHeroText h3 { font-size:1.5em; margin:0 0 0.2em 0; color:#ffffff; overflow-wrap:anywhere; }
+.rgHeroText p { margin:0; color:rgba(255,255,255,0.8); }
+.rgCounts { display:flex; flex-wrap:wrap; gap:0.7em 2em; }
+.rgCount { display:flex; flex-direction:column; min-width:5.2em; }
+.rgCount b { font-size:1.4em; font-weight:700; color:#ffffff; line-height:1.2; }
+.rgCount span { font-size:0.82em; color:rgba(255,255,255,0.66); }
+/* A project: one card across the panel, every card built the same */
+.rgCard { background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.12); border-radius:6px; padding:1em 1.2em; margin-bottom:0.9em; }
+.rgCardHead { display:flex; align-items:center; gap:0.6em; color:rgba(255,255,255,0.8); font-size:0.92em; }
+.rgCardHead img { width:26px; height:26px; opacity:0.9; object-fit:contain; }
+.rgCardHead .rgWhat { color:rgba(255,255,255,0.62); }
+.rgCardBtns { margin-left:auto; display:flex; flex-wrap:wrap; gap:0.5em; align-items:center; }
+.rgCardName { margin:0.7em 0 0.25em 0; font-size:1.25em; line-height:1.3; overflow-wrap:anywhere; }
+.rgFields { color:rgba(255,255,255,0.88); font-size:0.92em; line-height:1.55; }
+.rgFields .rgLabel { color:rgba(255,255,255,0.55); margin-right:0.4em; font-weight:600; }
+.rgFields .rgField { margin-right:1.6em; white-space:nowrap; }
+.rgSub { margin:1em 0 0.3em 0; font-size:0.8em; text-transform:uppercase; letter-spacing:0.06em; color:rgba(255,255,255,0.6); }
+.rgRecentRow { display:flex; justify-content:space-between; gap:1em; padding:0.3em 0; border-bottom:1px solid rgba(255,255,255,0.08); font-size:0.9em; line-height:1.4; }
+.rgRecentRow > a { min-width:0; overflow-wrap:anywhere; }
+.rgRecentRow > span { white-space:nowrap; color:rgba(255,255,255,0.7); }
+.rgNote { font-size:0.9em; color:rgba(255,255,255,0.62); }
+/* What the project's owner manages */
+.rgCardFoot { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:8px 12px; margin-top:1em; }
+.rgCardFoot .rgAccess { flex:1 1 20em; min-width:0; font-size:0.95em; }
 .rgCardFoot .rgAccess summary { line-height:2.2; }
-.rgCardFoot > .rgForm { flex:0 0 auto; align-self:flex-end; }
+.rgCardFoot > .rgForm { flex:0 0 auto; margin-left:auto; }
+.rgCard .rgLevels { margin-left:0; max-width:36em; }
+.rgCard .rgLevel { flex-wrap:nowrap; padding:0.3em 0; border-bottom:1px solid rgba(255,255,255,0.08); }
+.rgCard .rgLevel .rgWho { flex:1 1 12em; min-width:0; }
+.rgCard .rgLevel form { flex:0 1 16em; min-width:0; }
+.rgCard .rgLevel select { min-width:0; width:100%; box-sizing:border-box; }
+.rgCard .rgLevel .rgSaved { flex:0 0 3.5em; }
+.rgAdd { margin-top:1.2em; padding-top:1em; border-top:1px solid rgba(255,255,255,0.12); }
+.rgAdd .rgRow { margin-bottom:0.6em; }
+@media (max-width: 736px) {
+	.rgCardHead { flex-wrap:wrap; }
+	.rgCardBtns { margin-left:0; }
+	.rgCard .rgLevel { flex-wrap:wrap; }
+	.rgCard .rgLevel .rgWho, .rgCard .rgLevel form { flex:1 1 100%; }
+}
 .rgDiffers { display:block; opacity:0.75; font-size:0.85em; }
 .rgAccess summary { cursor:pointer; }
 .rgLevels { margin:0.6em 0 0.4em 1.1em; }
@@ -154,11 +160,6 @@ td .rgSaved { display:block; }
 		</header>
 
 		<section id="content">
-			<h3><?php echo htmlspecialchars($g['name'])?></h3>
-<?php if ($g['description'] !== '') { ?>
-			<p><?php echo nl2br(htmlspecialchars($g['description']))?></p>
-<?php } ?>
-			<p class="rgSummary">Owner: <?php echo htmlspecialchars($ownerName)?> &middot; <?php echo $activeCount?> <?php echo $activeCount === 1 ? 'member' : 'members'?> &middot; <?php echo count($projects)?> <?php echo count($projects) === 1 ? 'project' : 'projects'?> &middot; Your role: <?php echo htmlspecialchars(RgGroups::roleLabel($g['role']))?></p>
 <?php if ($result !== null && isset($result['report'])) {
 	$rep = $result['report'];
 	$kinds = array('invited' => 'Invited', 'again' => 'Invitation sent again', 'member' => 'Already members');
@@ -186,41 +187,57 @@ td .rgSaved { display:block; }
 <?php } elseif ($result !== null) { ?>
 			<div class="rgResult<?php echo $result['ok'] ? '' : ' bad'?>"><?php echo htmlspecialchars($result['text'])?></div>
 <?php } ?>
-			<div class="rgBlock rgFirst">
-				<h3>Projects</h3>
-<?php if (count($projects) > 0) { ?>
-				<div class="rgCards">
-<?php foreach ($projects as $pr) { ?>
-					<div class="rgCard">
-					<div class="rgCardIn">
-						<div class="rgCardTop">
-							<span class="rgKind"><?php echo htmlspecialchars(RgProjects::APP_LABEL[$pr['app']])?></span>
-							<span class="rgMyRole"><?php echo $pr['mine'] ? 'Your project' : 'You: ' . $myLevelText[$pr['myLevel']]?></span>
-						</div>
-						<div class="rgCardMain">
-						<h4 class="rgCardName"><a href="/experimental/overview_project.php?u=<?php echo htmlspecialchars($pr['projectId'])?>" target="_blank" rel="noopener"><?php echo htmlspecialchars($pr['name'])?></a></h4>
-						<div class="rgCardMeta">Owner: <?php echo htmlspecialchars($pr['mine'] ? 'You' : $pr['owner']['name'])?> &middot; <?php echo $pr['itemCount']?> <?php echo $pr['itemCount'] === 1 ? 'experiment' : 'experiments'?></div>
-						<div class="rgCardActions">
-							<a class="button small" href="/experimental/overview_project.php?u=<?php echo htmlspecialchars($pr['projectId'])?>" target="_blank" rel="noopener">Overview</a>
+			<div class="rgBlock rgHero">
+				<div class="rgHeroText">
+					<h3><?php echo htmlspecialchars($g['name'])?></h3>
+<?php if ($g['description'] !== '') { ?>
+					<p><?php echo nl2br(htmlspecialchars($g['description']))?></p>
+<?php } ?>
+				</div>
+				<div class="rgCounts">
+					<div class="rgCount"><b><?php echo count($projects)?></b><span><?php echo count($projects) === 1 ? 'project' : 'projects'?></span></div>
+					<div class="rgCount"><b><?php echo $activeCount?></b><span><?php echo $activeCount === 1 ? 'member' : 'members'?></span></div>
+					<div class="rgCount"><b><?php echo htmlspecialchars($ownerName)?></b><span>owner</span></div>
+					<div class="rgCount"><b><?php echo htmlspecialchars(RgGroups::roleLabel($g['role']))?></b><span>your role</span></div>
+				</div>
+			</div>
+
+			<div class="rgBlock">
+				<h3>Projects <small><?php echo count($projects)?></small></h3>
+<?php if (count($projects) === 0) { ?>
+				<p class="rgNote">There are no projects in this group yet.<?php echo $manages ? '' : ' The group\'s owner and managers add them.'?></p>
+<?php } ?>
+<?php foreach ($projects as $pr) {
+	$overview = '/experimental/overview_project.php?u=' . htmlspecialchars($pr['projectId']);
+?>
+				<div class="rgCard">
+					<div class="rgCardHead">
+						<img src="/fullsearch/images/beaker.png" alt="">
+						<span><?php echo htmlspecialchars(RgProjects::APP_LABEL[$pr['app']])?> <span class="rgWhat">&middot; <?php echo $pr['itemCount']?> <?php echo $pr['itemCount'] === 1 ? 'experiment' : 'experiments'?><?php echo count($pr['recent']) > 0 ? ' &middot; Last saved ' . htmlspecialchars($pr['recent'][0]['savedOn']) : ''?></span></span>
+						<span class="rgCardBtns">
 <?php if ($pr['myLevel'] !== 'viewer') { ?>
 							<a class="button small" href="/experimental/add_experiment?ppk=<?php echo $pr['projectKey']?>">Add Experiment</a>
 <?php } ?>
-						</div>
-						</div>
-						<div class="rgCardRecent">
-<?php if (count($pr['recent']) > 0) { ?>
-						<div class="rgRecentTitle">Recently saved</div>
-						<ul class="rgRecent">
+							<a class="button primary small" href="<?php echo $overview?>" target="_blank" rel="noopener">Overview</a>
+						</span>
+					</div>
+					<h4 class="rgCardName"><a href="<?php echo $overview?>" target="_blank" rel="noopener"><?php echo htmlspecialchars($pr['name'])?></a></h4>
+					<div class="rgFields">
+						<span class="rgField"><span class="rgLabel">Owner</span><?php echo htmlspecialchars($pr['mine'] ? 'You' : $pr['owner']['name'])?></span>
+						<span class="rgField"><span class="rgLabel">Your role</span><?php echo $pr['mine'] ? 'Owner' : $myLevelText[$pr['myLevel']]?></span>
+					</div>
+					<div class="rgSub">Recently saved</div>
+<?php if (count($pr['recent']) === 0) { ?>
+					<div class="rgNote">No experiments yet.</div>
+<?php } ?>
 <?php foreach ($pr['recent'] as $re) { ?>
-							<li><a href="/experimental/view_experiment?e=<?php echo $re['pkey']?>"><?php echo htmlspecialchars($re['experimentId'] !== '' ? $re['experimentId'] : 'Experiment')?></a> <span><?php echo htmlspecialchars($re['savedOn'])?>, <?php echo htmlspecialchars($re['savedBy'])?></span></li>
+					<div class="rgRecentRow">
+						<a href="/experimental/view_experiment?e=<?php echo $re['pkey']?>"><?php echo htmlspecialchars($re['experimentId'] !== '' ? $re['experimentId'] : 'Experiment')?></a>
+						<span><?php echo htmlspecialchars($re['savedOn'])?> &middot; <?php echo htmlspecialchars($re['savedBy'])?></span>
+					</div>
 <?php } ?>
-						</ul>
-<?php } else { ?>
-						<div class="rgRecentTitle">No experiments yet</div>
-<?php } ?>
-						</div>
 <?php if ($pr['canRemove'] || ($pr['mine'] && count($levelMembers) > 0)) { ?>
-						<div class="rgCardFoot">
+					<div class="rgCardFoot">
 <?php if ($pr['mine'] && count($levelMembers) > 0) { ?>
 						<details class="rgAccess"<?php echo count($pr['exceptions']) > 0 ? ' open' : ''?>>
 							<summary>Who can do what in this project<span data-set-here="<?php echo $pr['id']?>"><?php echo count($pr['exceptions']) > 0 ? ' (' . count($pr['exceptions']) . ' set here)' : ''?></span></summary>
@@ -248,28 +265,24 @@ td .rgSaved { display:block; }
 <?php } ?>
 							</div>
 						</details>
-<?php } else { ?>
-							<span></span>
 <?php } ?>
 <?php if ($pr['canRemove']) { ?>
-							<form method="post" action="/research_group_action" class="rgForm" onsubmit="return confirm('Take this project out of the group? The members lose access to it. The project itself is not changed.')">
-								<?php echo rg_form_fields($gid, $csrf)?>
-								<input type="hidden" name="action" value="remove_project">
-								<input type="hidden" name="gpid" value="<?php echo $pr['id']?>">
-								<button type="submit" class="button small" title="The members lose access to it. The project itself is not changed.">Take Out of Group</button>
-							</form>
+						<form method="post" action="/research_group_action" class="rgForm" onsubmit="return confirm('Take this project out of the group? The members lose access to it. The project itself is not changed.')">
+							<?php echo rg_form_fields($gid, $csrf)?>
+							<input type="hidden" name="action" value="remove_project">
+							<input type="hidden" name="gpid" value="<?php echo $pr['id']?>">
+							<button type="submit" class="button small" title="The members lose access to it. The project itself is not changed.">Take Out of Group</button>
+						</form>
 <?php } ?>
-						</div>
-<?php } ?>
-					</div>
 					</div>
 <?php } ?>
 				</div>
+<?php } ?>
+<?php if (count($projects) > 0) { ?>
 				<p class="rgHelp">The group's projects are also listed on each member's <a href="/my_experimental_data">My StraboExperimental Data</a> page, with every experiment in them.</p>
-<?php } else { ?>
-				<p>There are no projects in this group yet.<?php echo $manages ? '' : ' The group\'s owner and managers add them.'?></p>
 <?php } ?>
 <?php if ($manages) { ?>
+				<div class="rgAdd">
 <?php if (count($addable) > 0) { ?>
 				<form method="post" action="/research_group_action">
 					<?php echo rg_form_fields($gid, $csrf)?>
@@ -290,11 +303,12 @@ td .rgSaved { display:block; }
 <?php } else { ?>
 				<p class="rgHelp">You have no StraboExperimental project to add: each of yours is already in a research group, or you have not made one yet. <a href="/experimental/add_project">Add a project</a></p>
 <?php } ?>
+				</div>
 <?php } ?>
 			</div>
 
 			<div class="rgBlock">
-				<h3>People</h3>
+				<h3>People <small><?php echo count($members)?></small></h3>
 <?php if (!$manages) { ?>
 				<p class="rgHelp">Only the group's owner and managers can change this list.</p>
 <?php } ?>
@@ -425,7 +439,7 @@ td .rgSaved { display:block; }
 			</div>
 <?php } ?>
 
-			<div class="rgBlock rgActions">
+			<div class="rgActions rgEnd">
 				<a href="/my_research_groups" class="button primary small">Back to My Research Groups</a>
 <?php if ($isOwner) { ?>
 				<form method="post" action="/research_group_action" class="rgForm" onsubmit="return confirm('Delete this research group? Its members lose access to each other\'s projects. The projects themselves are not deleted.')">
