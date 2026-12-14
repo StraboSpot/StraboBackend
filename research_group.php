@@ -75,8 +75,13 @@ include 'includes/mheader.php';
 .rgRoles { margin:0 0 1em 1.2em; }
 .rgDiffers { display:block; opacity:0.75; font-size:0.85em; }
 .rgAccess summary { cursor:pointer; }
-.rgAccess table { margin:0.6em 0 0 0; }
-.rgAccess td { padding-top:0.3em; padding-bottom:0.3em; }
+.rgLevels { margin:0.6em 0 0.4em 1.1em; }
+.rgLevel { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:0.25em 0; }
+.rgLevel .rgWho { flex:0 1 14em; min-width:9em; }
+.rgLevel select { width:auto; min-width:14em; max-width:100%; }
+.rgSaved { font-size:0.85em; opacity:0.85; }
+.rgSaved.bad { color:#e57373; opacity:1; }
+td .rgSaved { display:block; }
 @media (max-width: 736px) {
 	.rgForm select { font-size:0.8em; padding:0 1.8em 0 0.5em; min-width:6.5em; }
 	.rgForm .button { padding:0 0.8em; }
@@ -151,11 +156,11 @@ include 'includes/mheader.php';
 							<td class="hideSmall"><?php echo htmlspecialchars($email)?></td>
 							<td>
 <?php if (count($m['canChange']) > 0) { ?>
-								<form method="post" action="/research_group_action" class="rgForm">
+								<form method="post" action="/research_group_action" class="rgForm rgAuto">
 									<?php echo rg_form_fields($gid, $csrf)?>
 									<input type="hidden" name="action" value="role">
 									<input type="hidden" name="pkey" value="<?php echo $pkey?>">
-									<select name="role" aria-label="Role of <?php echo htmlspecialchars($m['user']['name'])?>" onchange="this.form.submit()">
+									<select name="role" aria-label="Role of <?php echo htmlspecialchars($m['user']['name'])?>">
 <?php foreach ($m['canChange'] as $r) { ?>
 										<option value="<?php echo $r?>"<?php echo $r === $m['role'] ? ' selected' : ''?>><?php echo RgGroups::roleLabel($r)?></option>
 <?php } ?>
@@ -165,8 +170,9 @@ include 'includes/mheader.php';
 								<?php echo htmlspecialchars(RgGroups::roleLabel($m['role']))?>
 
 <?php } ?>
-<?php if (isset($differs[$pkey])) { ?>
-								<span class="rgDiffers">differs on <?php echo $differs[$pkey]?> <?php echo $differs[$pkey] === 1 ? 'project' : 'projects'?></span>
+<?php if ($manages) { ?>
+								<span class="rgSaved" aria-live="polite"></span>
+								<span class="rgDiffers" data-differs="<?php echo $pkey?>"><?php echo isset($differs[$pkey]) ? 'differs on ' . $differs[$pkey] . ($differs[$pkey] === 1 ? ' project' : ' projects') : ''?></span>
 <?php } ?>
 							</td>
 							<td><?php echo htmlspecialchars(isset($stateText[$m['state']]) ? $stateText[$m['state']] : $m['state'])?></td>
@@ -229,31 +235,30 @@ include 'includes/mheader.php';
 									<span class="rgDiffers"><?php echo $pr['itemCount']?> <?php echo $pr['itemCount'] === 1 ? 'experiment' : 'experiments'?></span>
 <?php if ($pr['mine'] && count($levelMembers) > 0) { ?>
 									<details class="rgAccess"<?php echo count($pr['exceptions']) > 0 ? ' open' : ''?>>
-										<summary>Who can do what in this project<?php echo count($pr['exceptions']) > 0 ? ' (' . count($pr['exceptions']) . ' set here)' : ''?></summary>
-										<table>
+										<summary>Who can do what in this project<span data-set-here="<?php echo $pr['id']?>"><?php echo count($pr['exceptions']) > 0 ? ' (' . count($pr['exceptions']) . ' set here)' : ''?></span></summary>
+										<div class="rgLevels">
 <?php foreach ($levelMembers as $lm) {
 	$lpkey = (int)$lm['user']['pkey'];
 	$set = isset($pr['exceptions'][$lpkey]) ? $pr['exceptions'][$lpkey] : 'default';
 ?>
-											<tr>
-												<td><?php echo htmlspecialchars($lm['user']['name'])?><?php echo $lm['state'] === 'invited' ? ' (invited)' : ''?></td>
-												<td>
-													<form method="post" action="/research_group_action" class="rgForm">
-														<?php echo rg_form_fields($gid, $csrf)?>
-														<input type="hidden" name="action" value="access">
-														<input type="hidden" name="gpid" value="<?php echo $pr['id']?>">
-														<input type="hidden" name="pkey" value="<?php echo $lpkey?>">
-														<select name="access" aria-label="What <?php echo htmlspecialchars($lm['user']['name'])?> can do in <?php echo htmlspecialchars($pr['name'])?>" onchange="this.form.submit()">
-															<option value="default"<?php echo $set === 'default' ? ' selected' : ''?>>Group role (<?php echo RgGroups::roleLabel($lm['role'])?>)</option>
-<?php foreach (RgProjects::ACCESS as $a) { if ($a !== $lm['role']) { ?>
-															<option value="<?php echo $a?>"<?php echo $set === $a ? ' selected' : ''?>><?php echo RgProjects::accessLabel($a)?></option>
-<?php } } ?>
-														</select>
-													</form>
-												</td>
-											</tr>
+											<div class="rgLevel">
+												<span class="rgWho"><?php echo htmlspecialchars($lm['user']['name'])?><?php echo $lm['state'] === 'invited' ? ' (invited)' : ''?></span>
+												<form method="post" action="/research_group_action" class="rgForm rgAuto">
+													<?php echo rg_form_fields($gid, $csrf)?>
+													<input type="hidden" name="action" value="access">
+													<input type="hidden" name="gpid" value="<?php echo $pr['id']?>">
+													<input type="hidden" name="pkey" value="<?php echo $lpkey?>">
+													<select name="access" data-level-of="<?php echo $lpkey?>" aria-label="What <?php echo htmlspecialchars($lm['user']['name'])?> can do in <?php echo htmlspecialchars($pr['name'])?>">
+														<option value="default"<?php echo $set === 'default' ? ' selected' : ''?>>Group role (<?php echo RgGroups::roleLabel($lm['role'])?>)</option>
+<?php foreach (RgProjects::ACCESS as $a) { ?>
+														<option value="<?php echo $a?>"<?php echo $set === $a ? ' selected' : ''?>><?php echo RgProjects::accessLabel($a)?></option>
 <?php } ?>
-										</table>
+													</select>
+												</form>
+												<span class="rgSaved" aria-live="polite"></span>
+											</div>
+<?php } ?>
+										</div>
 									</details>
 <?php } ?>
 								</td>
@@ -373,6 +378,64 @@ include 'includes/mheader.php';
 
 	</div>
 </div>
+
+<script>
+// The role and level pickers save in place: no reload, the page stays where it is.
+(function () {
+	function note(form, text, bad) {
+		var box = form.parentNode.querySelector('.rgSaved');
+		if (!box) { return; }
+		box.textContent = text;
+		box.classList.toggle('bad', !!bad);
+		clearTimeout(box.rgTimer);
+		if (!bad) { box.rgTimer = setTimeout(function () { box.textContent = ''; }, 4000); }
+	}
+	document.querySelectorAll('form.rgAuto select').forEach(function (select) {
+		var form = select.form;
+		var last = select.value;
+		form.addEventListener('submit', function (e) { e.preventDefault(); });
+		select.addEventListener('change', function () {
+			var data = new URLSearchParams(new FormData(form));
+			data.set('ajax', '1');
+			select.disabled = true;
+			note(form, 'Saving...');
+			// (form.action would be the hidden field named "action")
+			fetch(form.getAttribute('action'), { method: 'POST', body: data, credentials: 'same-origin', redirect: 'error' })
+				.then(function (r) { return r.json(); })
+				.then(function (res) {
+					select.disabled = false;
+					if (!res.ok) {
+						select.value = last;
+						note(form, res.text || 'Not saved.', true);
+						return;
+					}
+					last = select.value;
+					note(form, 'Saved');
+					var pkey = form.elements.pkey.value;
+					if (res.roleLabel) {
+						// The "Group role (...)" choice of this person's level pickers follows
+						document.querySelectorAll('select[data-level-of="' + pkey + '"] option[value="default"]').forEach(function (o) {
+							o.textContent = 'Group role (' + res.roleLabel + ')';
+						});
+					}
+					if (typeof res.setHere === 'number') {
+						var here = document.querySelector('[data-set-here="' + form.elements.gpid.value + '"]');
+						if (here) { here.textContent = res.setHere > 0 ? ' (' + res.setHere + ' set here)' : ''; }
+						var differs = document.querySelector('[data-differs="' + pkey + '"]');
+						if (differs) { differs.textContent = res.differs > 0 ? 'differs on ' + res.differs + (res.differs === 1 ? ' project' : ' projects') : ''; }
+						// A level equal to the group role is the group role
+						if (select.selectedOptions[0] && res.text.indexOf('as in the rest of the group') !== -1) { select.value = 'default'; last = 'default'; }
+					}
+				})
+				.catch(function () {
+					select.disabled = false;
+					select.value = last;
+					note(form, 'Not saved. Reload the page and try again.', true);
+				});
+		});
+	});
+})();
+</script>
 
 <?php
 include 'includes/mfooter.php';

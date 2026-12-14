@@ -476,6 +476,19 @@ try {
 	$body = page('GET', "/research_group?g=$G", $S['owner'])['body'];
 	check('the owner sets a level from the page', RgProjects::level($rg, $P['viewer'], 'experimental', $PUUID) === null
 		&& strpos($body, 'no longer sees') !== false && strpos($body, 'differs on 1 project') !== false && strpos($body, '(1 set here)') !== false);
+	$r = page('POST', '/research_group_action', $S['owner'], array('gid' => $G, 'csrf' => $CO, 'action' => 'access', 'gpid' => $GP, 'pkey' => $P['editor'], 'access' => 'viewer', 'ajax' => '1'));
+	check('the level picker saves in place: JSON answer with the counts, no redirect', $r['code'] === 200 && $r['location'] === '' && $r['json']['ok'] === true
+		&& $r['json']['setHere'] === 2 && $r['json']['differs'] === 1 && RgProjects::level($rg, $P['editor'], 'experimental', $PUUID)['level'] === 'viewer', $r['body']);
+	$r = page('POST', '/research_group_action', $S['owner'], array('gid' => $G, 'csrf' => $CO, 'action' => 'access', 'gpid' => $GP, 'pkey' => $P['editor'], 'access' => 'editor', 'ajax' => '1'));
+	check('choosing the group role itself clears the level', $r['json']['ok'] === true && $r['json']['setHere'] === 1 && $r['json']['differs'] === 0
+		&& strpos($r['json']['text'], 'as in the rest of the group') !== false);
+	check('that answer leaves no message waiting for the next page', strpos(page('GET', "/research_group?g=$G", $S['owner'])['body'], 'rgResult') === strpos(page('GET', "/research_group?g=$G", $S['owner'])['body'], 'rgResult')
+		&& strpos(page('GET', "/research_group?g=$G", $S['owner'])['body'], '<div class="rgResult') === false);
+	$r = page('POST', '/research_group_action', $S['owner'], array('gid' => $G, 'csrf' => $CO, 'action' => 'role', 'pkey' => $P['viewer'], 'role' => 'viewer', 'ajax' => '1'));
+	check('the role picker saves in place too', $r['json']['ok'] === true && $r['json']['roleLabel'] === 'Viewer');
+	$r = page('POST', '/research_group_action', $S['editor'], array('gid' => $G, 'csrf' => $CE, 'action' => 'access', 'gpid' => $GP, 'pkey' => $P['viewer'], 'access' => 'editor', 'ajax' => '1'));
+	check('a refusal in place: ok false with the reason', $r['json']['ok'] === false && strpos($r['json']['text'], 'Only the project') !== false);
+	check('the level list is not a table inside the table', strpos(page('GET', "/research_group?g=$G", $S['owner'])['body'], 'class="rgLevel"') !== false);
 	page('POST', '/research_group_action', $S['editor'], array('gid' => $G, 'csrf' => $CE, 'action' => 'access', 'gpid' => $GP, 'pkey' => $P['viewer'], 'access' => 'editor'));
 	page('POST', '/research_group_action', $S['editor'], array('gid' => $G, 'csrf' => $CE, 'action' => 'remove_project', 'gpid' => $GP));
 	page('POST', '/research_group_action', $S['editor'], array('gid' => $G, 'csrf' => $CE, 'action' => 'add_project', 'project_id' => $PRIVUUID));

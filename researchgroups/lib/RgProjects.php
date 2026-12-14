@@ -287,6 +287,11 @@ class RgProjects {
 		return $out;
 	}
 
+	/** How many members have a level of their own on this project. */
+	public static function setCount($db, $groupProjectId) {
+		return (int)$db->val("SELECT count(*) FROM strabogroups.project_access WHERE group_project_id = $1", array((int)$groupProjectId));
+	}
+
 	public static function accessLabel($access) {
 		return isset(self::ACCESS_LABEL[$access]) ? self::ACCESS_LABEL[$access] : (string)$access;
 	}

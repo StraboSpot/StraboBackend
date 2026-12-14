@@ -8,7 +8,9 @@
  *              decline an invitation (token); add one of my projects to the
  *              group, take a project out, and set one member's level on one
  *              project. The rules live in RgGroups and RgProjects.
- *              The result is shown once on the page it returns to.
+ *              The result is shown once on the page it returns to. With
+ *              ajax=1 (the role and level pickers) nothing is reloaded: the
+ *              answer is JSON {ok, text} plus the counts the page shows.
  *
  * @package    StraboSpot Web Site
  * @author     Jason Ash <jasonash@ku.edu>
@@ -75,7 +77,8 @@ if (!rg_token_ok(isset($_POST['csrf']) ? $_POST['csrf'] : null)) {
 			$result = rg_invite($rgdb, $me, $gid, $post('emails'), $post('role'));
 		} elseif ($action === 'role') {
 			$m = RgGroups::changeRole($rgdb, $me, $gid, (int)$post('pkey'), $post('role'));
-			$result = array('gid' => $shownOn, 'ok' => true, 'text' => $m['user']['name'] . ' is now ' . RgGroups::roleLabel($m['role']) . '.');
+			$result = array('gid' => $shownOn, 'ok' => true, 'text' => $m['user']['name'] . ' is now ' . RgGroups::roleLabel($m['role']) . '.',
+				'roleLabel' => RgGroups::roleLabel($m['role']));
 		} elseif ($action === 'add_project') {
 			$name = RgProjects::add($rgdb, $me, $gid, $post('app') !== '' ? $post('app') : 'experimental', $post('project_id'));
 			$result = array('gid' => $shownOn, 'ok' => true, 'text' => '"' . $name . '" is now in the group. Every member can work in it at their role.');
@@ -88,6 +91,10 @@ if (!rg_token_ok(isset($_POST['csrf']) ? $_POST['csrf'] : null)) {
 				? $a['user']['name'] . ' no longer sees "' . $a['project'] . '".'
 				: $a['user']['name'] . ' is ' . RgProjects::accessLabel($a['access']) . ' in "' . $a['project'] . '"'
 					. ($a['access'] === $a['role'] ? ', as in the rest of the group.' : '.'));
+			// For the page's counts: levels set on this project, and projects where this person differs
+			$counts = RgProjects::exceptionCounts($rgdb, $gid);
+			$result['differs'] = isset($counts[(int)$post('pkey')]) ? $counts[(int)$post('pkey')] : 0;
+			$result['setHere'] = RgProjects::setCount($rgdb, (int)$post('gpid'));
 		} elseif ($action === 'remove') {
 			$was = RgGroups::remove($rgdb, $me, $gid, (int)$post('pkey'));
 			$result = array('gid' => $shownOn, 'ok' => true,
@@ -97,6 +104,14 @@ if (!rg_token_ok(isset($_POST['csrf']) ? $_POST['csrf'] : null)) {
 		// If the group itself is gone, its page hands this message on to the list
 		$result = array('gid' => $shownOn, 'ok' => false, 'text' => $e->getMessage());
 	}
+}
+
+if ($post('ajax') === '1') {
+	unset($result['gid']);
+	header('Content-Type: application/json');
+	header('Cache-Control: no-store');
+	echo json_encode($result);
+	exit();
 }
 
 $_SESSION['rg_result'] = $result;
