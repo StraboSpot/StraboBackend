@@ -77,20 +77,37 @@ include("includes/mheader.php");
 .exHeadTools .myDataSelect { margin:0; }
 .exPublic { display:flex; align-items:center; gap:0.5em; font-size:0.9em; white-space:nowrap; }
 .exPublic .switch { margin:0; }
-.exBlock .table-wrapper { margin-bottom:0; }
-/* The same columns in the same places in every project */
-.exTable { margin-bottom:0; table-layout:fixed; width:100%; }
-.exTable th.exOpt { width:118px; }
-.exTable th.exApp { width:18%; }
-.exTable th.exFeat { width:11%; }
-.exTable th.exData { width:12%; }
-.exTable th.exBy { width:10%; }
-.exTable th.exWhen { width:11%; }
-.exTable th { font-size:0.8em; text-transform:uppercase; letter-spacing:0.06em; color:rgba(255,255,255,0.6); font-weight:400; white-space:nowrap; }
-.exTable td { vertical-align:middle; font-size:0.95em; }
-.exTable td.exOpt { white-space:nowrap; }
-.exTable td.exId { overflow-wrap:anywhere; }
-.exTable .myDataSelect { margin:0; }
+.exPublic .switch .slider { margin:0 !important; }
+/* Experiments: a row each. A wide panel lays them out in columns (the same in every project);
+   a narrow one (a phone, a small window) stacks each experiment as its own small block. */
+.exList { container-type:inline-size; }
+.exRow { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:0.3em 1em; align-items:center; padding:0.8em 0; border-top:1px solid rgba(255,255,255,0.1); font-size:0.95em; }
+.exRowHead { display:none; }
+.exCell { min-width:0; }
+.exRow .exId { grid-column:1; grid-row:1; font-size:1.05em; overflow-wrap:break-word; }
+.exRow .exOpt { grid-column:2; grid-row:1; }
+.exRow .exApp, .exRow .exFeat, .exRow .exData, .exRow .exBy, .exRow .exWhen { grid-column:1 / -1; display:flex; gap:0.8em; align-items:baseline; font-size:0.92em; }
+.exRow .exCell[data-label]::before { content:attr(data-label); flex:0 0 8em; color:rgba(255,255,255,0.55); font-size:0.9em; }
+.exRow .myDataSelect { margin:0; }
+/* Room for two details side by side */
+@container (min-width: 520px) {
+	.exRow { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) auto; }
+	.exRow .exId { grid-column:1 / 3; }
+	.exRow .exOpt { grid-column:3; }
+	.exRow .exApp, .exRow .exData, .exRow .exWhen { grid-column:1; }
+	.exRow .exFeat, .exRow .exBy { grid-column:2 / -1; }
+	.exRow .exApp, .exRow .exFeat { grid-row:2; }
+	.exRow .exData, .exRow .exBy { grid-row:3; }
+	.exRow .exWhen { grid-row:4; }
+}
+@container (min-width: 860px) {
+	.exRow { grid-template-columns:118px minmax(0, 1fr) 18% 11% 13% 10% 11%; gap:0 1em; padding:0.55em 0.5em; }
+	.exRow:nth-child(even) { background:rgba(255,255,255,0.035); }
+	.exRowHead { display:grid; border-top:none; padding-bottom:0.4em; font-size:0.8em; text-transform:uppercase; letter-spacing:0.06em; color:rgba(255,255,255,0.6); white-space:nowrap; }
+	.exRow .exCell, .exRow .exId, .exRow .exOpt, .exRow .exApp, .exRow .exFeat, .exRow .exData, .exRow .exBy, .exRow .exWhen { grid-column:auto; grid-row:auto; display:block; font-size:1em; }
+	.exRow .exCell[data-label]::before { content:none; }
+	.exRow .exData, .exRow .exWhen { white-space:nowrap; }
+}
 .exQuiet { color:rgba(255,255,255,0.5); }
 .exMore { cursor:help; border-bottom:1px dotted rgba(255,255,255,0.4); white-space:nowrap; }
 /* Which of the six parts hold data: a filled mark for each one that does */
@@ -102,7 +119,7 @@ include("includes/mheader.php");
 .rgInvites { margin-bottom:1.25em; }
 @media (max-width: 736px) {
 	.exBlock { padding:1em 0.8em; }
-	.exHeadTools { flex-wrap:wrap; }
+	.exHeadTools { flex:1 1 100%; justify-content:space-between; }
 }
 </style>
 
@@ -278,20 +295,16 @@ if(empty($experimentalrows)){
 <?php
 								if(!empty($erows)){
 								?>
-									<div class="table-wrapper">
-										<table class="myDataTable exTable">
-											<thead>
-												<tr>
-													<th class="exOpt">&nbsp;</th>
-													<th>Experiment&nbsp;ID</th>
-													<th class="exApp">Apparatus</th>
-													<th class="hideSmall exFeat">Test&nbsp;Features</th>
-													<th class="hideSmall exData">Data&nbsp;Entered</th>
-													<th class="hideSmall exBy">Entered&nbsp;By</th>
-													<th class="hideSmall exWhen">Last&nbsp;Modified</th>
-												</tr>
-											</thead>
-											<tbody>
+									<div class="exList">
+										<div class="exRow exRowHead">
+											<div class="exCell exOpt">&nbsp;</div>
+											<div class="exCell exId">Experiment&nbsp;ID</div>
+											<div class="exCell exApp">Apparatus</div>
+											<div class="exCell exFeat">Test&nbsp;Features</div>
+											<div class="exCell exData">Data&nbsp;Entered</div>
+											<div class="exCell exBy">Entered&nbsp;By</div>
+											<div class="exCell exWhen">Last&nbsp;Modified</div>
+										</div>
 
 											<?php
 											foreach($erows as $erow){
@@ -322,8 +335,8 @@ if(empty($experimentalrows)){
 											?>
 
 												<!-- foreach dataset -->
-												<tr>
-													<td class="exOpt">
+												<div class="exRow">
+													<div class="exCell exOpt">
 														<select class="myDataSelect" id="exp-<?php echo $epkey?>" onChange="doExperimentalExperimentDownload(<?php echo $epkey?>,'<?php echo $experiment_id?>','<?php echo $euuid?>');">
 															<option value="" style="display:none;">Options...</option>
 															<option value="view">View</option>
@@ -337,22 +350,20 @@ if(empty($experimentalrows)){
 <?php } ?>
 
 														</select>
-													</td>
-													<td class="exId"><a href="/experimental/view_experiment?e=<?php echo $epkey?>"><?php echo exp_h($experiment_id !== '' && $experiment_id !== null ? $experiment_id : 'Experiment')?></a></td>
-													<td><?php echo $apparatus_type !== '' ? exp_h($apparatus_type) : '<span class="exQuiet">None</span>'?></td>
-													<td class="hideSmall"><?php if(count($features) === 0){ ?><span class="exQuiet">None</span><?php }elseif(count($features) === 1){ echo exp_h($features[0]); }else{ ?><span class="exMore" title="<?php echo exp_h(implode(', ', $features))?>"><?php echo count($features)?> features</span><?php } ?></td>
-													<td class="hideSmall" nowrap><span class="exParts" title="<?php echo exp_h($partsTitle)?>"><?php foreach($has as $on){ ?><i<?php echo $on ? ' class="on"' : ''?>></i><?php } ?></span><span class="exPartsText"><?php echo count($missing) === 0 ? 'All 6' : (6 - count($missing)) . ' of 6'?></span></td>
-													<td class="hideSmall"><?php echo htmlspecialchars($enteredBy === (int)$userpkey ? 'You' : exp_access_person($db, $enteredBy))?></td>
-													<td class="hideSmall" nowrap title="<?php echo exp_h(trim(preg_replace('/\s+/', ' ', $modified_timestamp)))?>"><?php echo exp_h($erow->day)?></td>
-												</tr>
+													</div>
+													<div class="exCell exId"><a href="/experimental/view_experiment?e=<?php echo $epkey?>"><?php echo exp_h($experiment_id !== '' && $experiment_id !== null ? $experiment_id : 'Experiment')?></a></div>
+													<div class="exCell exApp" data-label="Apparatus"><?php echo $apparatus_type !== '' ? exp_h($apparatus_type) : '<span class="exQuiet">None</span>'?></div>
+													<div class="exCell exFeat" data-label="Test features"><?php if(count($features) === 0){ ?><span class="exQuiet">None</span><?php }elseif(count($features) === 1){ echo exp_h($features[0]); }else{ ?><span class="exMore" title="<?php echo exp_h(implode(', ', $features))?>"><?php echo count($features)?> features</span><?php } ?></div>
+													<div class="exCell exData" data-label="Data entered"><span class="exParts" title="<?php echo exp_h($partsTitle)?>"><?php foreach($has as $on){ ?><i<?php echo $on ? ' class="on"' : ''?>></i><?php } ?></span><span class="exPartsText"><?php echo count($missing) === 0 ? 'All 6' : (6 - count($missing)) . ' of 6'?></span></div>
+													<div class="exCell exBy" data-label="Entered by"><?php echo htmlspecialchars($enteredBy === (int)$userpkey ? 'You' : exp_access_person($db, $enteredBy))?></div>
+													<div class="exCell exWhen" data-label="Modified" title="<?php echo exp_h(trim(preg_replace('/\s+/', ' ', $modified_timestamp)))?>"><?php echo exp_h($erow->day)?></div>
+												</div>
 
 											<?php
 											}
 											?>
 
-											</tbody>
-										</table>
-									</div>
+										</div>
 
 								<?php
 								}else{
