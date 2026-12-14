@@ -93,14 +93,23 @@ include 'includes/mheader.php';
 .rgCardIn { display:flex; flex-direction:column; height:100%; }
 .rgCardMain { display:flex; flex-direction:column; }
 .rgCardRecent { flex:1 1 auto; }
+.rgCard .rgLevels { margin-left:0; }
+.rgCard .rgLevel { gap:4px 12px; padding:0.35em 0; }
+.rgCard .rgLevel .rgWho { flex:1 1 100%; min-width:0; font-size:0.9em; opacity:0.85; }
+.rgCard .rgLevel form { flex:1 1 100%; min-width:0; }
+.rgCard .rgLevel .rgSaved { flex:1 1 100%; text-align:right; }
+.rgCard .rgLevel .rgSaved:empty { display:none; }
 @container (min-width: 620px) {
 	.rgCardIn { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); column-gap:36px; align-items:start; height:auto; }
-	.rgCardRecent .rgRecentTitle { margin-top:0.2em; }
-	.rgCardFoot { grid-column:1 / -1; }
-}
-@container (min-width: 980px) {
-	.rgCardIn { grid-template-columns:minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); }
-	.rgCardFoot { grid-column:auto; margin-top:0.2em; }
+	.rgCardTop, .rgCardFoot { grid-column:1 / -1; }
+	.rgCard .rgCardFoot { flex-direction:row; justify-content:space-between; align-items:flex-start; gap:12px; }
+	.rgCard .rgCardFoot > .rgForm { align-self:flex-start; margin-left:auto; }
+	.rgCardRecent .rgRecentTitle { margin-top:0.5em; }
+	/* Room for the name beside its picker */
+	.rgCard .rgLevel { flex-wrap:nowrap; max-width:36em; }
+	.rgCard .rgLevel .rgWho { flex:0 0 14em; font-size:1em; opacity:1; }
+	.rgCard .rgLevel form { flex:0 1 16em; }
+	.rgCard .rgLevel .rgSaved { flex:0 0 auto; text-align:left; }
 }
 .rgCardTop { display:flex; justify-content:space-between; gap:8px; font-size:0.8em; opacity:0.8; }
 .rgKind { text-transform:uppercase; letter-spacing:0.06em; }
@@ -114,18 +123,12 @@ include 'includes/mheader.php';
 .rgCardActions { display:flex; gap:8px; flex-wrap:wrap; padding-top:0.9em; }
 .rgCardActions .button { padding:0 1.1em; }
 .rgCard .rgAccess { margin-top:0.8em; font-size:0.95em; }
-.rgCard .rgLevels { margin-left:0; }
-.rgCard .rgLevel { gap:4px 12px; padding:0.35em 0; }
-.rgCard .rgLevel .rgWho { flex:1 1 100%; min-width:0; font-size:0.9em; opacity:0.85; }
-.rgCard .rgLevel form { flex:1 1 100%; min-width:0; }
-.rgCard .rgLevel .rgSaved { flex:1 1 100%; text-align:right; }
-.rgCard .rgLevel .rgSaved:empty { display:none; }
 .rgCard .rgLevel select { min-width:0; width:100%; max-width:100%; box-sizing:border-box; }
-.rgCardFoot { margin-top:0.8em; font-size:0.95em; }
-.rgCardFoot .rgAccess { margin-top:0; }
-.rgCardFoot .rgForm { text-align:right; margin-top:0.3em; }
-.rgTakeOut { background:none; border:0; box-shadow:none; padding:0; height:auto; line-height:inherit; color:inherit; opacity:0.7; text-decoration:underline; cursor:pointer; font-size:inherit; font-weight:inherit; letter-spacing:0; text-transform:none; white-space:nowrap; }
-.rgTakeOut:hover { opacity:1; background:none; }
+/* The foot of a card: what its owner manages, apart from the content above */
+.rgCardFoot { display:flex; flex-direction:column; gap:8px; margin-top:1em; padding-top:0.8em; border-top:1px solid rgba(255,255,255,0.12); font-size:0.95em; }
+.rgCardFoot .rgAccess { margin-top:0; flex:1 1 auto; min-width:0; }
+.rgCardFoot .rgAccess summary { line-height:2.2; }
+.rgCardFoot > .rgForm { flex:0 0 auto; align-self:flex-end; }
 .rgDiffers { display:block; opacity:0.75; font-size:0.85em; }
 .rgAccess summary { cursor:pointer; }
 .rgLevels { margin:0.6em 0 0.4em 1.1em; }
@@ -190,11 +193,11 @@ td .rgSaved { display:block; }
 <?php foreach ($projects as $pr) { ?>
 					<div class="rgCard">
 					<div class="rgCardIn">
-						<div class="rgCardMain">
 						<div class="rgCardTop">
 							<span class="rgKind"><?php echo htmlspecialchars(RgProjects::APP_LABEL[$pr['app']])?></span>
 							<span class="rgMyRole"><?php echo $pr['mine'] ? 'Your project' : 'You: ' . $myLevelText[$pr['myLevel']]?></span>
 						</div>
+						<div class="rgCardMain">
 						<h4 class="rgCardName"><a href="/experimental/overview_project.php?u=<?php echo htmlspecialchars($pr['projectId'])?>" target="_blank" rel="noopener"><?php echo htmlspecialchars($pr['name'])?></a></h4>
 						<div class="rgCardMeta">Owner: <?php echo htmlspecialchars($pr['mine'] ? 'You' : $pr['owner']['name'])?> &middot; <?php echo $pr['itemCount']?> <?php echo $pr['itemCount'] === 1 ? 'experiment' : 'experiments'?></div>
 						<div class="rgCardActions">
@@ -253,7 +256,7 @@ td .rgSaved { display:block; }
 								<?php echo rg_form_fields($gid, $csrf)?>
 								<input type="hidden" name="action" value="remove_project">
 								<input type="hidden" name="gpid" value="<?php echo $pr['id']?>">
-								<button type="submit" class="rgTakeOut" title="The members lose access to it. The project itself is not changed.">Take out of group</button>
+								<button type="submit" class="button small" title="The members lose access to it. The project itself is not changed.">Take Out of Group</button>
 							</form>
 <?php } ?>
 						</div>
