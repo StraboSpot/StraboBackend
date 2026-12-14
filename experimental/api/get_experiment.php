@@ -119,6 +119,12 @@ if ($access['group'] !== null || !empty($row->created_by) || !empty($row->modifi
 }
 $experiment->project_is_public = ($row->project_is_public === 't' || $row->project_is_public === true);
 
+// One token per section of the stored document, sent back with a save by
+// section (lib/exp_sections.php). From the document as stored, before the
+// sample overlay below.
+require_once(__DIR__ . '/../lib/exp_sections.php');
+$experiment->section_tokens = exp_sections_tokens(exp_sections_doc($row->json));
+
 // Parse and include the full JSON data (LAPS sections)
 if (!empty($row->json)) {
     $json_data = json_decode($row->json);

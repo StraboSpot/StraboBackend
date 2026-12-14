@@ -102,6 +102,11 @@ $owner_userpkey = (int)$row->userpkey;
 exp_sample_sync($db, $uuid_gen, $experiment_pkey, $owner_userpkey, null, $neodb);
 
 // Delete the experiment (access was decided above)
+// Noted, so that a save from a page still open on it can say who deleted it
+require_once("experimental/lib/exp_sections.php");
+exp_collab_log($db, 'deleted', array('project_uuid' => $found['project']->uuid, 'experiment_pkey' => $experiment_pkey,
+    'experiment_uuid' => $row->uuid, 'experiment_id' => $row->id, 'by_user' => (int)$userpkey));
+
 $db->prepare_query("DELETE FROM straboexp.experiment WHERE pkey = $1", array($experiment_pkey));
 
 // Regenerate parent project keywords after experiment removal

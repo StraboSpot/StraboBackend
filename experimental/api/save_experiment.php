@@ -11,6 +11,17 @@
  *   save_token   - (updates) the save_token get_experiment.php gave. When someone
  *                  else saved the experiment since, the save is refused with
  *                  409 and nothing is changed. Without it there is no check.
+ *   sections     - (updates, the web app's way, in place of data) only the
+ *                  sections that were changed: facility_apparatus {facility,
+ *                  apparatus}, daq, sample, setup (experiment without its
+ *                  protocol), protocol (the list), data
+ *   section_tokens - the section_tokens get_experiment.php gave. A sent
+ *                  section that someone else changed since is refused and the
+ *                  others are saved: 200 with saved / refused (and partial),
+ *                  or 409 when nothing could be saved. See lib/exp_sections.php.
+ *
+ * An update to an experiment that was deleted meanwhile answers 410 and says
+ * who deleted it.
  *
  * Who may save is decided in experimental/lib/exp_access.php: the project's
  * owner, an Editor of its research group, a Contributor for a new experiment
@@ -63,6 +74,7 @@ include_once("includes/UUID.php");
 include_once("experimental/api/update_keywords.php");
 include_once("experimental/lib/sample_sync.php");
 require_once("experimental/lib/exp_access.php");
+require_once("experimental/lib/exp_sections.php");
 
 $is_admin = in_array($userpkey, $admin_pkeys);
 $uuid_gen = new UUID();
@@ -95,6 +107,27 @@ if (!empty($input->pkey)) {
     // The experiment, and whether the caller may change it
     $found = exp_access_experiment($db, $userpkey, $experiment_pkey, $is_admin);
     if ($found === null || !$found['can_read']) {
+        // Deleted while this person had it open? Say so, and by whom, when
+        // the caller can still read the project it was in.
+        $gone = $found === null ? $db->get_row_prepared(
+            "SELECT l.by_user, l.experiment_id, to_char(l.at AT TIME ZONE 'UTC', 'Mon DD, YYYY HH24:MI') AS at_text, p.pkey AS project_pkey
+             FROM straboexp.collab_log l JOIN straboexp.project p ON p.uuid::text = l.project_uuid
+             WHERE l.kind = 'deleted' AND l.experiment_pkey = $1 ORDER BY l.id DESC LIMIT 1", array($experiment_pkey)) : null;
+        if ($gone && !empty($gone->project_pkey)) {
+            $in = exp_access_project($db, $userpkey, (int)$gone->project_pkey, $is_admin);
+            if ($in !== null && $in['access']['can_read']) {
+                $who = exp_access_person($db, (int)$gone->by_user);
+                http_response_code(410);
+                echo json_encode([
+                    'error'   => 'This experiment was deleted by ' . ($who !== '' ? $who : 'someone else') . ' while you had it open ('
+                        . $gone->at_text . ' UTC), so your changes could not be saved. Download your version to keep it.'
+                        . ' The project\'s owner can bring the experiment back from the project\'s versions.',
+                    'deleted' => true,
+                    'deleted_by' => $who,
+                ]);
+                exit;
+            }
+        }
         http_response_code(404);
         echo json_encode(['error' => 'Experiment not found or access denied']);
         exit;
@@ -106,17 +139,98 @@ if (!empty($input->pkey)) {
             : 'You do not have permission to change this experiment.']);
         exit;
     }
-    $row = $found['experiment'];
 
-    // Someone else saved since this copy was loaded: refuse, change nothing
-    if (isset($input->save_token) && is_string($input->save_token) && $input->save_token !== '') {
-        $current_token = $db->get_var_prepared(
-            "SELECT modified_timestamp::text FROM straboexp.experiment WHERE pkey = $1", array($experiment_pkey));
-        if ($current_token !== $input->save_token) {
-            $saved_by = exp_access_person($db, !empty($row->modified_by) ? $row->modified_by : exp_access_entered_by($row));
-            $when = $db->get_var_prepared(
-                "SELECT to_char(modified_timestamp AT TIME ZONE 'UTC', 'Mon DD, YYYY HH24:MI') FROM straboexp.experiment WHERE pkey = $1",
-                array($experiment_pkey));
+    // From here to the write, one save at a time on this experiment: the
+    // check below and the write are one step. Read the row again under the lock.
+    exp_sections_lock($db, $experiment_pkey);
+    $row = $db->get_row_prepared("SELECT * FROM straboexp.experiment WHERE pkey = $1", array($experiment_pkey));
+    if (!$row || empty($row->pkey)) {
+        http_response_code(404);
+        echo json_encode(['error' => 'Experiment not found or access denied']);
+        exit;
+    }
+    $log_base = array('project_uuid' => $found['project']->uuid, 'experiment_pkey' => $experiment_pkey,
+        'experiment_uuid' => $row->uuid, 'experiment_id' => $row->id, 'by_user' => (int)$userpkey);
+
+    $stored_doc = exp_sections_doc($row->json);
+    $tokens_before = exp_sections_tokens($stored_doc);
+    $section_names = exp_sections_names();
+    $by_section = isset($input->sections) && is_object($input->sections);
+    $applied = array();
+    $refused = array();
+
+    if ($by_section) {
+        // The web app's save: only the sections this person changed, each with
+        // the token it had when their page loaded it. A section someone else
+        // changed since is refused; the others are saved.
+        $base = isset($input->section_tokens) && is_object($input->section_tokens) ? get_object_vars($input->section_tokens) : array();
+        foreach ($section_names as $section => $label) {
+            if (!property_exists($input->sections, $section)) {
+                continue;
+            }
+            $incoming = $input->sections->$section;
+            $same_as_loaded = !isset($base[$section]) || !is_string($base[$section]) || $base[$section] === $tokens_before[$section];
+            // Changed by someone else, but to exactly what this save holds: nothing to refuse
+            if ($same_as_loaded || md5(exp_sections_canonical($incoming)) === $tokens_before[$section]) {
+                $applied[] = $section;
+                continue;
+            }
+            $saved = exp_sections_saved($row, $section);
+            $refused[] = array(
+                'section'  => $section,
+                'label'    => $label,
+                'saved_by' => exp_access_person($db, $saved['by']),
+                'saved_at' => exp_sections_when($db, $saved['at']),
+            );
+            exp_collab_log($db, 'collision', $log_base + array('section' => $section, 'other_user' => $saved['by'], 'other_at' => $saved['at']));
+        }
+
+        $refused_text = '';
+        if (count($refused) > 0) {
+            $parts = array();
+            foreach ($refused as $r) {
+                $parts[] = $r['label'] . ' (saved by ' . ($r['saved_by'] !== '' ? $r['saved_by'] : 'someone else')
+                    . ($r['saved_at'] !== '' ? ', ' . $r['saved_at'] . ' UTC' : '') . ')';
+            }
+            $refused_text = 'Not saved: ' . implode('; ', $parts) . '. '
+                . (count($refused) === 1 ? 'That section was' : 'Those sections were')
+                . ' changed by someone else after you opened the experiment, and your version was not written over theirs.'
+                . ' Download your version to keep it, then open the experiment again and enter your changes there.';
+        }
+
+        if (count($applied) === 0) {
+            if (count($refused) > 0) {
+                http_response_code(409);
+                echo json_encode(['error' => $refused_text, 'conflict' => true, 'saved' => array(), 'refused' => $refused,
+                    'section_tokens' => $tokens_before]);
+                exit;
+            }
+            // Nothing was sent to save
+            echo json_encode(['success' => true, 'pkey' => $experiment_pkey, 'experiment_id' => $row->id, 'uuid' => $row->uuid,
+                'project_pkey' => (int)$row->project_pkey, 'saved' => array(), 'refused' => array(),
+                'section_tokens' => $tokens_before, 'save_token' => $row->modified_timestamp, 'message' => 'Nothing to save']);
+            exit;
+        }
+
+        // The stored document with the saved sections put in
+        $json_data = $stored_doc;
+        foreach ($applied as $section) {
+            exp_sections_put($json_data, $section, $input->sections->$section);
+        }
+        // The experiment's ID is part of the Experimental Setup section
+        if (!in_array('setup', $applied, true)) {
+            $experiment_id = $row->id;
+        } elseif ($experiment_id === '' && isset($json_data->experiment->id) && is_string($json_data->experiment->id)) {
+            $experiment_id = pg_escape_string(trim($json_data->experiment->id));
+        }
+    } elseif (isset($input->save_token) && is_string($input->save_token) && $input->save_token !== '') {
+        // A whole-experiment save with a token: someone else saved since this
+        // copy was loaded, so refuse and change nothing
+        if ($row->modified_timestamp !== $input->save_token) {
+            $by = !empty($row->modified_by) ? (int)$row->modified_by : exp_access_entered_by($row);
+            $saved_by = exp_access_person($db, $by);
+            $when = exp_sections_when($db, $row->modified_timestamp);
+            exp_collab_log($db, 'collision', $log_base + array('section' => 'whole', 'other_user' => $by, 'other_at' => $row->modified_timestamp));
             http_response_code(409);
             echo json_encode([
                 'error'    => 'This experiment was saved by ' . ($saved_by !== '' ? $saved_by : 'someone else')
@@ -149,18 +263,36 @@ if (!empty($input->pkey)) {
     // link/relink. Keyed on the experiment OWNER's userpkey (matches
     // delete_experiment.php — admin edits must not re-home the sample or
     // validate links against the admin's spine).
+    // A save by section that does not carry the Sample section leaves the
+    // sample alone: its rows, and what was changed on its StraboSamples page.
     $owner_userpkey = (int)$row->userpkey;
-    $sample_obj = isset($json_data->sample) ? $json_data->sample : null;
-    $strabo_id = exp_sample_sync($db, $uuid_gen, $experiment_pkey, $owner_userpkey, $sample_obj, $neodb);
-    if ($strabo_id !== null && is_object($json_data->sample)) {
-        $json_data->sample->strabo_id = $strabo_id;
-    } elseif (is_object($json_data->sample) && isset($json_data->sample->strabo_id)) {
-        // Sync judged the sample contentless (rows removed) — drop the
-        // round-tripped strabo_id so the stored JSON heals too.
-        unset($json_data->sample->strabo_id);
+    if ($by_section && !in_array('sample', $applied, true)) {
+        $strabo_id = isset($json_data->sample) && is_object($json_data->sample) && !empty($json_data->sample->strabo_id)
+            ? $json_data->sample->strabo_id : null;
+    } else {
+        $sample_obj = isset($json_data->sample) ? $json_data->sample : null;
+        $strabo_id = exp_sample_sync($db, $uuid_gen, $experiment_pkey, $owner_userpkey, $sample_obj, $neodb);
+        if ($strabo_id !== null && isset($json_data->sample) && is_object($json_data->sample)) {
+            $json_data->sample->strabo_id = $strabo_id;
+        } elseif (isset($json_data->sample) && is_object($json_data->sample) && isset($json_data->sample->strabo_id)) {
+            // Sync judged the sample contentless (rows removed) — drop the
+            // round-tripped strabo_id so the stored JSON heals too.
+            unset($json_data->sample->strabo_id);
+        }
     }
 
     $json_string = json_encode($json_data);
+
+    // Who saved which section last: every section this save changed
+    $stamp = $db->get_var("SELECT clock_timestamp()::text");
+    $tokens_after = exp_sections_tokens(exp_sections_doc($json_string));
+    $meta = !empty($row->section_meta) ? json_decode($row->section_meta, true) : array();
+    $meta = is_array($meta) ? $meta : array();
+    foreach ($tokens_after as $section => $token) {
+        if ($token !== $tokens_before[$section]) {
+            $meta[$section] = array('by' => (int)$userpkey, 'at' => $stamp);
+        }
+    }
 
     // Update experiment (access was decided above). clock_timestamp, not
     // NOW(): two saves must never carry the same time, the save_token is it.
@@ -168,10 +300,11 @@ if (!empty($input->pkey)) {
         UPDATE straboexp.experiment SET
             id = $1,
             json = $2,
-            modified_timestamp = clock_timestamp(),
-            modified_by = $4
+            modified_timestamp = $5::timestamptz,
+            modified_by = $4,
+            section_meta = $6::jsonb
         WHERE pkey = $3
-    ", array($experiment_id, $json_string, $experiment_pkey, (int)$userpkey));
+    ", array($experiment_id, $json_string, $experiment_pkey, (int)$userpkey, $stamp, json_encode((object)$meta)));
 
     // Update parent project's full-text search keywords
     updateExpProjectKeywords($db, (int)$row->project_pkey);
@@ -191,8 +324,21 @@ if (!empty($input->pkey)) {
     $result->strabo_id = $strabo_id;
     $result->save_token = $db->get_var_prepared(
         "SELECT modified_timestamp::text FROM straboexp.experiment WHERE pkey = $1", array($experiment_pkey));
+    $result->section_tokens = $tokens_after;
     $result->success = true;
     $result->message = 'Experiment updated successfully';
+    if ($by_section) {
+        $result->saved = $applied;
+        $result->refused = $refused;
+        if (count($refused) > 0) {
+            $labels = array();
+            foreach ($applied as $section) {
+                $labels[] = $section_names[$section];
+            }
+            $result->partial = true;
+            $result->message = 'Saved: ' . implode(', ', $labels) . '. ' . $refused_text;
+        }
+    }
 
 } else {
     // Create new experiment - project_pkey is required

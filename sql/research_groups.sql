@@ -94,3 +94,47 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA strabogroups TO strabodbuser;
 ALTER TABLE straboexp.experiment
 	ADD COLUMN IF NOT EXISTS created_by  integer REFERENCES public.users(pkey),
 	ADD COLUMN IF NOT EXISTS modified_by integer REFERENCES public.users(pkey);
+
+-- Two people in one experiment (12-14). A save from the web app carries only
+-- the sections the person changed; a section someone else changed in the
+-- meantime is refused, the others are saved.
+-- section_meta: who saved each section last, {"daq": {"by": 12, "at": "..."}},
+-- so a refused section can name the person. Missing = modified_by.
+ALTER TABLE straboexp.experiment
+	ADD COLUMN IF NOT EXISTS section_meta jsonb;
+
+-- Who has an experiment open for editing right now ("Maria is editing this").
+-- A row is kept fresh by the edit page while it is open; old rows mean nothing.
+CREATE TABLE IF NOT EXISTS straboexp.experiment_editing (
+	experiment_pkey integer NOT NULL REFERENCES straboexp.experiment(pkey) ON DELETE CASCADE,
+	user_pkey       integer NOT NULL REFERENCES public.users(pkey),
+	opened_at       timestamptz NOT NULL DEFAULT now(),
+	seen_at         timestamptz NOT NULL DEFAULT now(),
+	PRIMARY KEY (experiment_pkey, user_pkey)
+);
+
+-- What happened between people, to count it later instead of guessing:
+--   collision  a section's save was refused (section; by_user = the refused
+--              person; other_user / other_at = who had saved it and when)
+--   deleted    an experiment was deleted (by_user), so that a save from a page
+--              still open on it can say so
+-- No foreign keys to the experiment or project: both may be gone.
+CREATE TABLE IF NOT EXISTS straboexp.collab_log (
+	id               bigserial PRIMARY KEY,
+	at               timestamptz NOT NULL DEFAULT now(),
+	kind             varchar NOT NULL,
+	project_uuid     varchar,
+	experiment_pkey  integer,
+	experiment_uuid  varchar,
+	experiment_id    varchar,
+	section          varchar,
+	by_user          integer,
+	other_user       integer,
+	other_at         timestamptz,
+	CONSTRAINT collab_log_kind_check CHECK (kind IN ('collision', 'deleted'))
+);
+CREATE INDEX IF NOT EXISTS collab_log_experiment ON straboexp.collab_log (experiment_pkey, kind);
+CREATE INDEX IF NOT EXISTS collab_log_at ON straboexp.collab_log (at);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON straboexp.experiment_editing, straboexp.collab_log TO strabodbuser;
+GRANT USAGE, SELECT ON SEQUENCE straboexp.collab_log_id_seq TO strabodbuser;

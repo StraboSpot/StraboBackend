@@ -32,10 +32,12 @@ async function saveError(response, fallback) {
   err.status = response.status
   try {
     const body = await response.json()
-    if (body && body.error && (response.status === 409 || response.status === 403)) {
+    if (body && body.error && (response.status === 409 || response.status === 403 || response.status === 410)) {
       err.message = body.error
       err.refused = true
       err.conflict = response.status === 409
+      err.deleted = response.status === 410
+      err.body = body
     }
   } catch (e) {
     // not JSON: keep the fallback
@@ -179,22 +181,64 @@ export const experimentService = {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        pkey: e,
-        experiment_id: data.experiment_id || '',
-        data: data.data || {},
-        // What get_experiment.php gave: the server refuses the save (409)
-        // when someone else saved this experiment in the meantime
-        save_token: data.save_token || ''
-      })
+      body: JSON.stringify(data.sections
+        ? {
+            pkey: e,
+            experiment_id: data.experiment_id || '',
+            // Only the sections that were changed, each with the token it had
+            // when the page loaded it: the server saves the ones nobody else
+            // changed in the meantime and refuses the others
+            sections: data.sections,
+            section_tokens: data.section_tokens || {}
+          }
+        : {
+            pkey: e,
+            experiment_id: data.experiment_id || '',
+            data: data.data || {},
+            // What get_experiment.php gave: the server refuses the save (409)
+            // when someone else saved this experiment in the meantime
+            save_token: data.save_token || ''
+          })
     })
     if (!response.ok) {
       if (response.status === 401) {
         window.location.href = '/login?redirect=' + encodeURIComponent(window.location.pathname)
       }
-      throw await saveError(response, 'Failed to update experiment')
+      const err = await saveError(response, 'Failed to update experiment')
+      if (response.status === 404) {
+        // Gone, or no longer mine to open: trying again does not help
+        err.refused = true
+        err.gone = true
+        err.message = 'This experiment is no longer available to you: it or its project was deleted, an earlier version of the project was restored, or your access changed. Your changes could not be saved. Download your version to keep it.'
+      }
+      throw err
     }
     return response.json()
+  },
+
+  // Tell the server this person has the experiment open for editing, and
+  // learn who else has, and what was saved since (see api/editing.php).
+  // Answers null when the experiment is gone or not theirs to change.
+  editing: async (e) => {
+    const response = await fetch('/experimental/api/editing.php', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pkey: e, action: 'here' })
+    })
+    if (response.status === 404) return null
+    if (!response.ok) throw new Error('Failed to check who is editing')
+    return response.json()
+  },
+
+  // The edit page is closing (works while the page unloads)
+  editingGone: (e) => {
+    const body = JSON.stringify({ pkey: e, action: 'gone' })
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon('/experimental/api/editing.php', body)
+    } else {
+      fetch('/experimental/api/editing.php', { method: 'POST', credentials: 'include', keepalive: true, body })
+    }
   },
 
   // Delete experiment
