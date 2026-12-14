@@ -24,6 +24,25 @@ api.interceptors.response.use(
   }
 )
 
+// A refused save as an Error carrying the server's own words: .refused is
+// true for "someone else saved first" (409) and "not allowed" (403), where
+// trying again does not help and the message says what to do.
+async function saveError(response, fallback) {
+  const err = new Error(fallback)
+  err.status = response.status
+  try {
+    const body = await response.json()
+    if (body && body.error && (response.status === 409 || response.status === 403)) {
+      err.message = body.error
+      err.refused = true
+      err.conflict = response.status === 409
+    }
+  } catch (e) {
+    // not JSON: keep the fallback
+  }
+  return err
+}
+
 // Project Service
 export const projectService = {
   // Get all user's projects
@@ -149,7 +168,7 @@ export const experimentService = {
       if (response.status === 401) {
         window.location.href = '/login?redirect=' + encodeURIComponent(window.location.pathname)
       }
-      throw new Error('Failed to create experiment')
+      throw await saveError(response, 'Failed to create experiment')
     }
     return response.json()
   },
@@ -163,14 +182,17 @@ export const experimentService = {
       body: JSON.stringify({
         pkey: e,
         experiment_id: data.experiment_id || '',
-        data: data.data || {}
+        data: data.data || {},
+        // What get_experiment.php gave: the server refuses the save (409)
+        // when someone else saved this experiment in the meantime
+        save_token: data.save_token || ''
       })
     })
     if (!response.ok) {
       if (response.status === 401) {
         window.location.href = '/login?redirect=' + encodeURIComponent(window.location.pathname)
       }
-      throw new Error('Failed to update experiment')
+      throw await saveError(response, 'Failed to update experiment')
     }
     return response.json()
   },

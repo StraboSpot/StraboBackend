@@ -7,7 +7,7 @@
  *   u - Experiment UUID (required)
  *
  * Access: Public experiments available to all (including anonymous visitors);
- * private experiments require login + ownership.
+ * private experiments require login as the owner or a member of the project's research group.
  *
  * @package    StraboSpot Web Site
  * @author     Jason Ash <jasonash@ku.edu>
@@ -51,38 +51,27 @@ if (empty($experiment_uuid)) {
 $is_admin = in_array($userpkey, $admin_pkeys);
 
 // Query experiment by UUID with access control
-if ($is_admin) {
-    $row = $db->get_row_prepared("
-        SELECT
-            e.pkey,
-            e.project_pkey,
-            e.id as experiment_id,
-            e.uuid,
-            e.json,
-            e.userpkey as experiment_owner,
-            p.name as project_name,
-            p.uuid as project_uuid,
-            p.ispublic
-        FROM straboexp.experiment e
-        LEFT JOIN straboexp.project p ON e.project_pkey = p.pkey
-        WHERE e.uuid = $1
-    ", array($experiment_uuid));
-} else {
-    $row = $db->get_row_prepared("
-        SELECT
-            e.pkey,
-            e.project_pkey,
-            e.id as experiment_id,
-            e.uuid,
-            e.json,
-            e.userpkey as experiment_owner,
-            p.name as project_name,
-            p.uuid as project_uuid,
-            p.ispublic
-        FROM straboexp.experiment e
-        LEFT JOIN straboexp.project p ON e.project_pkey = p.pkey
-        WHERE e.uuid = $1 AND (e.userpkey = $2 OR p.ispublic = true)
-    ", array($experiment_uuid, $userpkey));
+$row = $db->get_row_prepared("
+    SELECT
+        e.pkey,
+        e.project_pkey,
+        e.id as experiment_id,
+        e.uuid,
+        e.json,
+        e.userpkey as experiment_owner,
+        p.name as project_name,
+        p.uuid as project_uuid,
+        p.ispublic
+    FROM straboexp.experiment e
+    LEFT JOIN straboexp.project p ON e.project_pkey = p.pkey
+    WHERE e.uuid = $1
+", array($experiment_uuid));
+
+// Readable by the project's owner, the members of its research group, site
+// admins, and anyone when the project is public (experimental/lib/exp_access.php)
+require_once(__DIR__ . '/lib/exp_access.php');
+if (!empty($row->pkey) && !exp_access_may_read($db, $userpkey, 'experiment', (int)$row->pkey, $is_admin)) {
+    $row = null;
 }
 
 if (empty($row->pkey)) {

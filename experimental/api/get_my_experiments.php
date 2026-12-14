@@ -1,7 +1,8 @@
 <?php
 /**
  * File: get_my_experiments.php
- * Description: Returns all of the current user's projects with their experiments
+ * Description: Returns all of the current user's projects with their experiments,
+ *              then the projects they reach through a research group.
  *              Used for "Load from Previous Experiment" functionality
  *
  * @package    StraboSpot Experimental
@@ -29,6 +30,7 @@ $userpkey = (int)$_SESSION['userpkey'];
 
 // Include database connection
 require_once('../../prepare_connections.php');
+require_once(__DIR__ . '/../lib/exp_access.php');
 
 try {
     $json = new stdClass();
@@ -39,6 +41,7 @@ try {
         "SELECT * FROM straboexp.project WHERE userpkey = $1 ORDER BY modified_timestamp DESC",
         array($userpkey)
     );
+    $project_rows = array_merge(is_array($project_rows) ? $project_rows : array(), exp_access_group_projects($db, $userpkey));
 
     if ($project_rows) {
         foreach ($project_rows as $prow) {
@@ -51,6 +54,9 @@ try {
             $p->name = $prow->name;
             $p->notes = $prow->notes;
             $p->ispublic = $prow->ispublic;
+            if (isset($prow->rg_role)) {
+                $p->group_name = $prow->rg_group_name;
+            }
 
             // Get all experiments for this project
             $experiments = [];

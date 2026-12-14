@@ -1,7 +1,9 @@
 <?php
 /**
  * File: my_experimental_data.php
- * Description: My StraboExperimental Data
+ * Description: My StraboExperimental Data: my own projects, then the projects
+ *              I reach through a research group, with the options my level
+ *              there allows (experimental/lib/exp_access.php).
  *
  * @package    StraboSpot Web Site
  * @author     Jason Ash <jasonash@ku.edu>
@@ -14,7 +16,18 @@ include("logincheck.php");
 include("prepare_connections.php");
 
 $credentials = $_SESSION['credentials'];
+require_once(__DIR__ . '/experimental/lib/exp_access.php');
 $experimentalrows = $db->get_results_prepared("SELECT pkey, uuid, name, notes, to_char(modified_timestamp, 'Month DD, YYYY, HH:MI:SS pm TZ') as timestamp, ispublic FROM straboexp.project WHERE userpkey = $1 ORDER BY modified_timestamp DESC", array($userpkey));
+$experimentalrows = is_array($experimentalrows) ? $experimentalrows : array();
+// The research group each of my own projects sits in (uuid => id, name)
+$myGroups = array();
+foreach($experimentalrows as $er){
+	$grp = RgProjects::groupOf(exp_access_db($db), 'experimental', $er->uuid);
+	if($grp !== null) $myGroups[$er->uuid] = $grp;
+}
+// Projects of other people that I reach through a research group
+$groupProjectRows = exp_access_group_projects($db, $userpkey, "p.pkey, p.uuid, p.name, p.notes, to_char(p.modified_timestamp, 'Month DD, YYYY, HH:MI:SS pm TZ') as timestamp, p.ispublic, p.userpkey");
+$experimentalrows = array_merge($experimentalrows, $groupProjectRows);
 $total=0;
 
 include("adminkeys.php");
@@ -28,6 +41,10 @@ $tokencreds = base64_encode($username."*****".$apptoken);
 include("includes/mheader.php");
 
 ?>
+
+<style>
+.expGroupLine { margin:-0.6em 0 0.9em 0; opacity:0.8; font-size:0.9em; }
+</style>
 
 <script type='text/javascript'>
 
@@ -136,40 +153,61 @@ if(empty($experimentalrows)){
 			$pkey = $er->pkey;
 			$modified_timestamp = $er->timestamp;
 
+			// What I may do here: my own project, or my level in its research group
+			$viaGroup = isset($er->rg_role);
+			$myRole = $viaGroup ? $er->rg_role : 'owner';
+			$canAdd = $myRole !== 'viewer';
+			$roleLabels = array('editor' => 'Editor', 'contributor' => 'Contributor', 'viewer' => 'Viewer');
+
 ?>
 
 								<!-- foreach project -->
 								<section>
 									<h3><?php echo $er->name?></h3>
+<?php if($viaGroup){ ?>
+									<div class="expGroupLine">Research group: <a href="/research_group?g=<?php echo (int)$er->rg_group_id?>"><?php echo htmlspecialchars($er->rg_group_name)?></a> &middot; Owner: <?php echo htmlspecialchars(exp_access_person($db, $er->userpkey))?> &middot; Your role: <?php echo $roleLabels[$myRole]?></div>
+<?php }elseif(isset($myGroups[$er->uuid])){ ?>
+									<div class="expGroupLine">Shared with the research group <a href="/research_group?g=<?php echo (int)$myGroups[$er->uuid]['id']?>"><?php echo htmlspecialchars($myGroups[$er->uuid]['name'])?></a></div>
+<?php } ?>
 									<div style="margin-top:-5px" class="myDataTable">
 										<ul class="actions MyDataUL">
 											<li>Last Modified: <?php echo $modified_timestamp?></li>
 											<li>
 												<select class="myDataSelect" id="edl-<?php echo $er->pkey?>" onChange="doExperimentalProjectDownload(<?php echo $er->pkey?>,'<?php echo $projectname?>','<?php echo $er->uuid?>');">
 													<option value=""  style="display:none">Options...</option>
+<?php if($canAdd){ ?>
 													<option value="newexperiment">Add Experiment</option>
+<?php } ?>
 													<option value="overview">Overview</option>
 													<?php 
 													///<option value="landing">Landing Page</option> Let's hide this one for now per conversation with Claire 20260729
 													?>
+<?php if(!$viaGroup){ ?>
 													<option value="edit">Edit Project</option>
+<?php } ?>
 													<option value="download">Download Project</option>
+<?php if(!$viaGroup){ ?>
 													<option value="delete">Delete Project</option>
 													<!--
 													<option value="json">Project JSON</option>
 													<option value="plot">Plot Data</option>
 													-->
 													<option value="doi">Get DOI</option>
+<?php } ?>
 												</select>
 											</li>
+<?php if(!$viaGroup){ ?>
 											<li>
 												<span>Public? </span><label class="switch"><input type="checkbox" name="switch_<?php echo $pkey?>" id="switch_<?php echo $pkey?>" onclick="projectExperimentalPub(<?php echo $pkey?>)"<?php echo $checked?>><div class="slider sliderFront"></div></label>
 											</li>
+<?php } ?>
 										</ul>
 									</div>
 
 								<?php
-								$erows = $db->get_results_prepared("SELECT pkey, uuid, id, to_char(modified_timestamp, 'Month DD, YYYY, HH:MI:SS pm TZ') as timestamp, json FROM straboexp.experiment WHERE project_pkey = $1 ORDER BY modified_timestamp DESC", array($pkey));
+								$erows = $db->get_results_prepared("SELECT pkey, uuid, id, userpkey, created_by, to_char(modified_timestamp, 'Month DD, YYYY, HH:MI:SS pm TZ') as timestamp, json FROM straboexp.experiment WHERE project_pkey = $1 ORDER BY modified_timestamp DESC", array($pkey));
+								// Show who entered each experiment when the project is shared
+								$showEnteredBy = $viaGroup || isset($myGroups[$er->uuid]);
 								if(!empty($erows)){
 								?>
 									<div class="table-wrapper">
@@ -181,6 +219,9 @@ if(empty($experimentalrows)){
 													<th>Apparatus&nbsp;Type</th>
 													<th class="hideSmall">Test&nbsp;Features</th>
 													<th class="hideSmall">Data&nbsp;Entered</th>
+<?php if($showEnteredBy){ ?>
+													<th class="hideSmall">Entered&nbsp;By</th>
+<?php } ?>
 													<th class="hideSmall">Last&nbsp;Modified</th>
 												</tr>
 											</thead>
@@ -194,6 +235,10 @@ if(empty($experimentalrows)){
 												$euuid = $erow->uuid;
 												$experiment_id = $erow->id;
 												$modified_timestamp = $erow->timestamp;
+
+												// A Contributor changes and deletes only what they entered; a Viewer nothing
+												$enteredBy = exp_access_entered_by($erow);
+												$canChange = $myRole === 'owner' || $myRole === 'editor' || ($myRole === 'contributor' && $enteredBy === (int)$userpkey);
 
 												//Gather apparatus type, test features, data entered
 												$json = json_decode($erow->json);
@@ -229,10 +274,14 @@ if(empty($experimentalrows)){
 														<select class="myDataSelect" id="exp-<?php echo $epkey?>" onChange="doExperimentalExperimentDownload(<?php echo $epkey?>,'<?php echo $experiment_id?>','<?php echo $euuid?>');">
 															<option value="" style="display:none;">Options...</option>
 															<option value="view">View</option>
+<?php if($canChange){ ?>
 															<option value="edit">Edit</option>
+<?php } ?>
 															<option value="overview">Overview</option>
 															<option value="download">Download</option>
+<?php if($canChange){ ?>
 															<option value="delete">Delete</option>
+<?php } ?>
 
 														</select>
 													</td>
@@ -240,6 +289,9 @@ if(empty($experimentalrows)){
 													<td nowrap><?php echo $apparatus_type?></td>
 													<td class="hideSmall"><?php echo $test_features?></td>
 													<td class="hideSmall"><?php echo $data_entered?></td>
+<?php if($showEnteredBy){ ?>
+													<td class="hideSmall" nowrap><?php echo htmlspecialchars($enteredBy === (int)$userpkey ? 'You' : exp_access_person($db, $enteredBy))?></td>
+<?php } ?>
 													<td class="hideSmall" nowrap><?php echo $modified_timestamp?></td>
 												</tr>
 

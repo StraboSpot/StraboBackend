@@ -1,0 +1,330 @@
+<?php
+/**
+ * File: RgProjects.php
+ * Description: Research Groups: the projects in a group and what each member
+ *              may do in them.
+ *
+ *              The rules:
+ *                - The group's owner and managers add projects, and only
+ *                  projects they own. A project sits in one group at most and
+ *                  keeps its own owner.
+ *                - The project's owner takes it out again; so does the
+ *                  group's owner.
+ *                - Every active member has a level in each project: their
+ *                  role in the group (owner and managers count as editor),
+ *                  unless the project's owner set a different level for them
+ *                  on that project: editor, contributor, viewer, or none
+ *                  (the project is hidden from them).
+ *              level() is the one question every application asks. The
+ *              project's own owner is not answered here: each application
+ *              knows its owners.
+ *
+ *              Applications: 'experimental' (project id = straboexp.project
+ *              uuid). StraboField and StraboMicro come later.
+ *
+ * @package    StraboSpot Web Site
+ * @author     Jason Ash <jasonash@ku.edu>
+ * @copyright  2026 StraboSpot
+ * @license    https://opensource.org/licenses/MIT MIT License
+ * @link       https://strabospot.org
+ */
+
+require_once __DIR__ . '/RgGroups.php';
+
+class RgProjects {
+
+	const APPS = array('experimental');
+
+	const APP_LABEL = array('experimental' => 'StraboExperimental', 'field' => 'StraboField', 'micro' => 'StraboMicro');
+
+	/** What a project's owner may set for one member on one project. */
+	const ACCESS = array('editor', 'contributor', 'viewer', 'none');
+
+	const ACCESS_LABEL = array('editor' => 'Editor', 'contributor' => 'Contributor', 'viewer' => 'Viewer', 'none' => 'No access');
+
+	// ------------------------------------------------------------ the answer
+
+	/**
+	 * What $user may do in a project through a research group: null, or
+	 * level ('editor', 'contributor' or 'viewer'), group_id, group_name.
+	 */
+	public static function level($db, $user, $app, $projectId) {
+		$levels = self::levels($db, $user, $app, array((string)$projectId));
+		return isset($levels[(string)$projectId]) ? $levels[(string)$projectId] : null;
+	}
+
+	/**
+	 * level() for many projects at once: project id => level, group_id,
+	 * group_name. With $projectIds null, every project of the application
+	 * that $user reaches through a group.
+	 */
+	public static function levels($db, $user, $app, $projectIds = null) {
+		$user = (int)$user;
+		if ($user <= 0 || ($projectIds !== null && count($projectIds) === 0)) {
+			return array();
+		}
+		$params = array($user, $app);
+		$only = '';
+		if ($projectIds !== null) {
+			$params[] = self::textArray($projectIds);
+			$only = ' AND gp.project_id = ANY($3::varchar[])';
+		}
+		$out = array();
+		foreach ($db->rows(
+			"SELECT gp.project_id, g.id AS group_id, g.name AS group_name,
+			        CASE WHEN m.role IN ('owner', 'manager') THEN 'editor' ELSE COALESCE(a.access, m.role) END AS level
+			   FROM strabogroups.projects gp
+			   JOIN strabogroups.groups g ON g.id = gp.group_id AND g.deleted_at IS NULL
+			   JOIN strabogroups.members m ON m.group_id = g.id AND m.user_pkey = $1 AND m.state = 'active'
+			   LEFT JOIN strabogroups.project_access a ON a.group_project_id = gp.id AND a.user_pkey = m.user_pkey
+			  WHERE gp.app = $2" . $only, $params) as $r) {
+			if (in_array($r['level'], RgGroups::LEVELS, true)) {
+				$out[$r['project_id']] = array('level' => $r['level'], 'group_id' => (int)$r['group_id'], 'group_name' => $r['group_name']);
+			}
+		}
+		return $out;
+	}
+
+	/** The group a project sits in (id, name), or null. For the project's own pages. */
+	public static function groupOf($db, $app, $projectId) {
+		$g = $db->row(
+			"SELECT g.id, g.name FROM strabogroups.projects gp
+			   JOIN strabogroups.groups g ON g.id = gp.group_id AND g.deleted_at IS NULL
+			  WHERE gp.app = $1 AND gp.project_id = $2",
+			array($app, (string)$projectId));
+		return $g === null ? null : array('id' => (int)$g['id'], 'name' => $g['name']);
+	}
+
+	// ------------------------------------------------------- add and remove
+
+	/** Projects of $me that could go into a group: their own, in no group yet. */
+	public static function addable($db, $me, $app) {
+		self::needApp($app);
+		return $db->rows(
+			"SELECT p.uuid AS project_id, p.name
+			   FROM straboexp.project p
+			  WHERE p.userpkey = $1
+			    AND NOT EXISTS (SELECT 1 FROM strabogroups.projects gp WHERE gp.app = $2 AND gp.project_id = p.uuid)
+			  ORDER BY lower(p.name), p.pkey",
+			array((int)$me, $app));
+	}
+
+	/** Add one of my projects to the group (owner, manager); answers the project's name. */
+	public static function add($db, $me, $gid, $app, $projectId) {
+		self::needApp($app);
+		$db->begin();
+		try {
+			$g = RgGroups::group($db, $gid, $me, true);
+			if (!RgGroups::manages($g['role'])) {
+				throw new RgError('forbidden', 'Only the group\'s owner and managers can add projects.');
+			}
+			$p = self::project($db, $app, $projectId);
+			if ($p === null || $p['owner_pkey'] !== (int)$me) {
+				throw new RgError('not_yours', 'You can add only projects that you own.');
+			}
+			$there = $db->row(
+				"SELECT gp.id, gp.group_id, g.deleted_at FROM strabogroups.projects gp
+				   JOIN strabogroups.groups g ON g.id = gp.group_id
+				  WHERE gp.app = $1 AND gp.project_id = $2",
+				array($app, $p['project_id']));
+			if ($there !== null && $there['deleted_at'] === null) {
+				throw new RgError('in_group', (int)$there['group_id'] === $g['id']
+					? 'This project is already in the group.'
+					: 'This project is already in another research group. Take it out of that group first.');
+			}
+			if ($there !== null) {
+				// What a deleted group left behind
+				$db->q("DELETE FROM strabogroups.projects WHERE id = $1", array($there['id']));
+			}
+			$db->q("INSERT INTO strabogroups.projects (group_id, app, project_id, added_by) VALUES ($1, $2, $3, $4)",
+				array($g['id'], $app, $p['project_id'], $me));
+			$db->commit();
+		} catch (Exception $e) {
+			$db->rollback();
+			throw $e;
+		}
+		return $p['name'];
+	}
+
+	/** Take a project out of the group (its owner, or the group's owner); answers its name. */
+	public static function remove($db, $me, $gid, $groupProjectId) {
+		$db->begin();
+		try {
+			$g = RgGroups::group($db, $gid, $me, true);
+			$gp = self::groupProject($db, $g['id'], $groupProjectId);
+			if ($gp['owner_pkey'] !== (int)$me && $g['role'] !== 'owner') {
+				throw new RgError('forbidden', 'Only the project\'s owner and the group\'s owner can take a project out of the group.');
+			}
+			$db->q("DELETE FROM strabogroups.projects WHERE id = $1", array($gp['id']));
+			$db->commit();
+		} catch (Exception $e) {
+			$db->rollback();
+			throw $e;
+		}
+		return $gp['name'];
+	}
+
+	/** A project is being deleted for good: it leaves its group. */
+	public static function forget($db, $app, $projectId) {
+		$db->q("DELETE FROM strabogroups.projects WHERE app = $1 AND project_id = $2", array($app, (string)$projectId));
+	}
+
+	// ------------------------------------------------------------ exceptions
+
+	/**
+	 * Set one member's level on one project (the project's owner). $access:
+	 * editor, contributor, viewer, none, or 'default' for their role in the
+	 * group. Answers the member (user, role) and the project's name.
+	 */
+	public static function setAccess($db, $me, $gid, $groupProjectId, $pkey, $access) {
+		if ($access !== 'default' && !in_array($access, self::ACCESS, true)) {
+			throw new RgError('bad_request', 'The level must be Editor, Contributor, Viewer, No access or the group role.');
+		}
+		$db->begin();
+		try {
+			$g = RgGroups::group($db, $gid, $me, true);
+			$gp = self::groupProject($db, $g['id'], $groupProjectId);
+			if ($gp['owner_pkey'] !== (int)$me) {
+				throw new RgError('forbidden', 'Only the project\'s owner can change who may do what in it.');
+			}
+			$m = $db->row(
+				"SELECT role, state FROM strabogroups.members WHERE group_id = $1 AND user_pkey = $2 AND state IN ('active', 'invited')",
+				array($g['id'], (int)$pkey));
+			if ($m === null) {
+				throw new RgError('not_found', 'That person is not in this group.');
+			}
+			if (!in_array($m['role'], RgGroups::LEVELS, true)) {
+				throw new RgError('forbidden', 'The group\'s owner and managers can always change every project in the group.');
+			}
+			if ($access === 'default' || $access === $m['role']) {
+				$db->q("DELETE FROM strabogroups.project_access WHERE group_project_id = $1 AND user_pkey = $2", array($gp['id'], (int)$pkey));
+			} else {
+				$db->q(
+					"INSERT INTO strabogroups.project_access (group_project_id, user_pkey, access, set_by) VALUES ($1, $2, $3, $4)
+					 ON CONFLICT (group_project_id, user_pkey) DO UPDATE SET access = EXCLUDED.access, set_by = EXCLUDED.set_by, set_at = now()",
+					array($gp['id'], (int)$pkey, $access, $me));
+			}
+			$db->commit();
+		} catch (Exception $e) {
+			$db->rollback();
+			throw $e;
+		}
+		$users = RgGroups::users($db, array((int)$pkey));
+		return array('user' => RgGroups::user($users, (int)$pkey), 'role' => $m['role'], 'project' => $gp['name'],
+			'access' => $access === 'default' ? $m['role'] : $access);
+	}
+
+	// ---------------------------------------------------------------- lists
+
+	/**
+	 * The group's projects as $g's member (from RgGroups::group) sees them:
+	 * id, app, projectId, name, owner, mine, myLevel ('owner', a level, or
+	 * null when hidden from me: those are left out), canRemove, and for the
+	 * project's owner: exceptions (user pkey => access).
+	 */
+	public static function listing($db, $g, $me) {
+		$me = (int)$me;
+		$rows = $db->rows(
+			"SELECT gp.id, gp.app, gp.project_id, p.name, p.userpkey AS owner_pkey, p.pkey AS project_pkey,
+			        (SELECT count(*) FROM straboexp.experiment e WHERE e.project_pkey = p.pkey) AS item_count
+			   FROM strabogroups.projects gp
+			   JOIN straboexp.project p ON gp.app = 'experimental' AND p.uuid = gp.project_id
+			  WHERE gp.group_id = $1
+			  ORDER BY lower(p.name), gp.id",
+			array($g['id']));
+		if (count($rows) === 0) {
+			return array();
+		}
+		$exceptions = array();
+		foreach ($db->rows(
+			"SELECT a.group_project_id, a.user_pkey, a.access FROM strabogroups.project_access a
+			   JOIN strabogroups.projects gp ON gp.id = a.group_project_id
+			  WHERE gp.group_id = $1", array($g['id'])) as $a) {
+			$exceptions[(int)$a['group_project_id']][(int)$a['user_pkey']] = $a['access'];
+		}
+		$users = RgGroups::users($db, array_column($rows, 'owner_pkey'));
+		$out = array();
+		foreach ($rows as $r) {
+			$id = (int)$r['id'];
+			$mine = (int)$r['owner_pkey'] === $me;
+			$ex = isset($exceptions[$id]) ? $exceptions[$id] : array();
+			if ($mine) {
+				$level = 'owner';
+			} elseif (RgGroups::manages($g['role'])) {
+				$level = 'editor';
+			} else {
+				$level = isset($ex[$me]) ? $ex[$me] : $g['role'];
+			}
+			if ($level === 'none') {
+				continue;
+			}
+			$out[] = array(
+				'id'         => $id,
+				'app'        => $r['app'],
+				'projectId'  => $r['project_id'],
+				'projectKey' => (int)$r['project_pkey'],
+				'name'       => $r['name'],
+				'itemCount'  => (int)$r['item_count'],
+				'owner'      => RgGroups::user($users, (int)$r['owner_pkey']),
+				'mine'       => $mine,
+				'myLevel'    => $level,
+				'canRemove'  => $mine || $g['role'] === 'owner',
+				'exceptions' => $mine ? $ex : array(),
+			);
+		}
+		return $out;
+	}
+
+	/** For each member: how many of the group's projects have a level of their own for them. */
+	public static function exceptionCounts($db, $gid) {
+		$out = array();
+		foreach ($db->rows(
+			"SELECT a.user_pkey, count(*) AS n FROM strabogroups.project_access a
+			   JOIN strabogroups.projects gp ON gp.id = a.group_project_id
+			  WHERE gp.group_id = $1 GROUP BY a.user_pkey", array((int)$gid)) as $r) {
+			$out[(int)$r['user_pkey']] = (int)$r['n'];
+		}
+		return $out;
+	}
+
+	public static function accessLabel($access) {
+		return isset(self::ACCESS_LABEL[$access]) ? self::ACCESS_LABEL[$access] : (string)$access;
+	}
+
+	// --------------------------------------------------------------- helpers
+
+	private static function needApp($app) {
+		if (!in_array($app, self::APPS, true)) {
+			throw new RgError('bad_request', 'Projects of that kind cannot be added to a research group yet.');
+		}
+	}
+
+	/** A project of an application: project_id, name, owner_pkey; null when missing. */
+	private static function project($db, $app, $projectId) {
+		$p = $db->row("SELECT uuid AS project_id, name, userpkey AS owner_pkey FROM straboexp.project WHERE uuid = $1",
+			array((string)$projectId));
+		if ($p !== null) {
+			$p['owner_pkey'] = (int)$p['owner_pkey'];
+		}
+		return $p;
+	}
+
+	/** A project's row in this group with its name and owner. Throws not_found. */
+	private static function groupProject($db, $gid, $groupProjectId) {
+		$gp = $db->row("SELECT id, app, project_id FROM strabogroups.projects WHERE id = $1 AND group_id = $2",
+			array((int)$groupProjectId, (int)$gid));
+		$p = $gp === null ? null : self::project($db, $gp['app'], $gp['project_id']);
+		if ($p === null) {
+			throw new RgError('not_found', 'That project is not in this group.');
+		}
+		return array('id' => (int)$gp['id'], 'name' => $p['name'], 'owner_pkey' => $p['owner_pkey']);
+	}
+
+	private static function textArray($values) {
+		$quoted = array();
+		foreach ($values as $v) {
+			$quoted[] = '"' . str_replace(array('\\', '"'), array('\\\\', '\\"'), (string)$v) . '"';
+		}
+		return '{' . implode(',', $quoted) . '}';
+	}
+}

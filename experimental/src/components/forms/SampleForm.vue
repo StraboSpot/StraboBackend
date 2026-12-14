@@ -5,7 +5,11 @@
       <legend>SAMPLE INFO</legend>
 
       <!-- StraboSamples link (Exp_StraboSamples_Linking.md) -->
-      <div v-if="!linkedId" class="mb-4">
+      <div v-if="!linkedId && !canLinkSample" class="mb-4 text-sm italic text-surface-400">
+        This project belongs to someone else, so the sample you enter here is added to the project owner's samples.
+        Linking to a sample that already exists is done by the project's owner.
+      </div>
+      <div v-else-if="!linkedId" class="mb-4">
         <Button
           type="button"
           class="w-full link-samples-btn"
@@ -29,8 +33,8 @@
           identity managed by {{ managedByLabel }}
         </span>
         <span class="flex-1"></span>
-        <Button type="button" label="Change" size="small" text @click="showLinkDialog = true" />
-        <Button type="button" label="Unlink" size="small" text severity="danger" @click="handleUnlink" />
+        <Button v-if="canLinkSample" type="button" label="Change" size="small" text @click="showLinkDialog = true" />
+        <Button v-if="canLinkSample" type="button" label="Unlink" size="small" text severity="danger" @click="handleUnlink" />
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -386,7 +390,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, inject } from 'vue'
 import { useToast } from 'primevue/usetoast'
 import { useFormDirty } from '@/composables/useFormDirty'
 import InputText from 'primevue/inputtext'
@@ -442,6 +446,10 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['submit', 'cancel'])
+
+// False when a research group member works in someone else's project
+// (provided by the Add / Edit Experiment pages)
+const canLinkSample = inject('canLinkSample', ref(true))
 
 const toast = useToast()
 

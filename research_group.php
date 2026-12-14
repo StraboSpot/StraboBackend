@@ -2,10 +2,13 @@
 /**
  * File: research_group.php
  * Description: One research group (?g=id), open to its active members: the
- *              people in it with their roles. The owner and managers invite
- *              people (one address or many pasted), change roles and remove
- *              people; the owner also renames and deletes the group; anyone
- *              else can leave. Changes go through research_group_action.php.
+ *              people in it with their roles, and the group's projects. The
+ *              owner and managers invite people (one address or many pasted),
+ *              change roles, remove people, and add projects they own; a
+ *              project's owner sets a member's level on that one project and
+ *              takes the project out again; the owner also renames and
+ *              deletes the group; anyone else can leave. Changes go through
+ *              research_group_action.php.
  *
  * @package    StraboSpot Web Site
  * @author     Jason Ash <jasonash@ku.edu>
@@ -17,6 +20,7 @@
 include("logincheck.php");
 include("prepare_connections.php");
 require_once(__DIR__ . '/researchgroups/lib/rg_web.php');
+require_once(__DIR__ . '/researchgroups/lib/RgProjects.php');
 
 $gid = isset($_GET['g']) ? (int)$_GET['g'] : 0;
 $rgdb = rg_db($db);
@@ -40,6 +44,17 @@ $giveable = RgGroups::assignable($g['role']);
 $csrf = rg_token();
 $result = rg_take_result($gid);
 $stateText = array('active' => 'Member', 'invited' => 'Invited', 'declined' => 'Declined');
+$projects = RgProjects::listing($rgdb, $g, $me);
+$addable = $manages ? RgProjects::addable($rgdb, $me, 'experimental') : array();
+$differs = $manages ? RgProjects::exceptionCounts($rgdb, $gid) : array();
+// Members whose level a project's owner can set on one project
+$levelMembers = array();
+foreach ($members as $m) {
+	if (in_array($m['role'], RgGroups::LEVELS, true) && $m['state'] !== 'declined') {
+		$levelMembers[] = $m;
+	}
+}
+$myLevelText = array('owner' => 'Yours', 'editor' => 'Editor', 'contributor' => 'Contributor', 'viewer' => 'Viewer');
 
 include 'includes/mheader.php';
 ?>
@@ -58,6 +73,10 @@ include 'includes/mheader.php';
 .rgRow select { width:auto; min-width:12em; }
 .rgHelp { opacity:0.75; font-size:0.9em; }
 .rgRoles { margin:0 0 1em 1.2em; }
+.rgDiffers { display:block; opacity:0.75; font-size:0.85em; }
+.rgAccess summary { cursor:pointer; }
+.rgAccess table { margin:0.6em 0 0 0; }
+.rgAccess td { padding-top:0.3em; padding-bottom:0.3em; }
 @media (max-width: 736px) {
 	.rgForm select { font-size:0.8em; padding:0 1.8em 0 0.5em; min-width:6.5em; }
 	.rgForm .button { padding:0 0.8em; }
@@ -146,6 +165,9 @@ include 'includes/mheader.php';
 								<?php echo htmlspecialchars(RgGroups::roleLabel($m['role']))?>
 
 <?php } ?>
+<?php if (isset($differs[$pkey])) { ?>
+								<span class="rgDiffers">differs on <?php echo $differs[$pkey]?> <?php echo $differs[$pkey] === 1 ? 'project' : 'projects'?></span>
+<?php } ?>
 							</td>
 							<td><?php echo htmlspecialchars(isset($stateText[$m['state']]) ? $stateText[$m['state']] : $m['state'])?></td>
 <?php if ($manages) { ?>
@@ -183,6 +205,102 @@ include 'includes/mheader.php';
 <?php } ?>
 					</tbody>
 				</table>
+			</div>
+
+			<div class="rgBlock">
+				<h3>Projects</h3>
+<?php if (count($projects) > 0) { ?>
+				<div class="table-wrapper">
+					<table class="myDataTable">
+						<thead>
+							<tr>
+								<th>Project</th>
+								<th class="hideSmall">Kind</th>
+								<th class="hideSmall">Owner</th>
+								<th>My role</th>
+								<th></th>
+							</tr>
+						</thead>
+						<tbody>
+<?php foreach ($projects as $pr) { ?>
+							<tr>
+								<td>
+									<a href="/experimental/overview_project.php?u=<?php echo htmlspecialchars($pr['projectId'])?>" target="_blank" rel="noopener"><?php echo htmlspecialchars($pr['name'])?></a>
+									<span class="rgDiffers"><?php echo $pr['itemCount']?> <?php echo $pr['itemCount'] === 1 ? 'experiment' : 'experiments'?></span>
+<?php if ($pr['mine'] && count($levelMembers) > 0) { ?>
+									<details class="rgAccess"<?php echo count($pr['exceptions']) > 0 ? ' open' : ''?>>
+										<summary>Who can do what in this project<?php echo count($pr['exceptions']) > 0 ? ' (' . count($pr['exceptions']) . ' set here)' : ''?></summary>
+										<table>
+<?php foreach ($levelMembers as $lm) {
+	$lpkey = (int)$lm['user']['pkey'];
+	$set = isset($pr['exceptions'][$lpkey]) ? $pr['exceptions'][$lpkey] : 'default';
+?>
+											<tr>
+												<td><?php echo htmlspecialchars($lm['user']['name'])?><?php echo $lm['state'] === 'invited' ? ' (invited)' : ''?></td>
+												<td>
+													<form method="post" action="/research_group_action" class="rgForm">
+														<?php echo rg_form_fields($gid, $csrf)?>
+														<input type="hidden" name="action" value="access">
+														<input type="hidden" name="gpid" value="<?php echo $pr['id']?>">
+														<input type="hidden" name="pkey" value="<?php echo $lpkey?>">
+														<select name="access" aria-label="What <?php echo htmlspecialchars($lm['user']['name'])?> can do in <?php echo htmlspecialchars($pr['name'])?>" onchange="this.form.submit()">
+															<option value="default"<?php echo $set === 'default' ? ' selected' : ''?>>Group role (<?php echo RgGroups::roleLabel($lm['role'])?>)</option>
+<?php foreach (RgProjects::ACCESS as $a) { if ($a !== $lm['role']) { ?>
+															<option value="<?php echo $a?>"<?php echo $set === $a ? ' selected' : ''?>><?php echo RgProjects::accessLabel($a)?></option>
+<?php } } ?>
+														</select>
+													</form>
+												</td>
+											</tr>
+<?php } ?>
+										</table>
+									</details>
+<?php } ?>
+								</td>
+								<td class="hideSmall"><?php echo htmlspecialchars(RgProjects::APP_LABEL[$pr['app']])?></td>
+								<td class="hideSmall"><?php echo htmlspecialchars($pr['mine'] ? 'You' : $pr['owner']['name'])?></td>
+								<td><?php echo $myLevelText[$pr['myLevel']]?></td>
+								<td>
+<?php if ($pr['canRemove']) { ?>
+									<form method="post" action="/research_group_action" class="rgForm" onsubmit="return confirm('Take this project out of the group? The members lose access to it. The project itself is not changed.')">
+										<?php echo rg_form_fields($gid, $csrf)?>
+										<input type="hidden" name="action" value="remove_project">
+										<input type="hidden" name="gpid" value="<?php echo $pr['id']?>">
+										<button type="submit" class="button small">Take Out</button>
+									</form>
+<?php } ?>
+								</td>
+							</tr>
+<?php } ?>
+						</tbody>
+					</table>
+				</div>
+				<p class="rgHelp">The group's projects are also listed on each member's <a href="/my_experimental_data">My StraboExperimental Data</a> page, where they are opened and worked in.</p>
+<?php } else { ?>
+				<p>There are no projects in this group yet.</p>
+<?php } ?>
+<?php if ($manages) { ?>
+<?php if (count($addable) > 0) { ?>
+				<form method="post" action="/research_group_action">
+					<?php echo rg_form_fields($gid, $csrf)?>
+					<input type="hidden" name="action" value="add_project">
+					<input type="hidden" name="app" value="experimental">
+					<div class="rgRow">
+						<label for="rgProject" style="margin:0;">Add one of my StraboExperimental projects</label>
+						<select id="rgProject" name="project_id" required>
+							<option value="" selected disabled>Choose a project...</option>
+<?php foreach ($addable as $ap) { ?>
+							<option value="<?php echo htmlspecialchars($ap['project_id'])?>"><?php echo htmlspecialchars($ap['name'])?></option>
+<?php } ?>
+						</select>
+						<button type="submit" class="button primary small">Add to Group</button>
+					</div>
+					<p class="rgHelp">The project stays yours. Members work in it at their role in the group, and you can set a different level for one person on one project, or hide it from them.</p>
+				</form>
+<?php } else { ?>
+				<p class="rgHelp">You have no StraboExperimental project to add: each of yours is already in a research group, or you have not made one yet. <a href="/experimental/add_project">Add a project</a></p>
+<?php } ?>
+<?php } ?>
 			</div>
 
 <?php if ($manages) { ?>

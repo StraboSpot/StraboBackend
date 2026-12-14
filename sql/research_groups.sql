@@ -55,7 +55,8 @@ CREATE INDEX IF NOT EXISTS members_user_open
 	ON strabogroups.members (user_pkey) WHERE state IN ('active', 'invited');
 
 -- A project sits in at most one group. project_id is text because the three
--- applications number their projects differently.
+-- applications name their projects differently. StraboExperimental: the
+-- project's uuid (its pkey changes when a version is restored, the uuid stays).
 CREATE TABLE IF NOT EXISTS strabogroups.projects (
 	id         serial PRIMARY KEY,
 	group_id   integer NOT NULL REFERENCES strabogroups.groups(id) ON DELETE CASCADE,
@@ -85,3 +86,11 @@ CREATE TABLE IF NOT EXISTS strabogroups.project_access (
 GRANT USAGE ON SCHEMA strabogroups TO strabodbuser;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA strabogroups TO strabodbuser;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA strabogroups TO strabodbuser;
+
+-- StraboExperimental in groups. An experiment always belongs to its project's
+-- owner (userpkey, as before); these two say which person entered it and who
+-- saved it last, so a Contributor can be held to their own experiments and a
+-- refused save can name who saved first. NULL = the project's owner.
+ALTER TABLE straboexp.experiment
+	ADD COLUMN IF NOT EXISTS created_by  integer REFERENCES public.users(pkey),
+	ADD COLUMN IF NOT EXISTS modified_by integer REFERENCES public.users(pkey);

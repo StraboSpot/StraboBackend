@@ -133,7 +133,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, nextTick, provide } from 'vue'
 import { useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useToast } from 'primevue/usetoast'
 import InputText from 'primevue/inputtext'
@@ -227,6 +227,13 @@ const handleDownload = () => {
   showDownloadModal.value = true
 }
 
+// Sent back with the save, so a save over someone else's newer save is refused
+const saveToken = ref('')
+// Linking to a StraboSamples sample is offered to the project's owner only
+// (a research group member enters the sample's details instead)
+const canLinkSample = ref(true)
+provide('canLinkSample', canLinkSample)
+
 onMounted(async () => {
   if (!props.e) {
     error.value = 'Experiment ID is required'
@@ -246,6 +253,8 @@ onMounted(async () => {
     experimentId.value = experiment.experiment_id || ''
     experimentUuid.value = experiment.uuid || ''
     projectName.value = experiment.project_name || ''
+    saveToken.value = experiment.save_token || ''
+    canLinkSample.value = experiment.can_link_sample !== false
 
     // Load LAPS data
     if (experiment.data) {
@@ -410,7 +419,8 @@ const handleSave = async () => {
   try {
     await experimentService.update(props.e, {
       experiment_id: experimentId.value,
-      data: experimentData.value
+      data: experimentData.value,
+      save_token: saveToken.value
     })
 
     // Saved — disarm the unsaved-changes guards before the redirect
@@ -431,12 +441,22 @@ const handleSave = async () => {
     }, 1500)
   } catch (err) {
     console.error('Failed to save experiment:', err)
-    toast.add({
-      severity: 'error',
-      summary: 'Error',
-      detail: 'Failed to save experiment. Please try again.',
-      life: 5000
-    })
+    if (err.refused) {
+      // Someone else saved first, or this is not mine to change: the
+      // message says what to do, and stays until it is closed
+      toast.add({
+        severity: 'error',
+        summary: err.conflict ? 'Not Saved: Someone Else Saved First' : 'Not Saved',
+        detail: err.message
+      })
+    } else {
+      toast.add({
+        severity: 'error',
+        summary: 'Error',
+        detail: 'Failed to save experiment. Please try again.',
+        life: 5000
+      })
+    }
     saving.value = false
   }
 }

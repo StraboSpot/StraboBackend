@@ -43,30 +43,23 @@ include("prepare_connections.php");
 $is_admin = in_array($userpkey, $admin_pkeys);
 
 // Query project - must be owned by user, public, or user is admin
-if ($is_admin) {
-    $row = $db->get_row_prepared("
-        SELECT
-            p.pkey,
-            p.uuid,
-            p.name,
-            p.notes,
-            to_char(p.created_timestamp AT TIME ZONE 'UTC', 'Dy, Mon DD YYYY HH24:MI:SS UTC') as created_timestamp,
-            to_char(p.modified_timestamp AT TIME ZONE 'UTC', 'Dy, Mon DD YYYY HH24:MI:SS UTC') as modified_timestamp
-        FROM straboexp.project p
-        WHERE p.pkey = $1
-    ", array($project_pkey));
-} else {
-    $row = $db->get_row_prepared("
-        SELECT
-            p.pkey,
-            p.uuid,
-            p.name,
-            p.notes,
-            to_char(p.created_timestamp AT TIME ZONE 'UTC', 'Dy, Mon DD YYYY HH24:MI:SS UTC') as created_timestamp,
-            to_char(p.modified_timestamp AT TIME ZONE 'UTC', 'Dy, Mon DD YYYY HH24:MI:SS UTC') as modified_timestamp
-        FROM straboexp.project p
-        WHERE p.pkey = $1 AND (p.userpkey = $2 OR p.ispublic = true)
-    ", array($project_pkey, $userpkey));
+$row = $db->get_row_prepared("
+    SELECT
+        p.pkey,
+        p.uuid,
+        p.name,
+        p.notes,
+        to_char(p.created_timestamp AT TIME ZONE 'UTC', 'Dy, Mon DD YYYY HH24:MI:SS UTC') as created_timestamp,
+        to_char(p.modified_timestamp AT TIME ZONE 'UTC', 'Dy, Mon DD YYYY HH24:MI:SS UTC') as modified_timestamp
+    FROM straboexp.project p
+    WHERE p.pkey = $1
+", array($project_pkey));
+
+// Readable by the project's owner, the members of its research group, site
+// admins, and anyone when the project is public (experimental/lib/exp_access.php)
+require_once(__DIR__ . '/../lib/exp_access.php');
+if (!empty($row->pkey) && !exp_access_may_read($db, $userpkey, 'project', (int)$row->pkey, $is_admin)) {
+    $row = null;
 }
 
 if (empty($row->pkey)) {

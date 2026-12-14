@@ -14,6 +14,9 @@
 class StraboExp
 {
 
+	 /** True while restoreVersion re-enters a snapshot's experiments. */
+	 public $restoringVersion = false;
+
 	 public function __construct($neodb,$userpkey,$db){
 		 $this->neodb=$neodb;
 		 $this->userpkey=$userpkey;
@@ -800,6 +803,9 @@ class StraboExp
 				$json->created_timestamp = $erow->created_timestamp;
 				$json->modified_timestamp = $erow->modified_timestamp;
 				$json->experimentid = $erow->id;
+				// Who entered and who last saved it (research groups); null = the owner
+				$json->created_by = isset($erow->created_by) ? $erow->created_by : null;
+				$json->modified_by = isset($erow->modified_by) ? $erow->modified_by : null;
 
 				//Add experiment id here for versioning
 
@@ -892,7 +898,9 @@ class StraboExp
 			$experiment_id = isset($exp->experimentid) ? $exp->experimentid : "";
 			unset($exp->experimentid);
 
+			$this->restoringVersion = true;
 			$this->insertExperiment($exp, $project_pkey, null, $experiment_id, null);
+			$this->restoringVersion = false;
 		}
 
 		$this->updateProjectKeywords($project_pkey);
@@ -1314,9 +1322,18 @@ note
 			$experiment_uuid = $this->uuid->v4();
 		}
 
+		// Who entered and who last saved it: carried by a version snapshot
+		// (createProjectVersion) and taken only while one is restored, never
+		// from what an API caller sends.
+		$restoring = !empty($this->restoringVersion);
+		$created_by = ($restoring && isset($json->created_by) && (int)$json->created_by > 0) ? (int)$json->created_by : null;
+		$modified_by = ($restoring && isset($json->modified_by) && (int)$json->modified_by > 0) ? (int)$json->modified_by : null;
+
 		unset($json->uuid);
 		unset($json->created_timestamp);
 		unset($json->modified_timestamp);
+		unset($json->created_by);
+		unset($json->modified_by);
 
 		$storejson = pg_escape_string(json_encode($json, JSON_PRETTY_PRINT));
 
@@ -1332,6 +1349,15 @@ note
 				'$experiment_uuid'
 			);
 		");
+
+		if($created_by !== null || $modified_by !== null){
+			$this->db->prepare_query("
+				update straboexp.experiment
+				   set created_by = (select pkey from users where pkey = $2),
+				       modified_by = (select pkey from users where pkey = $3)
+				 where pkey = $1
+			", array((int)$experiment_pkey, $created_by, $modified_by));
+		}
 
 		//Insert Facility
 		if($json->facility != ""){

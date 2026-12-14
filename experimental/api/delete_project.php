@@ -134,6 +134,10 @@ if ($is_admin) {
     );
 }
 
+// The project leaves its research group (and the levels set on it go)
+require_once("experimental/lib/exp_access.php");
+RgProjects::forget(exp_access_db($db), 'experimental', $row->uuid);
+
 // StraboSearch live-sync (§5.3): drop every index row hosted by this
 // project (experiments + sample fan-out). Keyed on uuid alone — the Exp
 // convention sets project_userpkey per experiment owner.

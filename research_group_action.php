@@ -5,7 +5,9 @@
  *              research_group.php (POST: gid, csrf, action): create, rename
  *              and delete a group; invite pasted addresses, change a role,
  *              remove someone or withdraw an invitation; leave; accept or
- *              decline an invitation (token). The rules live in RgGroups.
+ *              decline an invitation (token); add one of my projects to the
+ *              group, take a project out, and set one member's level on one
+ *              project. The rules live in RgGroups and RgProjects.
  *              The result is shown once on the page it returns to.
  *
  * @package    StraboSpot Web Site
@@ -18,6 +20,7 @@
 include("logincheck.php");
 include("prepare_connections.php");
 require_once(__DIR__ . '/researchgroups/lib/rg_web.php');
+require_once(__DIR__ . '/researchgroups/lib/RgProjects.php');
 require_once(__DIR__ . '/microsync/lib/MsMembers.php'); // parseEmailList
 
 // Longest paste handled at once: each address sends its email during the request
@@ -73,6 +76,18 @@ if (!rg_token_ok(isset($_POST['csrf']) ? $_POST['csrf'] : null)) {
 		} elseif ($action === 'role') {
 			$m = RgGroups::changeRole($rgdb, $me, $gid, (int)$post('pkey'), $post('role'));
 			$result = array('gid' => $shownOn, 'ok' => true, 'text' => $m['user']['name'] . ' is now ' . RgGroups::roleLabel($m['role']) . '.');
+		} elseif ($action === 'add_project') {
+			$name = RgProjects::add($rgdb, $me, $gid, $post('app') !== '' ? $post('app') : 'experimental', $post('project_id'));
+			$result = array('gid' => $shownOn, 'ok' => true, 'text' => '"' . $name . '" is now in the group. Every member can work in it at their role.');
+		} elseif ($action === 'remove_project') {
+			$name = RgProjects::remove($rgdb, $me, $gid, (int)$post('gpid'));
+			$result = array('gid' => $shownOn, 'ok' => true, 'text' => '"' . $name . '" was taken out of the group. The project itself was not changed.');
+		} elseif ($action === 'access') {
+			$a = RgProjects::setAccess($rgdb, $me, $gid, (int)$post('gpid'), (int)$post('pkey'), $post('access'));
+			$result = array('gid' => $shownOn, 'ok' => true, 'text' => $a['access'] === 'none'
+				? $a['user']['name'] . ' no longer sees "' . $a['project'] . '".'
+				: $a['user']['name'] . ' is ' . RgProjects::accessLabel($a['access']) . ' in "' . $a['project'] . '"'
+					. ($a['access'] === $a['role'] ? ', as in the rest of the group.' : '.'));
 		} elseif ($action === 'remove') {
 			$was = RgGroups::remove($rgdb, $me, $gid, (int)$post('pkey'));
 			$result = array('gid' => $shownOn, 'ok' => true,

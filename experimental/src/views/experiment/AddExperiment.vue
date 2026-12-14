@@ -123,7 +123,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, nextTick, provide } from 'vue'
 import { useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useToast } from 'primevue/usetoast'
 import InputText from 'primevue/inputtext'
@@ -217,6 +217,11 @@ const handleDownload = () => {
   showDownloadModal.value = true
 }
 
+// Linking to a StraboSamples sample is offered to the project's owner only
+// (a research group member enters the sample's details instead)
+const canLinkSample = ref(true)
+provide('canLinkSample', canLinkSample)
+
 onMounted(async () => {
   if (!props.ppk) {
     error.value = 'Project ID is required'
@@ -227,7 +232,12 @@ onMounted(async () => {
   try {
     // Get project info
     const project = await projectService.get(props.ppk)
+    if (project.can_add_experiment === false) {
+      error.value = 'You do not have permission to add experiments to this project'
+      return
+    }
     projectName.value = project.name
+    canLinkSample.value = project.is_owner !== false
   } catch (err) {
     error.value = 'Failed to load project'
     console.error(err)
@@ -403,9 +413,9 @@ const handleSave = async () => {
     console.error('Failed to save experiment:', err)
     toast.add({
       severity: 'error',
-      summary: 'Error',
-      detail: 'Failed to save experiment. Please try again.',
-      life: 5000
+      summary: err.refused ? 'Not Saved' : 'Error',
+      detail: err.refused ? err.message : 'Failed to save experiment. Please try again.',
+      life: err.refused ? undefined : 5000
     })
     saving.value = false
   }

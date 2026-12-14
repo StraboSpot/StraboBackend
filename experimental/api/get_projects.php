@@ -3,7 +3,8 @@
  * File: get_projects.php
  * Description: Retrieves user's experimental projects
  *
- * Requires login - returns projects owned by the current user.
+ * Requires login - returns the current user's own projects, then the ones
+ * they reach through a research group (is_owner false, with role and group).
  * Used by the project management views in the new experimental app.
  */
 
@@ -30,10 +31,10 @@ if ($_SESSION['loggedin'] != "yes") {
 $userpkey = $_SESSION['userpkey'];
 
 include("prepare_connections.php");
+require_once(__DIR__ . '/../lib/exp_access.php');
 
 // Query user's projects with experiment counts
-$rows = $db->get_results_prepared("
-    SELECT
+$project_columns = "
         p.pkey,
         p.uuid,
         p.name,
@@ -43,11 +44,14 @@ $rows = $db->get_results_prepared("
         to_char(p.modified_timestamp AT TIME ZONE 'UTC', 'Mon DD, YYYY HH24:MI') as modified_date,
         EXTRACT(EPOCH FROM p.created_timestamp)::integer as created_timestamp,
         EXTRACT(EPOCH FROM p.modified_timestamp)::integer as modified_timestamp,
-        (SELECT COUNT(*) FROM straboexp.experiment e WHERE e.project_pkey = p.pkey) as experiment_count
+        (SELECT COUNT(*) FROM straboexp.experiment e WHERE e.project_pkey = p.pkey) as experiment_count";
+$rows = $db->get_results_prepared("
+    SELECT $project_columns
     FROM straboexp.project p
     WHERE p.userpkey = $1
     ORDER BY p.modified_timestamp DESC
 ", array($userpkey));
+$rows = array_merge(is_array($rows) ? $rows : array(), exp_access_group_projects($db, $userpkey, $project_columns . ", p.userpkey"));
 
 $projects = [];
 
@@ -63,6 +67,18 @@ foreach ($rows as $row) {
     $p->created_timestamp = (int)$row->created_timestamp;
     $p->modified_timestamp = (int)$row->modified_timestamp;
     $p->experiment_count = (int)$row->experiment_count;
+
+    // Whose it is and what the caller may do (research groups)
+    $in_group = isset($row->rg_role);
+    $p->is_owner = !$in_group;
+    $p->role = $in_group ? $row->rg_role : 'owner';
+    $p->can_edit = !$in_group;
+    $p->can_delete = !$in_group;
+    $p->can_add_experiment = !$in_group || $row->rg_role !== 'viewer';
+    if ($in_group) {
+        $p->group = array('id' => $row->rg_group_id, 'name' => $row->rg_group_name);
+        $p->owner_name = exp_access_person($db, $row->userpkey);
+    }
 
     $projects[] = $p;
 }
