@@ -87,8 +87,21 @@ include 'includes/mheader.php';
 .rgRoles { margin:0 0 1em 1.2em; }
 .rgSummary { opacity:0.8; margin-bottom:0; }
 .rgFirst { margin-top:1.5em; }
-.rgCards { display:grid; grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:16px; margin-bottom:1em; }
-.rgCard { display:flex; flex-direction:column; border:1px solid rgba(255,255,255,0.16); border-radius:6px; background:rgba(255,255,255,0.04); padding:14px 16px; min-width:0; }
+/* One project fills the row, two share it, more become narrow cards; a card lays itself out by its own width */
+.rgCards { display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:16px; margin-bottom:1em; }
+.rgCard { container-type:inline-size; border:1px solid rgba(255,255,255,0.16); border-radius:6px; background:rgba(255,255,255,0.04); padding:14px 16px; min-width:0; }
+.rgCardIn { display:flex; flex-direction:column; height:100%; }
+.rgCardMain { display:flex; flex-direction:column; }
+.rgCardRecent { flex:1 1 auto; }
+@container (min-width: 620px) {
+	.rgCardIn { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); column-gap:36px; align-items:start; height:auto; }
+	.rgCardRecent .rgRecentTitle { margin-top:0.2em; }
+	.rgCardFoot { grid-column:1 / -1; }
+}
+@container (min-width: 980px) {
+	.rgCardIn { grid-template-columns:minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); }
+	.rgCardFoot { grid-column:auto; margin-top:0.2em; }
+}
 .rgCardTop { display:flex; justify-content:space-between; gap:8px; font-size:0.8em; opacity:0.8; }
 .rgKind { text-transform:uppercase; letter-spacing:0.06em; }
 .rgCardName { margin:0.35em 0 0.2em 0; font-size:1.2em; line-height:1.3; overflow-wrap:anywhere; }
@@ -96,8 +109,9 @@ include 'includes/mheader.php';
 .rgRecentTitle { margin-top:0.8em; font-size:0.8em; text-transform:uppercase; letter-spacing:0.06em; opacity:0.65; }
 .rgRecent { list-style:none; margin:0.2em 0 0 0; padding:0; font-size:0.9em; }
 .rgRecent li { padding:0; overflow-wrap:anywhere; }
-.rgRecent span { opacity:0.7; font-size:0.9em; }
-.rgCardActions { display:flex; gap:8px; flex-wrap:wrap; margin-top:auto; padding-top:0.9em; }
+.rgRecent li { margin-bottom:0.15em; }
+.rgRecent span { opacity:0.7; font-size:0.9em; white-space:nowrap; }
+.rgCardActions { display:flex; gap:8px; flex-wrap:wrap; padding-top:0.9em; }
 .rgCardActions .button { padding:0 1.1em; }
 .rgCard .rgAccess { margin-top:0.8em; font-size:0.95em; }
 .rgCard .rgLevels { margin-left:0; }
@@ -175,12 +189,22 @@ td .rgSaved { display:block; }
 				<div class="rgCards">
 <?php foreach ($projects as $pr) { ?>
 					<div class="rgCard">
+					<div class="rgCardIn">
+						<div class="rgCardMain">
 						<div class="rgCardTop">
 							<span class="rgKind"><?php echo htmlspecialchars(RgProjects::APP_LABEL[$pr['app']])?></span>
 							<span class="rgMyRole"><?php echo $pr['mine'] ? 'Your project' : 'You: ' . $myLevelText[$pr['myLevel']]?></span>
 						</div>
 						<h4 class="rgCardName"><a href="/experimental/overview_project.php?u=<?php echo htmlspecialchars($pr['projectId'])?>" target="_blank" rel="noopener"><?php echo htmlspecialchars($pr['name'])?></a></h4>
 						<div class="rgCardMeta">Owner: <?php echo htmlspecialchars($pr['mine'] ? 'You' : $pr['owner']['name'])?> &middot; <?php echo $pr['itemCount']?> <?php echo $pr['itemCount'] === 1 ? 'experiment' : 'experiments'?></div>
+						<div class="rgCardActions">
+							<a class="button small" href="/experimental/overview_project.php?u=<?php echo htmlspecialchars($pr['projectId'])?>" target="_blank" rel="noopener">Overview</a>
+<?php if ($pr['myLevel'] !== 'viewer') { ?>
+							<a class="button small" href="/experimental/add_experiment?ppk=<?php echo $pr['projectKey']?>">Add Experiment</a>
+<?php } ?>
+						</div>
+						</div>
+						<div class="rgCardRecent">
 <?php if (count($pr['recent']) > 0) { ?>
 						<div class="rgRecentTitle">Recently saved</div>
 						<ul class="rgRecent">
@@ -190,11 +214,6 @@ td .rgSaved { display:block; }
 						</ul>
 <?php } else { ?>
 						<div class="rgRecentTitle">No experiments yet</div>
-<?php } ?>
-						<div class="rgCardActions">
-							<a class="button small" href="/experimental/overview_project.php?u=<?php echo htmlspecialchars($pr['projectId'])?>" target="_blank" rel="noopener">Overview</a>
-<?php if ($pr['myLevel'] !== 'viewer') { ?>
-							<a class="button small" href="/experimental/add_experiment?ppk=<?php echo $pr['projectKey']?>">Add Experiment</a>
 <?php } ?>
 						</div>
 <?php if ($pr['canRemove'] || ($pr['mine'] && count($levelMembers) > 0)) { ?>
@@ -239,6 +258,7 @@ td .rgSaved { display:block; }
 <?php } ?>
 						</div>
 <?php } ?>
+					</div>
 					</div>
 <?php } ?>
 				</div>
