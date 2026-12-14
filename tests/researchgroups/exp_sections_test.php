@@ -270,9 +270,9 @@ try {
 	check('A saves Protocol', $r1['code'] === 200 && $r1['json']['saved'] === array('protocol'));
 	check('B saves Protocol and DAQ: 200, partly saved', $r2['code'] === 200 && $r2['json']['partial'] === true && $r2['json']['saved'] === array('daq')
 		&& count($r2['json']['refused']) === 1 && $r2['json']['refused'][0]['section'] === 'protocol', $r2['body']);
-	check('the refusal names the section, A and the time', $r2['json']['refused'][0]['label'] === 'Protocol' && $r2['json']['refused'][0]['saved_by'] === $nameA
+	check('the refusal names the section, A and the time', $r2['json']['refused'][0]['label'] === 'Protocol and Controlled Variables' && $r2['json']['refused'][0]['saved_by'] === $nameA
 		&& preg_match('/^[A-Z][a-z]{2} \d\d, \d{4} \d\d:\d\d$/', $r2['json']['refused'][0]['saved_at']) === 1
-		&& strpos($r2['json']['message'], 'Saved: DAQ. Not saved: Protocol (saved by ' . $nameA) === 0, $r2['json']['message']);
+		&& strpos($r2['json']['message'], 'Saved: DAQ. Not saved: Protocol and Controlled Variables (saved by ' . $nameA) === 0, $r2['json']['message']);
 	check('Protocol is A\'s, DAQ is B\'s', $now['experiment']['protocol'][0]['step'] === 'Load by A' && $now['daq']['name'] === 'Logger by B');
 	check('B\'s token for Protocol is still the old one, so trying again is refused again', $saveSections($B, array('protocol' => array(array('step' => 'Load by B'))), $b)['code'] === 409);
 	$log = $db->get_row_prepared("SELECT * FROM straboexp.collab_log WHERE experiment_pkey = $1 AND kind = 'collision' ORDER BY id LIMIT 1 OFFSET $2", array($E, $logBefore));
@@ -285,7 +285,7 @@ try {
 	$versions = (int)$db->get_var_prepared("SELECT count(*) FROM straboexp.versions WHERE uuid::text = $1", array($PUUID));
 	$r = $saveSections($B, array('protocol' => array(array('step' => 'Again by B'))), $b);
 	check('409 with the reason and the list', $r['code'] === 409 && $r['json']['conflict'] === true && $r['json']['saved'] === array()
-		&& $r['json']['refused'][0]['saved_by'] === $nameA && strpos($r['json']['error'], 'Not saved: Protocol') === 0);
+		&& $r['json']['refused'][0]['saved_by'] === $nameA && strpos($r['json']['error'], 'Not saved: Protocol and Controlled Variables (') === 0);
 	check('the experiment was not written, and no version was made for it', $db->get_var_prepared("SELECT modified_timestamp::text FROM straboexp.experiment WHERE pkey = $1", array($E)) === $before
 		&& (int)$db->get_var_prepared("SELECT count(*) FROM straboexp.versions WHERE uuid::text = $1", array($PUUID)) === $versions);
 

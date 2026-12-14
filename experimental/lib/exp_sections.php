@@ -22,14 +22,14 @@
 
 if (!function_exists('exp_sections_names')) {
 
-/** Section key => the name the page shows. */
+/** Section key => the name the edit page shows on its tile. */
 function exp_sections_names() {
     return array(
-        'facility_apparatus' => 'Facility & Apparatus',
+        'facility_apparatus' => 'Facility and Apparatus',
         'daq'                => 'DAQ',
         'sample'             => 'Sample',
         'setup'              => 'Experimental Setup',
-        'protocol'           => 'Protocol',
+        'protocol'           => 'Protocol and Controlled Variables',
         'data'               => 'Data',
     );
 }
