@@ -62,6 +62,26 @@ $svc->setUserpkey($userpkey);
 // getSample() gates on canRead (owner or accepted collaborator) and
 // returns null otherwise — surfaced as 404 either way.
 $sample = $svc->getSample($id, $owner > 0 ? $owner : null);
+
+// With project=<project pkey>: a sample of that project's owner, for someone
+// who reads the project through its research group (the picker's prefill,
+// and the name on the "Linked to" line)
+$projectPkey = isset($_GET['project']) ? (int)$_GET['project'] : 0;
+if ($sample === null && $projectPkey > 0) {
+    include_once("adminkeys.php");
+    require_once("experimental/lib/exp_access.php");
+    $found = exp_access_project($db, $userpkey, $projectPkey, in_array($userpkey, $admin_pkeys));
+    if ($found !== null && $found['access']['can_read'] && !$found['access']['is_owner']
+        && ($owner <= 0 || $owner === (int)$found['access']['owner_pkey'])) {
+        $asOwner = new StraboSamplesService($db, $neodb);
+        $asOwner->setUserpkey((int)$found['access']['owner_pkey']);
+        $sample = $asOwner->getSample($id, (int)$found['access']['owner_pkey']);
+        if ($sample !== null) {
+            // Who the owner shares the sample with is the owner's business
+            unset($sample['collaborators']);
+        }
+    }
+}
 if ($sample === null) {
     http_response_code(404);
     echo json_encode(['error' => 'Sample not found']);

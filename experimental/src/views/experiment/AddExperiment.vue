@@ -217,10 +217,10 @@ const handleDownload = () => {
   showDownloadModal.value = true
 }
 
-// Linking to a StraboSamples sample is offered to the project's owner only
-// (a research group member enters the sample's details instead)
-const canLinkSample = ref(true)
-provide('canLinkSample', canLinkSample)
+// Set when the project belongs to someone else (a research group member
+// works in it): the sample picker then offers the owner's samples
+const sampleOwner = ref(null)
+provide('sampleOwner', sampleOwner)
 
 onMounted(async () => {
   if (!props.ppk) {
@@ -237,7 +237,9 @@ onMounted(async () => {
       return
     }
     projectName.value = project.name
-    canLinkSample.value = project.is_owner !== false
+    sampleOwner.value = project.is_owner === false
+      ? { project: props.ppk, name: project.owner_name || '' }
+      : null
   } catch (err) {
     error.value = 'Failed to load project'
     console.error(err)

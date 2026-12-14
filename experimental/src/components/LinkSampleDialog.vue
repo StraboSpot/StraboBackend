@@ -12,7 +12,11 @@
       content: { class: 'p-4' }
     }"
   >
-    <p class="text-sm text-surface-400 mb-3">
+    <p v-if="project" class="text-sm text-surface-400 mb-3">
+      The samples of this project's owner{{ ownerName ? ', ' + ownerName + ',' : '' }} across StraboField, StraboMicro,
+      and StraboExperimental. Select one to link it to this experiment.
+    </p>
+    <p v-else class="text-sm text-surface-400 mb-3">
       Your samples across StraboField, StraboMicro, and StraboExperimental.
       Select one to link it to this experiment.
     </p>
@@ -31,7 +35,7 @@
     </div>
 
     <div v-else-if="samples.length === 0" class="text-center py-6 text-surface-400">
-      <p class="mb-2">No samples found in your StraboSamples account.</p>
+      <p class="mb-2">{{ project ? "No samples found in the project owner's StraboSamples account." : 'No samples found in your StraboSamples account.' }}</p>
       <p class="text-sm">
         Samples appear here after they are created in StraboField, StraboMicro,
         or StraboExperimental and uploaded to the server.
@@ -86,6 +90,12 @@ const props = defineProps({
   currentId: {
     type: String,
     default: null
+  },
+  // Pkey of the project when it belongs to someone else (a research group's
+  // project): the list is then that owner's samples
+  project: {
+    type: [String, Number],
+    default: null
   }
 })
 
@@ -96,6 +106,7 @@ const selecting = ref(null)
 const error = ref(null)
 const samples = ref([])
 const viewerPkey = ref(null)
+const ownerName = ref('')
 const searchText = ref('')
 
 // Field vocabulary labels for display_sample_type (spine values); Exp's own
@@ -111,9 +122,10 @@ const TYPE_LABELS = {
 
 onMounted(async () => {
   try {
-    const data = await sampleLinkService.getMySamples()
+    const data = await sampleLinkService.getMySamples(props.project)
     samples.value = data.samples || []
     viewerPkey.value = data.viewer_pkey ?? null
+    ownerName.value = data.owner_name || ''
   } catch (err) {
     error.value = err.message || 'Failed to load samples'
   } finally {
@@ -159,7 +171,7 @@ const handleSelect = async (sample) => {
   selecting.value = sample.id
   error.value = null
   try {
-    const record = await sampleLinkService.getSample(sample.id, sample.userpkey)
+    const record = await sampleLinkService.getSample(sample.id, sample.userpkey, props.project)
     if (!record) {
       error.value = 'That sample could not be loaded. It may have been deleted.'
       return

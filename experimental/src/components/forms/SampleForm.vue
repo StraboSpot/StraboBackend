@@ -5,11 +5,11 @@
       <legend>SAMPLE INFO</legend>
 
       <!-- StraboSamples link (Exp_StraboSamples_Linking.md) -->
-      <div v-if="!linkedId && !canLinkSample" class="mb-4 text-sm italic text-surface-400">
-        This project belongs to someone else, so the sample you enter here is added to the project owner's samples.
-        Linking to a sample that already exists is done by the project's owner.
+      <div v-if="sampleOwner" class="mb-3 text-sm italic text-surface-400">
+        This project belongs to {{ sampleOwner.name || 'someone else' }}: the samples offered here are theirs, and a
+        sample you enter is added to their samples.
       </div>
-      <div v-else-if="!linkedId" class="mb-4">
+      <div v-if="!linkedId" class="mb-4">
         <Button
           type="button"
           class="w-full link-samples-btn"
@@ -33,8 +33,8 @@
           identity managed by {{ managedByLabel }}
         </span>
         <span class="flex-1"></span>
-        <Button v-if="canLinkSample" type="button" label="Change" size="small" text @click="showLinkDialog = true" />
-        <Button v-if="canLinkSample" type="button" label="Unlink" size="small" text severity="danger" @click="handleUnlink" />
+        <Button type="button" label="Change" size="small" text @click="showLinkDialog = true" />
+        <Button type="button" label="Unlink" size="small" text severity="danger" @click="handleUnlink" />
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -383,6 +383,7 @@
     <LinkSampleDialog
       v-if="showLinkDialog"
       :current-id="linkedId"
+      :project="sampleOwner ? sampleOwner.project : null"
       @close="showLinkDialog = false"
       @select="handleSelectSample"
     />
@@ -447,9 +448,10 @@ const props = defineProps({
 
 const emit = defineEmits(['submit', 'cancel'])
 
-// False when a research group member works in someone else's project
-// (provided by the Add / Edit Experiment pages)
-const canLinkSample = inject('canLinkSample', ref(true))
+// Set when the project belongs to someone else (a research group member
+// works in it): { project: pkey, name: the owner's name }. The samples are
+// then the owner's. Provided by the Add / Edit Experiment pages.
+const sampleOwner = inject('sampleOwner', ref(null))
 
 const toast = useToast()
 
@@ -566,7 +568,7 @@ const hydrateLink = async (id) => {
     return
   }
   try {
-    const record = await sampleLinkService.getSample(id)
+    const record = await sampleLinkService.getSample(id, null, sampleOwner.value ? sampleOwner.value.project : null)
     linkedInfo.value = record
       ? { name: record.name || id, owner: record.userpkey, hasField: !!record.field_data, hasMicro: !!record.micro_data }
       : { name: id, owner: null, hasField: false, hasMicro: false, unresolved: true }

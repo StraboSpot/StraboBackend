@@ -109,8 +109,11 @@ $experiment->can_delete = $experiment->can_edit;
 $experiment->role = $access['role'];
 $experiment->group = $access['group'];
 // Linking to an existing sample picks from the samples of the project's
-// owner, so only the owner is offered it
-$experiment->can_link_sample = $access['is_owner'];
+// owner (get_my_samples.php?project=), for everyone who may change this
+$experiment->can_link_sample = $experiment->can_edit;
+if (!$access['is_owner']) {
+    $experiment->project_owner_name = exp_access_person($db, $access['owner_pkey']);
+}
 // Sent back with a save, so a save over someone else's newer save is refused
 $experiment->save_token = $row->save_token;
 if ($access['group'] !== null || !empty($row->created_by) || !empty($row->modified_by)) {

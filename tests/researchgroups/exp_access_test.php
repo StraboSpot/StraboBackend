@@ -221,7 +221,8 @@ try {
 			&& count($p['json']['experiments']) === 1 && $p['json']['experiments'][0]['can_edit'] === $canChange, substr($p['body'], 0, 300));
 		check("$who reads the experiment: flags", $e['code'] === 200 && $e['json']['experiment_id'] === "RGX-own-$run"
 			&& $e['json']['can_edit'] === $canChange && $e['json']['can_delete'] === $canChange && $e['json']['is_owner'] === ($who === 'owner')
-			&& $e['json']['can_link_sample'] === ($who === 'owner') && $e['json']['owner_pkey'] === $P['owner']
+			&& $e['json']['can_link_sample'] === $canChange && $e['json']['owner_pkey'] === $P['owner']
+			&& (isset($e['json']['project_owner_name']) ? $e['json']['project_owner_name'] : null) === ($who === 'owner' ? null : exp_access_person($db, $P['owner']))
 			&& !empty($e['json']['save_token']) && $e['json']['data']['sample']['name'] === "RG sample $run", substr($e['body'], 0, 300));
 	}
 	check('members see who entered it', page('GET', "$API/get_experiment.php?id=$EOWN", $S['viewer'])['json']['entered_by'] === 'Test Owner');
@@ -249,6 +250,46 @@ try {
 		function ($x) use ($PROJ) { return (int)$x['pkey'] === $PROJ; })) === 0);
 
 	// ---------------------------------------------------------------- adding
+	section('The samples of a group project are its owner\'s: picking one to link');
+	$SIDOWN = page('GET', "$API/get_experiment.php?id=$EOWN", $S['owner'])['json']['data']['sample']['strabo_id'];
+	$ownerName = exp_access_person($db, $P['owner']);
+	$l = page('GET', "$API/get_my_samples.php?project=$PROJ", $S['owner']);
+	check('the owner\'s list for their own project is their own list', $l['code'] === 200 && $l['json']['viewer_pkey'] === $P['owner'] && !isset($l['json']['owner_name'])
+		&& in_array($SIDOWN, array_column($l['json']['samples'], 'id'), true));
+	foreach (array('manager', 'editor', 'contributor') as $who) {
+		$l = page('GET', "$API/get_my_samples.php?project=$PROJ", $S[$who]);
+		check("$who is offered the owner's samples for this project", $l['code'] === 200 && $l['json']['viewer_pkey'] === $P['owner'] && $l['json']['owner_name'] === $ownerName
+			&& in_array($SIDOWN, array_column($l['json']['samples'], 'id'), true)
+			&& array_unique(array_map('intval', array_column($l['json']['samples'], 'userpkey'))) === array($P['owner']), substr($l['body'], 0, 200));
+	}
+	check('a Viewer and a stranger are not', page('GET', "$API/get_my_samples.php?project=$PROJ", $S['viewer'])['code'] === 404
+		&& page('GET', "$API/get_my_samples.php?project=$PROJ", $S['outsider'])['code'] === 404);
+	check('nor is anyone for a project that is not in the group', page('GET', "$API/get_my_samples.php?project=$PRIV", $S['editor'])['code'] === 404);
+	check('without a project, a member\'s list is their own and has none of the owner\'s', (function () use ($S, $API, $SIDOWN) {
+		$l = page('GET', "$API/get_my_samples.php", $S['editor']);
+		return $l['code'] === 200 && !in_array($SIDOWN, array_column($l['json']['samples'], 'id'), true);
+	})());
+	$g = page('GET', "$API/get_sample.php?id=$SIDOWN&project=$PROJ", $S['editor']);
+	check('a member reads one of those samples through the project, without who it is shared with', $g['code'] === 200 && $g['json']['sample']['name'] === "RG sample $run"
+		&& (int)$g['json']['sample']['userpkey'] === $P['owner'] && !array_key_exists('collaborators', $g['json']['sample']), substr($g['body'], 0, 200));
+	check('a Viewer too (the name on the linked line); the owner as always', page('GET', "$API/get_sample.php?id=$SIDOWN&project=$PROJ", $S['viewer'])['code'] === 200
+		&& array_key_exists('collaborators', page('GET', "$API/get_sample.php?id=$SIDOWN", $S['owner'])['json']['sample']));
+	check('not without the project, not through another project, not a stranger, not someone else\'s sample', page('GET', "$API/get_sample.php?id=$SIDOWN", $S['editor'])['code'] === 404
+		&& page('GET', "$API/get_sample.php?id=$SIDOWN&owner={$P['owner']}", $S['editor'])['code'] === 404
+		&& page('GET', "$API/get_sample.php?id=$SIDOWN&project=$PRIV", $S['editor'])['code'] === 404
+		&& page('GET', "$API/get_sample.php?id=$SIDOWN&project=$PROJ", $S['outsider'])['code'] === 404
+		&& page('GET', "$API/get_sample.php?id=$SIDOWN&owner={$P['manager']}&project=$PROJ", $S['editor'])['code'] === 404);
+	$linked = expBody("RGX-linked-$run", "RG sample $run");
+	$linked['sample']['strabo_id'] = $SIDOWN;
+	$r = page('POST', "$API/save_experiment.php", $S['editor'], null, array('project_pkey' => $PROJ, 'experiment_id' => "RGX-linked-$run", 'data' => $linked));
+	check('an Editor\'s new experiment links to the owner\'s existing sample (no second sample is made)', $r['code'] === 200 && $r['json']['strabo_id'] === $SIDOWN
+		&& (int)$db->get_var_prepared("SELECT count(*) FROM strabosamples.samples WHERE userpkey = $1 AND name = $2", array($P['owner'], "RG sample $run")) === 1, $r['body']);
+	$r2 = page('POST', "$API/delete_experiment.php?id=" . (int)$r['json']['pkey'], $S['editor']);
+	check('deleting that experiment leaves the sample to the owner\'s first experiment', $r2['code'] === 200
+		&& (int)$db->get_var_prepared("SELECT count(*) FROM strabosamples.samples WHERE userpkey = $1 AND id::text = $2", array($P['owner'], $SIDOWN)) === 1
+		&& page('GET', "$API/get_experiment.php?id=$EOWN", $S['owner'])['json']['data']['sample']['strabo_id'] === $SIDOWN);
+	check('the sample\'s own page opens for a member', page('GET', "/samples/{$P['owner']}/$SIDOWN", $S['editor'])['code'] === 200);
+
 	section('Adding experiments');
 	$made = array();
 	foreach ($ROLES as $who) {

@@ -278,10 +278,10 @@ const handleDownload = () => {
 
 // Sent back with the save, so a save over someone else's newer save is refused
 const saveToken = ref('')
-// Linking to a StraboSamples sample is offered to the project's owner only
-// (a research group member enters the sample's details instead)
-const canLinkSample = ref(true)
-provide('canLinkSample', canLinkSample)
+// Set when the project belongs to someone else (a research group member
+// works in it): the sample picker then offers the owner's samples
+const sampleOwner = ref(null)
+provide('sampleOwner', sampleOwner)
 
 onMounted(async () => {
   if (!props.e) {
@@ -304,7 +304,9 @@ onMounted(async () => {
     projectName.value = experiment.project_name || ''
     saveToken.value = experiment.save_token || ''
     sectionTokens.value = experiment.section_tokens || {}
-    canLinkSample.value = experiment.can_link_sample !== false
+    sampleOwner.value = experiment.is_owner === false
+      ? { project: experiment.project_pkey, name: experiment.project_owner_name || '' }
+      : null
 
     // Load LAPS data
     if (experiment.data) {

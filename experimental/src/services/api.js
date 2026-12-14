@@ -432,8 +432,9 @@ export const sampleLinkService = {
   // List the user's StraboSamples spine samples (own + collaborated) with
   // picker flags (has_field_data / has_micro_data / experimental_link_count)
   // plus viewer_pkey to tell own from collaborated rows.
-  getMySamples: async () => {
-    const response = await fetch('/experimental/api/get_my_samples.php', {
+  // With a project (pkey) that belongs to someone else: that owner's samples.
+  getMySamples: async (project = null) => {
+    const response = await fetch('/experimental/api/get_my_samples.php' + (project ? `?project=${encodeURIComponent(project)}` : ''), {
       credentials: 'include'
     })
     if (!response.ok) {
@@ -447,9 +448,11 @@ export const sampleLinkService = {
 
   // Full spine record for prefill after a picker selection. Returns null on
   // 404 (sample gone or not readable) so callers can degrade gracefully.
-  getSample: async (id, owner = null) => {
+  // project: as for getMySamples.
+  getSample: async (id, owner = null, project = null) => {
     const params = new URLSearchParams({ id })
     if (owner) params.set('owner', owner)
+    if (project) params.set('project', project)
     const response = await fetch(`/experimental/api/get_sample.php?${params.toString()}`, {
       credentials: 'include'
     })
