@@ -39,7 +39,8 @@ foreach($experimentalrows as $er){
 $myShares = ExpCollab::counts(exp_access_db($db), $userpkey);
 // Projects of other people that are shared with me
 $sharedProjectRows = exp_access_shared_projects($db, $userpkey, "p.pkey, p.uuid, p.name, p.notes, to_char(p.modified_timestamp, 'Month DD, YYYY, HH:MI:SS pm TZ') as timestamp, to_char(p.modified_timestamp, 'Mon DD, YYYY') as day, p.ispublic, p.userpkey");
-$experimentalrows = array_merge($experimentalrows, $sharedProjectRows);
+// Other people's projects first, then mine, each under its heading (as on My StraboField Data)
+$experimentalrows = array_merge($sharedProjectRows, $experimentalrows);
 $total=0;
 
 // Whether a part of an experiment holds anything: a value somewhere inside it
@@ -79,6 +80,16 @@ include("includes/mheader.php");
 .exHead { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.6em 1.5em; padding-bottom:0.8em; margin-bottom:0.8em; border-bottom:1px solid rgba(255,255,255,0.12); }
 .exHeadText { flex:1 1 20em; min-width:0; }
 .exHeadText h3 { margin:0 0 0.15em 0; font-size:1.3em; color:#ffffff; overflow-wrap:anywhere; }
+.exHeadText h3 .exBadge { font-size:0.6em; }
+/* Collaborative projects stand out by color, as on My StraboField Data: teal = mine and shared, amber = someone else's */
+.exBlock.exMineShared { border-left:3px solid #6cc3b8; }
+.exBlock.exTheirs { border-left:3px solid #e3b25f; }
+.exBadge { display:inline-flex; align-items:center; gap:0.4em; margin-left:0.6em; padding:0.2em 0.75em; border:1px solid #6cc3b8; border-radius:999px; color:#6cc3b8 !important; font-weight:400; letter-spacing:0.04em; line-height:1.4; vertical-align:middle; text-decoration:none; white-space:nowrap; }
+.exBadge:hover { background:rgba(108,195,184,0.15); border-bottom-color:#6cc3b8; }
+.exTheirs .exBadge { border-color:#e3b25f; color:#e3b25f !important; }
+.exTheirs .exBadge:hover { background:rgba(227,178,95,0.15); border-bottom-color:#e3b25f; }
+.exGroupHead { margin:0 0 0.8em 0; font-size:1.4em; color:#ffffff; }
+.exBlock + .exGroupHead { margin-top:2em; }
 .exMeta { font-size:0.9em; color:rgba(255,255,255,0.66); line-height:1.5; }
 .exHeadTools { display:flex; align-items:center; gap:1.2em; flex:0 0 auto; }
 .exHeadTools .myDataSelect { margin:0; }
@@ -243,7 +254,15 @@ if(empty($experimentalrows)){
 	<?php
 }else{
 
+		$headed = '';
 		foreach($experimentalrows as $er){
+
+			// Headings only when there are projects of other people to tell apart from mine
+			$heading = isset($er->rg_role) ? 'Collaborative Projects' : 'My Projects';
+			if(count($sharedProjectRows) > 0 && $heading !== $headed){
+				$headed = $heading;
+				echo '<h2 class="exGroupHead">' . $heading . '</h2>';
+			}
 
 			if($er->ispublic == "t"){
 				$checked = " checked";
@@ -268,10 +287,23 @@ if(empty($experimentalrows)){
 								$erows = is_array($erows) ? $erows : array();
 ?>
 								<!-- foreach project -->
-								<section class="exBlock">
+<?php
+								// The mark of a collaborative project (a waiting invitation is not one yet)
+								$badge = null;
+								if($shared){
+									$badge = array('Shared with Me', $er->rg_group_id !== null ? '/research_group?g=' . (int)$er->rg_group_id : '/experimental_collaborators?p=' . urlencode($er->uuid),
+										'This project belongs to ' . exp_access_person($db, $er->userpkey));
+								}elseif(isset($myGroups[$er->uuid])){
+									$badge = array('Research Group', '/research_group?g=' . (int)$myGroups[$er->uuid]['id'], 'Your project, shared with the research group ' . $myGroups[$er->uuid]['name']);
+								}elseif(isset($myShares[$er->uuid]) && $myShares[$er->uuid]['active'] > 0){
+									$n = $myShares[$er->uuid]['active'];
+									$badge = array('Collaborating', '/experimental_collaborators?p=' . urlencode($er->uuid), 'Your project, shared with ' . $n . ($n === 1 ? ' collaborator' : ' collaborators'));
+								}
+?>
+								<section class="exBlock<?php echo $badge === null ? '' : ($shared ? ' exTheirs' : ' exMineShared')?>">
 									<div class="exHead">
 										<div class="exHeadText">
-											<h3><?php echo exp_h($er->name)?></h3>
+											<h3><?php echo exp_h($er->name)?><?php if($badge !== null){ ?> <a class="exBadge" href="<?php echo $badge[1]?>" title="<?php echo exp_h($badge[2])?>"><i class="fas fa-users"></i> <?php echo $badge[0]?></a><?php } ?></h3>
 											<div class="exMeta"><?php echo count($erows)?> <?php echo count($erows) === 1 ? 'experiment' : 'experiments'?> &middot; <span title="<?php echo exp_h(trim(preg_replace('/\s+/', ' ', $modified_timestamp)))?>">Last modified <?php echo exp_h($er->day)?></span></div>
 <?php if($shared){ ?>
 											<div class="exMeta"><?php if($er->rg_group_id !== null){ ?>Research group: <a href="/research_group?g=<?php echo (int)$er->rg_group_id?>"><?php echo htmlspecialchars($er->rg_group_name)?></a> &middot; <?php } ?>Owner: <?php echo htmlspecialchars(exp_access_person($db, $er->userpkey))?> &middot; Your role: <?php echo $roleLabels[$myRole]?></div>

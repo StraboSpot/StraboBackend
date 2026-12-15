@@ -267,6 +267,17 @@ try {
 		&& strpos($b, 'Research group:') === false && strpos($b, 'value="collaborators"') !== false && strpos($b, 'value="newexperiment"') !== false
 		&& strpos($b, '>Edit Project<') === false && strpos($b, '>Delete Project<') === false && strpos($b, 'Public?') === false);
 
+	$page = page('GET', '/my_experimental_data', $S['contributor'])['body'];
+	check('someone else\'s project is marked, under its own heading', strpos($b, 'Shared with Me</a>') !== false && strpos($page, '<section class="exBlock exTheirs">') !== false
+		&& strpos($page, '>Collaborative Projects</h2>') !== false);
+	$b = $block('owner', $NAME);
+	check('my own shared project is marked Collaborating', strpos($b, 'Collaborating</a>') !== false && strpos($b, 'Shared with Me') === false);
+	list($PLAIN, $PLAINU) = $newProject("{$PREFIX}Plain $run");
+	ExpCollab::invite($rg, $P['owner'], $PLAINU, $U['outsider']['email'], 'viewer');
+	$b = $block('owner', "{$PREFIX}Plain $run");
+	check('a project with only a waiting invitation is not marked yet', $b !== '' && strpos($b, 'exBadge') === false && strpos($b, 'not accepted yet') !== false);
+	ExpCollab::remove($rg, $P['owner'], $PLAINU, $P['outsider']);
+
 	section('One way or the other, never both');
 	$G = RgGroups::create($rg, $P['owner'], "{$PREFIX}Lab $run");
 	$add = function ($uuid) use ($rg, $P, $G) {
@@ -280,6 +291,7 @@ try {
 	check('a waiting invitation counts as shared', $add($UUID2) === 'shared');
 	ExpCollab::answer($rg, $P['editor'], $UUID2, $tokenOf($UUID2, 'editor'), false);
 	check('a declined one does not: the project goes into the group', $add($UUID2) === null && RgProjects::groupOf($rg, 'experimental', $UUID2) !== null);
+	check('my project in a group is marked Research Group', strpos($block('owner', "{$PREFIX}Second $run"), 'Research Group</a>') !== false);
 	check('a project in a group takes no collaborators', $inv('owner', $U['viewer']['email'], 'viewer', $UUID2) === 'in_group' && !ExpCollab::isShared($rg, $UUID2));
 	$b = page('GET', "/experimental_collaborators?p=$UUID2", $S['owner'])['body'];
 	check('its Collaborators page points to the group and has no invite form', strpos($b, "/research_group?g=$G") !== false && strpos($b, 'Send Invitations') === false);
