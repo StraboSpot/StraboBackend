@@ -1,7 +1,7 @@
 -- Research Groups (2026-12-14).
 --
 -- A Research Group is a lab: one owner, optional managers, and members with a
--- permission level (editor, contributor, viewer). The owner and managers add
+-- permission level (editor, contributor, viewer). Everyone but a viewer can add
 -- projects they own to the group, and every active member then works in those
 -- projects at their level. A member's level can differ on one project
 -- (project_access), including no access at all.
@@ -80,8 +80,14 @@ CREATE TABLE IF NOT EXISTS strabogroups.project_access (
 	set_by           integer NOT NULL REFERENCES public.users(pkey),
 	set_at           timestamptz NOT NULL DEFAULT now(),
 	CONSTRAINT project_access_project_user_key UNIQUE (group_project_id, user_pkey),
-	CONSTRAINT project_access_check CHECK (access IN ('editor', 'contributor', 'viewer', 'none'))
+	CONSTRAINT project_access_check CHECK (access IN ('editor', 'contributor', 'viewer', 'none', 'default'))
 );
+
+-- 'default' = set back to the group role. The project's owner and the group's
+-- owner both set levels, so the row stays to say who did that and when.
+ALTER TABLE strabogroups.project_access DROP CONSTRAINT IF EXISTS project_access_check;
+ALTER TABLE strabogroups.project_access ADD CONSTRAINT project_access_check
+	CHECK (access IN ('editor', 'contributor', 'viewer', 'none', 'default'));
 
 GRANT USAGE ON SCHEMA strabogroups TO strabodbuser;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA strabogroups TO strabodbuser;

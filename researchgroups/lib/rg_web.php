@@ -294,6 +294,10 @@ function rg_autosave_script() {
 							o.textContent = 'Group role (' + res.roleLabel + ')';
 						});
 					}
+					if (typeof res.note === 'string') {
+						var set = form.parentNode.querySelector('.rgSetBy');
+						if (set) { set.textContent = res.note; }
+					}
 					if (typeof res.setHere === 'number') {
 						var here = document.querySelector('[data-set-here="' + form.elements.gpid.value + '"]');
 						if (here) { here.textContent = res.setHere > 0 ? ' (' + res.setHere + ' set here)' : ''; }

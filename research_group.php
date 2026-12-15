@@ -6,11 +6,11 @@
  *              the caller's role, the experiments saved last, Overview and
  *              Add Experiment), then the people in it with their roles. The
  *              owner and managers invite people (one address or many pasted),
- *              change roles, remove people, and add projects they own; a
- *              project's owner sets a member's level on that one project and
- *              takes the project out again; the owner also renames and
- *              deletes the group; anyone else can leave. Changes go through
- *              research_group_action.php.
+ *              change roles and remove people; everyone but a Viewer adds
+ *              projects they own; a project's owner and the group's owner set
+ *              a member's level on that one project and take the project out
+ *              again; the owner also renames and deletes the group; anyone
+ *              else can leave. Changes go through research_group_action.php.
  *
  * @package    StraboSpot Web Site
  * @author     Jason Ash <jasonash@ku.edu>
@@ -47,9 +47,16 @@ $csrf = rg_token();
 $result = rg_take_result($gid);
 $stateText = array('active' => 'Member', 'invited' => 'Invited', 'declined' => 'Declined');
 $projects = RgProjects::listing($rgdb, $g, $me);
-$addable = $manages ? RgProjects::addable($rgdb, $me, 'experimental') : array();
+$mayAdd = RgProjects::mayAdd($g['role']);
+$addable = $mayAdd ? RgProjects::addable($rgdb, $me, 'experimental') : array();
 $differs = $manages ? RgProjects::exceptionCounts($rgdb, $gid) : array();
-// Members whose level a project's owner can set on one project
+// How many of the group's projects each person owns (they leave the group with them)
+$owned = array_count_values(array_map(function ($pr) { return (int)$pr['owner']['pkey']; }, $projects));
+$withThem = function ($pkey, $whose) use ($owned) {
+	$n = isset($owned[$pkey]) ? $owned[$pkey] : 0;
+	return $n === 0 ? '' : ' ' . ($n === 1 ? 'The project ' : "The $n projects ") . $whose . ' added ' . ($n === 1 ? 'leaves' : 'leave') . ' the group too.';
+};
+// Members whose level can be set on one project
 $levelMembers = array();
 foreach ($members as $m) {
 	if (in_array($m['role'], RgGroups::LEVELS, true) && $m['state'] !== 'declined') {
@@ -65,6 +72,27 @@ foreach ($members as $m) {
 	if ($m['role'] === 'owner') {
 		$ownerName = (int)$m['user']['pkey'] === $me ? 'You' : $m['user']['name'];
 	}
+}
+// Who gets access to a project I add, for the Add form: "the group's owner, 2 Editors and 1 Viewer"
+$reach = array();
+$invitedCount = 0;
+foreach ($members as $m) {
+	if ($m['state'] === 'active' && (int)$m['user']['pkey'] !== $me) {
+		$reach[$m['role']] = (isset($reach[$m['role']]) ? $reach[$m['role']] : 0) + 1;
+	} elseif ($m['state'] === 'invited') {
+		$invitedCount++;
+	}
+}
+$reachParts = array();
+foreach ($reach as $role => $n) {
+	$reachParts[$role] = $role === 'owner' ? 'the group\'s owner' : $n . ' ' . RgGroups::roleLabel($role) . ($n === 1 ? '' : 's');
+}
+$reachParts = array_values(array_filter(array_replace(array('owner' => null, 'manager' => null, 'editor' => null, 'contributor' => null, 'viewer' => null), $reachParts)));
+$reachLast = array_pop($reachParts);
+$reachText = $reachLast === null ? 'Nobody else is in the group yet.'
+	: 'People with access right now: ' . (count($reachParts) > 0 ? implode(', ', $reachParts) . ' and ' : '') . $reachLast . '.';
+if ($invitedCount > 0) {
+	$reachText .= ' ' . $invitedCount . ($invitedCount === 1 ? ' more person has' : ' more people have') . ' been invited.';
 }
 $myLevelText = array('owner' => 'Yours', 'editor' => 'Editor', 'contributor' => 'Contributor', 'viewer' => 'Viewer');
 
@@ -103,6 +131,7 @@ include 'includes/mheader.php';
 .rgCardFoot .rgAccess summary { line-height:2.2; }
 .rgCardFoot > .rgForm { flex:0 0 auto; margin-left:auto; }
 .rgCard .rgLevels { margin-left:0; max-width:36em; }
+.rgLevels .rgHelp { margin:0 0 0.6em 0; line-height:1.5; }
 .rgCard .rgLevel { flex-wrap:nowrap; padding:0.3em 0; border-bottom:1px solid rgba(255,255,255,0.08); }
 .rgCard .rgLevel .rgWho { flex:1 1 12em; min-width:0; }
 .rgCard .rgLevel form { flex:0 1 16em; min-width:0; }
@@ -118,6 +147,9 @@ include 'includes/mheader.php';
 	.rgCard .rgLevel { flex-wrap:wrap; }
 	.rgCard .rgLevel .rgWho, .rgCard .rgLevel form { flex:1 1 100%; }
 }
+.rgSetBy { display:block; opacity:0.7; font-size:0.85em; line-height:1.35; }
+.rgTerms { margin:0 0 1em 1.2em; line-height:1.55; font-size:0.92em; color:rgba(255,255,255,0.8); }
+.rgAdd h4 { margin:0 0 0.6em 0; color:#ffffff; font-size:1em; }
 .rgDiffers { display:block; opacity:0.75; font-size:0.85em; }
 .rgAccess summary { cursor:pointer; }
 .rgLevels { margin:0.6em 0 0.4em 1.1em; }
@@ -154,9 +186,11 @@ include 'includes/mheader.php';
 			<div class="rgBlock">
 				<h3>Projects <small><?php echo count($projects)?></small></h3>
 <?php if (count($projects) === 0) { ?>
-				<p class="rgNote">There are no projects in this group yet.<?php echo $manages ? '' : ' The group\'s owner and managers add them.'?></p>
+				<p class="rgNote">There are no projects in this group yet.<?php echo $mayAdd ? '' : ' Everyone in the group except Viewers can add their own.'?></p>
 <?php } ?>
 <?php foreach ($projects as $pr) {
+	// The project's own owner has no level to set
+	$levelHere = $pr['canSetLevels'] ? array_filter($levelMembers, function ($m) use ($pr) { return (int)$m['user']['pkey'] !== (int)$pr['owner']['pkey']; }) : array();
 	$overview = '/experimental/overview_project.php?u=' . htmlspecialchars($pr['projectId']);
 ?>
 				<div class="rgCard">
@@ -185,18 +219,19 @@ include 'includes/mheader.php';
 						<span><?php echo htmlspecialchars($re['savedOn'])?> &middot; <?php echo htmlspecialchars($re['savedBy'])?></span>
 					</div>
 <?php } ?>
-<?php if ($pr['canRemove'] || ($pr['mine'] && count($levelMembers) > 0)) { ?>
+<?php if ($pr['canRemove'] || count($levelHere) > 0) { ?>
 					<div class="rgCardFoot">
-<?php if ($pr['mine'] && count($levelMembers) > 0) { ?>
+<?php if (count($levelHere) > 0) { ?>
 						<details class="rgAccess"<?php echo count($pr['exceptions']) > 0 ? ' open' : ''?>>
 							<summary>Who can do what in this project<span data-set-here="<?php echo $pr['id']?>"><?php echo count($pr['exceptions']) > 0 ? ' (' . count($pr['exceptions']) . ' set here)' : ''?></span></summary>
 							<div class="rgLevels">
-<?php foreach ($levelMembers as $lm) {
+								<p class="rgHelp"><?php echo $pr['mine'] && !$isOwner ? 'You and the group\'s owner can set these.' : ($pr['mine'] ? 'Only you can set these.' : 'You and the project\'s owner can set these.')?> The latest change counts. The group's owner and managers can always edit the project.</p>
+<?php foreach ($levelHere as $lm) {
 	$lpkey = (int)$lm['user']['pkey'];
 	$set = isset($pr['exceptions'][$lpkey]) ? $pr['exceptions'][$lpkey] : 'default';
 ?>
 								<div class="rgLevel">
-									<span class="rgWho"><?php echo htmlspecialchars($lm['user']['name'])?><?php echo $lm['state'] === 'invited' ? ' (invited)' : ''?></span>
+									<span class="rgWho"><?php echo htmlspecialchars($lm['user']['name'])?><?php echo $lm['state'] === 'invited' ? ' (invited)' : ''?><span class="rgSetBy"><?php echo isset($pr['setNotes'][$lpkey]) ? htmlspecialchars($pr['setNotes'][$lpkey]) : ''?></span></span>
 									<form method="post" action="/research_group_action" class="rgForm rgAuto">
 										<?php echo rg_form_fields($gid, $csrf)?>
 										<input type="hidden" name="action" value="access">
@@ -230,16 +265,25 @@ include 'includes/mheader.php';
 <?php if (count($projects) > 0) { ?>
 				<p class="rgHelp">The group's projects are also listed on each member's <a href="/my_experimental_data">My StraboExperimental Data</a> page, with every experiment in them.</p>
 <?php } ?>
-<?php if ($manages) { ?>
+<?php if ($mayAdd) { ?>
 				<div class="rgAdd">
+					<h4>Add your project to this group</h4>
 <?php if (count($addable) > 0) { ?>
 				<form method="post" action="/research_group_action">
 					<?php echo rg_form_fields($gid, $csrf)?>
 					<input type="hidden" name="action" value="add_project">
 					<input type="hidden" name="app" value="experimental">
+					<ul class="rgTerms">
+						<li>Everyone in the group gets access at their group role, including people who join later. <?php echo $isOwner ? 'The group\'s managers' : 'The group\'s owner and managers'?> can edit everything in it.</li>
+						<li><?php echo htmlspecialchars($reachText)?></li>
+						<li>Group members can see the samples used in this project and link them to their own work in the group.</li>
+						<li>You still own the project. Only you can rename it, make it public or delete it.</li>
+<?php if (!$isOwner) { ?>
+						<li>If you leave the group or are removed, the group keeps a copy of this project, owned by the group's owner. You keep your original.</li>
+<?php } ?>
+					</ul>
 					<div class="rgRow">
-						<label for="rgProject" style="margin:0;">Add one of my StraboExperimental projects</label>
-						<select id="rgProject" name="project_id" required>
+						<select id="rgProject" name="project_id" aria-label="Which of your StraboExperimental projects" required>
 							<option value="" selected disabled>Choose a project...</option>
 <?php foreach ($addable as $ap) { ?>
 							<option value="<?php echo htmlspecialchars($ap['project_id'])?>"<?php echo $ap['shared'] ? ' disabled' : ''?>><?php echo htmlspecialchars($ap['name'])?><?php echo $ap['shared'] ? ' (shared with collaborators)' : ''?></option>
@@ -247,7 +291,7 @@ include 'includes/mheader.php';
 						</select>
 						<button type="submit" class="button primary small">Add to Group</button>
 					</div>
-					<p class="rgHelp">The project stays yours. Members work in it at their role in the group, and you can set a different level for one person on one project, or hide it from them.</p>
+					<p class="rgHelp">Once it is added, you can set a different level for one person on this project, or hide it from them.</p>
 <?php if (count(array_filter(array_column($addable, 'shared'))) > 0) { ?>
 					<p class="rgHelp">A project is shared either with a research group or with individual collaborators, not both. To add one that is marked "shared with collaborators", first remove the people on its Collaborators page (under Options on <a href="/my_experimental_data">My StraboExperimental Data</a>).</p>
 <?php } ?>
@@ -319,9 +363,7 @@ include 'includes/mheader.php';
 <?php
 	$removeLabel = $m['state'] === 'active' ? 'Remove' : ($m['state'] === 'invited' ? 'Withdraw' : 'Clear');
 	$removeAsk = $m['state'] === 'active'
-		? ($m['role'] === 'manager'
-			? 'Remove this manager from the group? They lose access to the group\'s projects, and the projects they added leave the group with them.'
-			: 'Remove this person from the group? They lose access to the group\'s projects. What they entered stays.')
+		? 'Remove this person from the group? They lose access to the group\'s projects. What they entered stays.' . $withThem($pkey, 'they')
 		: ($m['state'] === 'invited' ? 'Withdraw this invitation?' : 'Clear this declined invitation from the list?');
 ?>
 									<form method="post" action="/research_group_action" class="rgForm" onsubmit="return confirm(<?php echo htmlspecialchars(json_encode($removeAsk))?>)">
@@ -360,10 +402,10 @@ include 'includes/mheader.php';
 					<p class="rgHelp">The role applies to every project in the group:</p>
 					<ul class="rgHelp rgRoles">
 						<li>Viewers can only look.</li>
-						<li>Contributors add anything and change or delete what they added.</li>
-						<li>Editors can change anything.</li>
+						<li>Contributors add anything, change or delete what they added, and can add their own projects to the group.</li>
+						<li>Editors can change anything, and can add their own projects to the group.</li>
 <?php if ($isOwner) { ?>
-						<li>Managers can change anything, add their own projects to the group, and invite and remove people. A manager's projects leave the group with them, so students should be Contributors or Editors.</li>
+						<li>Managers can do the same as Editors in every project, and can invite and remove people.</li>
 <?php } ?>
 					</ul>
 				</form>
@@ -394,9 +436,7 @@ include 'includes/mheader.php';
 					<button type="submit" class="button small">Delete Group</button>
 				</form>
 <?php } else { ?>
-				<form method="post" action="/research_group_action" class="rgForm" onsubmit="return confirm(<?php echo htmlspecialchars(json_encode($g['role'] === 'manager'
-					? 'Leave this research group? You lose access to its projects, and the projects you added leave the group with you.'
-					: 'Leave this research group? You lose access to its projects. What you entered stays.'))?>)">
+				<form method="post" action="/research_group_action" class="rgForm" onsubmit="return confirm(<?php echo htmlspecialchars(json_encode('Leave this research group? You lose access to its projects. What you entered stays.' . $withThem($me, 'you')))?>)">
 					<?php echo rg_form_fields($gid, $csrf)?>
 					<input type="hidden" name="action" value="leave">
 					<button type="submit" class="button small">Leave Group</button>

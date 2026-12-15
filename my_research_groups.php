@@ -77,7 +77,7 @@ include 'includes/mheader.php';
 <?php if ($result !== null) { ?>
 			<div class="rgResult<?php echo $result['ok'] ? '' : ' bad'?>"><?php echo htmlspecialchars($result['text'])?></div>
 <?php } ?>
-			<p class="rgIntro">A research group is the people you work with, such as a lab. The group's owner and managers add projects to it, and every member can then work in those projects together.</p>
+			<p class="rgIntro">A research group is the people you work with, such as a lab. Its members add their own projects to it, and everyone can then work in those projects together.</p>
 
 <?php if (count($invites) > 0) { ?>
 			<div class="rgBlock">

@@ -49,8 +49,8 @@ class RgGroups {
 
 	const ROLE_TEXT = array(
 		'manager'     => 'Manager (you can add your own projects to the group, invite and remove people, and change anything in the group\'s projects)',
-		'editor'      => 'Editor (you can add, change, and delete anything in the group\'s projects)',
-		'contributor' => 'Contributor (you can add to the group\'s projects, and change or delete what you added)',
+		'editor'      => 'Editor (you can add, change, and delete anything in the group\'s projects, and add your own projects to the group)',
+		'contributor' => 'Contributor (you can add to the group\'s projects, change or delete what you added, and add your own projects to the group)',
 		'viewer'      => 'Viewer (you can see everything in the group\'s projects)',
 	);
 

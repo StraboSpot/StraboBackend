@@ -83,7 +83,7 @@ if (!rg_token_ok(isset($_POST['csrf']) ? $_POST['csrf'] : null)) {
 				'roleLabel' => RgGroups::roleLabel($m['role']));
 		} elseif ($action === 'add_project') {
 			$name = RgProjects::add($rgdb, $me, $gid, $post('app') !== '' ? $post('app') : 'experimental', $post('project_id'));
-			$result = array('gid' => $shownOn, 'ok' => true, 'text' => '"' . $name . '" is now in the group. Every member can work in it at their role.');
+			$result = array('gid' => $shownOn, 'ok' => true, 'text' => '"' . $name . '" is now in the group. Everyone in it has access at their group role.');
 		} elseif ($action === 'remove_project') {
 			$name = RgProjects::remove($rgdb, $me, $gid, (int)$post('gpid'));
 			$result = array('gid' => $shownOn, 'ok' => true, 'text' => '"' . $name . '" was taken out of the group. The project itself was not changed.');
@@ -96,6 +96,7 @@ if (!rg_token_ok(isset($_POST['csrf']) ? $_POST['csrf'] : null)) {
 			// For the page's counts: levels set on this project, and projects where this person differs
 			$counts = RgProjects::exceptionCounts($rgdb, $gid);
 			$result['differs'] = isset($counts[(int)$post('pkey')]) ? $counts[(int)$post('pkey')] : 0;
+			$result['note'] = $a['note'];
 			$result['setHere'] = RgProjects::setCount($rgdb, (int)$post('gpid'));
 		} elseif ($action === 'remove') {
 			$was = RgGroups::remove($rgdb, $me, $gid, (int)$post('pkey'));

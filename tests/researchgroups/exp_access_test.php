@@ -177,7 +177,8 @@ try {
 
 	// ----------------------------------------------- projects in a group
 	section('Adding projects to a group');
-	check('an editor cannot add a project', refused(function () use ($rg, $G, $P, $PUUID) { RgProjects::add($rg, $P['editor'], $G, 'experimental', $PUUID); }) === 'forbidden');
+	check('a viewer cannot add a project', refused(function () use ($rg, $G, $P, $PUUID) { RgProjects::add($rg, $P['viewer'], $G, 'experimental', $PUUID); }) === 'forbidden');
+	check('an editor cannot add someone else\'s project', refused(function () use ($rg, $G, $P, $PUUID) { RgProjects::add($rg, $P['editor'], $G, 'experimental', $PUUID); }) === 'not_yours');
 	check('a manager cannot add someone else\'s project', refused(function () use ($rg, $G, $P, $PUUID) { RgProjects::add($rg, $P['manager'], $G, 'experimental', $PUUID); }) === 'not_yours');
 	check('a stranger cannot add to the group', refused(function () use ($rg, $G, $P, $PUUID) { RgProjects::add($rg, $P['outsider'], $G, 'experimental', $PUUID); }) === 'not_found');
 	check('a project that does not exist', refused(function () use ($rg, $G, $P) { RgProjects::add($rg, $P['owner'], $G, 'experimental', '00000000-0000-4000-8000-000000000000'); }) === 'not_yours');
@@ -444,9 +445,12 @@ try {
 
 	// ------------------------------------------------------------ exceptions
 	section('A level for one person on one project');
-	check('only the project\'s owner sets it', refused(function () use ($rg, $G, $GP, $P) { RgProjects::setAccess($rg, $P['manager'], $G, $GP, $P['viewer'], 'editor'); }) === 'forbidden'
+	check('a manager or an editor cannot set it on someone else\'s project', refused(function () use ($rg, $G, $GP, $P) { RgProjects::setAccess($rg, $P['manager'], $G, $GP, $P['viewer'], 'editor'); }) === 'forbidden'
 		&& refused(function () use ($rg, $G, $GP, $P) { RgProjects::setAccess($rg, $P['editor'], $G, $GP, $P['viewer'], 'editor'); }) === 'forbidden');
-	check('the group owner cannot set it on a manager\'s project', refused(function () use ($rg, $G, $MGP, $P) { RgProjects::setAccess($rg, $P['owner'], $G, $MGP, $P['viewer'], 'editor'); }) === 'forbidden');
+	RgProjects::setAccess($rg, $P['owner'], $G, $MGP, $P['viewer'], 'editor');
+	check('the group owner sets it on a manager\'s project', page('GET', "$API/get_project.php?id=$MPROJ", $S['viewer'])['json']['role'] === 'editor');
+	RgProjects::setAccess($rg, $P['manager'], $G, $MGP, $P['viewer'], 'default');
+	check('and the manager, whose project it is, sets it back', page('GET', "$API/get_project.php?id=$MPROJ", $S['viewer'])['json']['role'] === 'viewer');
 	check('not for a manager', refused(function () use ($rg, $G, $GP, $P) { RgProjects::setAccess($rg, $P['owner'], $G, $GP, $P['manager'], 'viewer'); }) === 'forbidden');
 	check('not for someone outside the group', refused(function () use ($rg, $G, $GP, $P) { RgProjects::setAccess($rg, $P['owner'], $G, $GP, $P['outsider'], 'viewer'); }) === 'not_found');
 	check('not a made-up level', refused(function () use ($rg, $G, $GP, $P) { RgProjects::setAccess($rg, $P['owner'], $G, $GP, $P['viewer'], 'owner'); }) === 'bad_request');
@@ -469,7 +473,7 @@ try {
 	check('the member list counts them', RgProjects::exceptionCounts($rg, $G) == array($P['viewer'] => 1, $P['editor'] => 1));
 	RgProjects::setAccess($rg, $P['owner'], $G, $GP, $P['editor'], 'default');
 	RgProjects::setAccess($rg, $P['owner'], $G, $GP, $P['viewer'], 'viewer');
-	check('back to the group role: both rows are gone', (int)$db->get_var_prepared("SELECT count(*) FROM strabogroups.project_access WHERE group_project_id = $1", array($GP)) === 0
+	check('back to the group role, for both', (int)$db->get_var_prepared("SELECT count(*) FROM strabogroups.project_access WHERE group_project_id = $1 AND access <> 'default'", array($GP)) === 0
 		&& page('GET', "$API/get_project.php?id=$PROJ", $S['editor'])['json']['role'] === 'editor' && $save('viewer', $EOWN, 'no more')['code'] === 403);
 	RgGroups::changeRole($rg, $P['owner'], $G, $P['viewer'], 'contributor');
 	check('a role change in the group applies at once', page('GET', "$API/get_project.php?id=$PROJ", $S['viewer'])['json']['role'] === 'contributor');
@@ -519,7 +523,7 @@ try {
 		&& strpos($body, '<b>5</b><span>members</span>') !== false && strpos($body, '<b>You</b><span>owner</span>') !== false && strpos($body, '<b>Owner</b><span>your role</span>') !== false
 		&& strpos($body, 'rgHero') < strpos($body, '<h3>Projects ') && strpos($body, '<h3>Projects ') < strpos($body, '<h3>People '));
 	$body = page('GET', "/research_group?g=$G", $S['editor'])['body'];
-	check('an editor sees the projects and can change nothing about them', strpos($body, htmlspecialchars($projName)) !== false
+	check('an editor with no project of their own sees the projects and can change nothing about them', strpos($body, htmlspecialchars($projName)) !== false
 		&& strpos($body, 'Who can do what') === false && strpos($body, 'Add to Group') === false && strpos($body, 'Take Out of Group') === false
 		&& strpos($body, "/experimental/add_experiment?ppk=$PROJ\"") !== false && strpos($body, '<b>Test Owner</b><span>owner</span>') !== false && strpos($body, '<b>Editor</b><span>your role</span>') !== false);
 	$body = page('GET', "/research_group?g=$G", $S['viewer'])['body'];
