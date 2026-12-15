@@ -135,6 +135,13 @@ class ProjectPass {
         }
         usort($datasets, function ($a, $b) { return strcmp($a['id'], $b['id']); });
 
+        // Guests let in with no connection (ProjectGuests.php): whether this owner may, and which
+        // approved devices are accounts by now. Left out where the server has no guests.
+        require_once(__DIR__ . '/ProjectGuests.php');
+        $guests = ProjectGuests::ready($this->db)
+            ? ['guestsAllowed' => ProjectGuests::ownerMay($ownerPkey), 'joined' => ProjectGuests::joined($this->db, $projectId, $ownerPkey)]
+            : [];
+
         return [
             'v' => 1,
             'kind' => 'roster',
@@ -146,7 +153,7 @@ class ProjectPass {
             'halted' => $status['isHalted'],
             'people' => $people,
             'datasets' => $datasets,
-        ];
+        ] + $guests;
     }
 
     /** A device pass: this device key is this person's, on this project. */
