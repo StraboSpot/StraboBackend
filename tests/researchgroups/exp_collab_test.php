@@ -94,6 +94,9 @@ function expBody($id, $sampleName = '') {
 }
 function cleanup() {
 	global $db, $PREFIX, $U;
+	// Groups first: a project in a group cannot be deleted
+	$db->prepare_query("DELETE FROM strabogroups.project_copies WHERE group_id IN (SELECT id FROM strabogroups.groups WHERE name LIKE $1)", array($PREFIX . '%'));
+	$db->prepare_query("DELETE FROM strabogroups.groups WHERE name LIKE $1", array($PREFIX . '%'));
 	// Projects through the site's own delete, so samples and search rows go too
 	foreach ((array)$db->get_results_prepared("SELECT pkey, userpkey FROM straboexp.project WHERE name LIKE $1", array($PREFIX . '%')) as $p) {
 		foreach ($U as $u) {
@@ -105,7 +108,6 @@ function cleanup() {
 	$db->prepare_query("DELETE FROM straboexp.versions WHERE projectname LIKE $1", array($PREFIX . '%'));
 	$db->prepare_query("DELETE FROM straboexp.project WHERE name LIKE $1", array($PREFIX . '%'));
 	$db->get_var("DELETE FROM straboexp.collaborators c WHERE NOT EXISTS (SELECT 1 FROM straboexp.project p WHERE p.uuid = c.project_uuid)");
-	$db->prepare_query("DELETE FROM strabogroups.groups WHERE name LIKE $1", array($PREFIX . '%'));
 }
 
 $db->get_var('SELECT 1');

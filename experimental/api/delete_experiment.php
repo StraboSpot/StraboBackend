@@ -8,7 +8,8 @@
  *
  * Returns success message on deletion.
  * Requires login. Who may delete is decided in experimental/lib/exp_access.php:
- * the project's owner, an Editor of its research group, a Contributor for an
+ * the project's owner (not what others entered while the project is in
+ * someone else's research group), an Editor of its research group, a Contributor for an
  * experiment they entered, and site admins.
  */
 
@@ -67,7 +68,7 @@ if (!$found['can_delete']) {
     http_response_code(403);
     echo json_encode(['error' => $found['access']['role'] === 'contributor'
         ? 'As a Contributor you can delete only the experiments you entered.'
-        : 'You do not have permission to delete this experiment.']);
+        : ($found['delete_refusal'] !== '' ? $found['delete_refusal'] : 'You do not have permission to delete this experiment.')]);
     exit;
 }
 $row = $found['experiment'];

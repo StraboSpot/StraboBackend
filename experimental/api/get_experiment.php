@@ -105,7 +105,11 @@ $experiment->owner_pkey = (int)$row->userpkey;
 // Permission flags
 $experiment->is_owner = $access['is_owner'];
 $experiment->can_edit = exp_access_can_edit_experiment($access, $row, $userpkey);
-$experiment->can_delete = $experiment->can_edit;
+$experiment->can_delete = $experiment->can_edit
+    && exp_access_delete_refusal($db, $userpkey, (object)array('userpkey' => $access['owner_pkey'], 'uuid' => $row->project_uuid), $row) === '';
+// What the project was copied from, when it is a research group's copy
+require_once(__DIR__ . '/../lib/ExpProjectCopy.php');
+$experiment->project_origin = ExpProjectCopy::origin($db, $row->project_uuid);
 $experiment->role = $access['role'];
 $experiment->group = $access['group'];
 // Linking to an existing sample picks from the samples of the project's

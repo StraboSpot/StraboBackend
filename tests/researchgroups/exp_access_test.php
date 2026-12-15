@@ -97,6 +97,9 @@ function expBody($id, $sampleName = '') {
 }
 function cleanup() {
 	global $db, $PREFIX, $U;
+	// Groups first: a project in a group cannot be deleted
+	$db->prepare_query("DELETE FROM strabogroups.project_copies WHERE group_id IN (SELECT id FROM strabogroups.groups WHERE name LIKE $1)", array($PREFIX . '%'));
+	$db->prepare_query("DELETE FROM strabogroups.groups WHERE name LIKE $1", array($PREFIX . '%'));
 	// Projects through the site's own delete, so samples and search rows go too
 	foreach ((array)$db->get_results_prepared("SELECT pkey, userpkey FROM straboexp.project WHERE name LIKE $1", array($PREFIX . '%')) as $p) {
 		foreach ($U as $u) {
@@ -107,7 +110,6 @@ function cleanup() {
 	}
 	$db->prepare_query("DELETE FROM straboexp.versions WHERE projectname LIKE $1", array($PREFIX . '%'));
 	$db->prepare_query("DELETE FROM straboexp.project WHERE name LIKE $1", array($PREFIX . '%'));
-	$db->prepare_query("DELETE FROM strabogroups.groups WHERE name LIKE $1", array($PREFIX . '%'));
 }
 
 $db->get_var('SELECT 1');
@@ -216,7 +218,7 @@ try {
 		}
 		$canChange = in_array($who, array('owner', 'manager', 'editor'), true);
 		check("$who reads the project: role, flags", $p['code'] === 200 && $p['json']['name'] === $projName
-			&& $p['json']['is_owner'] === ($who === 'owner') && $p['json']['can_edit'] === ($who === 'owner') && $p['json']['can_delete'] === ($who === 'owner')
+			&& $p['json']['is_owner'] === ($who === 'owner') && $p['json']['can_edit'] === ($who === 'owner') && $p['json']['can_delete'] === false
 			&& $p['json']['can_add_experiment'] === ($who !== 'viewer')
 			&& $p['json']['role'] === ($who === 'owner' ? 'owner' : $expect[$who])
 			&& count($p['json']['experiments']) === 1 && $p['json']['experiments'][0]['can_edit'] === $canChange, substr($p['body'], 0, 300));
@@ -513,7 +515,7 @@ try {
 	check('the group page lists the projects, with the owner\'s level table and the add form', strpos($body, '<h3>Projects <small>2</small></h3>') !== false
 		&& strpos($body, htmlspecialchars($projName)) !== false && strpos($body, "Manager project $run") !== false
 		&& strpos($body, 'Who can do what in this project') !== false && strpos($body, 'Add to Group') !== false
-		&& strpos($body, htmlspecialchars("{$PREFIX}Private $run")) !== false && substr_count($body, 'Take Out of Group</button>') === 2);
+		&& strpos($body, htmlspecialchars("{$PREFIX}Private $run")) !== false && substr_count($body, 'Take Out of Group</button>') === 1 && substr_count($body, 'Take Out, Keep a Copy</button>') === 1);
 	check('as cards, each built the same: kind and counts, owner and my role, the experiments saved last with who saved them, Overview and Add Experiment', substr_count($body, 'class="rgCard"') === 2
 		&& substr_count($body, 'class="rgCardHead"') === 2 && substr_count($body, '<div class="rgSub">Recently saved</div>') === 2
 		&& strpos($body, '<span class="rgLabel">Your role</span>Owner') !== false && strpos($body, '<span class="rgLabel">Your role</span>Editor') !== false
@@ -624,7 +626,7 @@ try {
 		return $ok;
 	})());
 	RgGroups::leave($rg, $P['manager'], $G);
-	check('a manager who leaves takes their project along', page('GET', "$API/get_project.php?id=$MPROJ", $S['editor'])['code'] === 404
+	check('a manager who leaves takes their project along (the group\'s copy: project_copy_test.php)', page('GET', "$API/get_project.php?id=$MPROJ", $S['editor'])['code'] === 404
 		&& page('GET', "$API/get_project.php?id=$PROJ", $S['manager'])['code'] === 404
 		&& page('GET', "$API/get_project.php?id=$MPROJ", $S['manager'])['json']['is_owner'] === true);
 	RgGroups::delete($rg, $P['owner'], $G);
@@ -642,7 +644,10 @@ try {
 			array('project_pkey' => $PROJ, 'experiment_id' => 'x', 'data' => expBody('x')))['code'] === 403);
 	page('GET', "$API/project_public.php?projectid=$PROJ&state=private", $S['owner']);
 	$r = page('POST', "$API/delete_project.php?id=$PROJ", $S['owner']);
-	check('the owner deletes the project: it leaves its group', $r['code'] === 200
+	check('its owner cannot delete it while it is in a group', $r['code'] === 409 && strpos($r['json']['error'], 'Take it out of the group first') !== false);
+	RgProjects::remove($rg, $P['owner'], $G2, (int)$db->get_var_prepared("SELECT id FROM strabogroups.projects WHERE project_id = $1", array($PUUID)));
+	$r = page('POST', "$API/delete_project.php?id=$PROJ", $S['owner']);
+	check('taken out, they delete it', $r['code'] === 200
 		&& (int)$db->get_var_prepared("SELECT count(*) FROM strabogroups.projects WHERE project_id = $1", array($PUUID)) === 0);
 
 } finally {

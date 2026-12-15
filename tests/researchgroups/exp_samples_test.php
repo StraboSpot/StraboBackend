@@ -56,6 +56,7 @@ function page($method, $path, $sid, $json = null) {
 }
 function cleanup() {
 	global $db, $PREFIX, $U;
+	$db->prepare_query("DELETE FROM strabogroups.groups WHERE name LIKE $1", array($PREFIX . '%'));
 	foreach ((array)$db->get_results_prepared("SELECT pkey, userpkey FROM straboexp.project WHERE name LIKE $1", array($PREFIX . '%')) as $p) {
 		foreach ($U as $u) {
 			if ($u['pkey'] === (int)$p->userpkey) {
@@ -65,7 +66,6 @@ function cleanup() {
 	}
 	$db->prepare_query("DELETE FROM straboexp.versions WHERE projectname LIKE $1", array($PREFIX . '%'));
 	$db->prepare_query("DELETE FROM straboexp.project WHERE name LIKE $1", array($PREFIX . '%'));
-	$db->prepare_query("DELETE FROM strabogroups.groups WHERE name LIKE $1", array($PREFIX . '%'));
 	$db->get_var("DELETE FROM straboexp.collaborators c WHERE NOT EXISTS (SELECT 1 FROM straboexp.project p WHERE p.uuid = c.project_uuid)");
 	$db->prepare_query("DELETE FROM strabosamples.samples WHERE name LIKE $1", array($PREFIX . '%'));
 	$db->prepare_query("DELETE FROM strabosearch.item_hit WHERE item_type = 'sample' AND sample_name LIKE $1", array($PREFIX . '%'));

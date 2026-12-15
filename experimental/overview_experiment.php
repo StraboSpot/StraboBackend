@@ -164,6 +164,9 @@ include("includes/mheader.php");
                     <h2><?php echo h($title); ?></h2>
                     <?php if ($project_name !== 'N/A') { ?>
                         <p style="color:#6c757d;">Project: <?php echo h($project_name); ?></p>
+                        <?php require_once(__DIR__ . '/lib/ExpProjectCopy.php'); $origin = ExpProjectCopy::origin($db, $row->project_uuid); if ($origin !== '') { ?>
+                            <p style="color:#6c757d;"><?php echo h($origin); ?></p>
+                        <?php } ?>
                     <?php } ?>
                     <?php if (!empty($json_data->experiment->id)) { ?>
                         <p style="color:#6c757d;">ID: <?php echo h($json_data->experiment->id); ?></p>

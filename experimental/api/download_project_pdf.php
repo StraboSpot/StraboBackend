@@ -128,6 +128,12 @@ try {
     $pdf->SetFont('DejaVu', '', 12);
     $pdf->SetTextColor(108, 117, 125);
     $pdf->Cell(0, 8, 'StraboExperimental Project Report', 0, 1, 'C');
+    require_once(__DIR__ . '/../lib/ExpProjectCopy.php');
+    $origin = ExpProjectCopy::origin($db, $row->uuid);
+    if ($origin !== '') {
+        $pdf->SetFont('DejaVu', '', 10);
+        $pdf->MultiCell(0, 6, $origin, 0, 'C');
+    }
     $pdf->Ln(10);
 
     // Project metadata

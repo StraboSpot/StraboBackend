@@ -124,8 +124,8 @@ function exp_access_entered_by($erow) {
 /**
  * The experiment (by pkey) with the caller's access: array('experiment' =>
  * row (e.*, plus project_name), 'project' => project row, 'access' =>
- * project access, 'can_read', 'can_edit', 'can_delete'). Null when there is
- * no such experiment.
+ * project access, 'can_read', 'can_edit', 'can_delete', 'delete_refusal'
+ * (exp_access_delete_refusal)). Null when there is no such experiment.
  */
 function exp_access_experiment($db, $caller, $experimentPkey, $isAdmin = false) {
     $erow = $db->get_row_prepared("SELECT * FROM straboexp.experiment WHERE pkey = $1", array((int)$experimentPkey));
@@ -138,14 +138,43 @@ function exp_access_experiment($db, $caller, $experimentPkey, $isAdmin = false) 
     }
     $erow->project_name = $p['project']->name;
     $canEdit = exp_access_can_edit_experiment($p['access'], $erow, $caller);
+    $refusal = exp_access_delete_refusal($db, $caller, $p['project'], $erow);
     return array(
         'experiment' => $erow,
         'project'    => $p['project'],
         'access'     => $p['access'],
         'can_read'   => $p['access']['can_read'],
         'can_edit'   => $canEdit,
-        'can_delete' => $canEdit,
+        'can_delete' => $canEdit && $refusal === '',
+        'delete_refusal' => $refusal,
     );
+}
+
+/**
+ * While a member's project is in a research group, its owner does not delete
+ * what others entered: the group keeps a copy of the project when it leaves,
+ * and that work must still be in it. The group's owner (or an Editor of the
+ * group) deletes such an experiment. Answers what to tell the project's
+ * owner, '' when nothing stands in the way. $prow and $erow are rows of
+ * straboexp.project and straboexp.experiment.
+ */
+function exp_access_delete_refusal($db, $caller, $prow, $erow) {
+    if ((int)$prow->userpkey !== (int)$caller || exp_access_entered_by($erow) === (int)$caller) {
+        return '';
+    }
+    $group = exp_access_others_group($db, $caller, $prow->uuid);
+    if ($group === null) {
+        return '';
+    }
+    $who = exp_access_person($db, exp_access_entered_by($erow));
+    return 'This experiment was entered by ' . ($who !== '' ? $who : 'someone else') . '. While the project is in the research group "'
+        . $group['name'] . '", ask the group\'s owner, ' . exp_access_person($db, $group['owner_pkey']) . ', to delete it.';
+}
+
+/** The research group this project is in, when someone other than $caller owns that group; else null. */
+function exp_access_others_group($db, $caller, $uuid) {
+    $group = RgProjects::groupOf(exp_access_db($db), 'experimental', $uuid);
+    return $group !== null && $group['owner_pkey'] !== (int)$caller ? $group : null;
 }
 
 /**

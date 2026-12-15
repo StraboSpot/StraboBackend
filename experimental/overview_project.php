@@ -353,6 +353,9 @@ include("includes/mheader.php");
                 <div style="text-align:center;margin-bottom:2em;">
                     <h2><?php echo h($project_name); ?></h2>
                     <p style="color:#6c757d;">StraboExperimental Project Report</p>
+                    <?php require_once(__DIR__ . '/lib/ExpProjectCopy.php'); $origin = ExpProjectCopy::origin($db, $row->uuid); if ($origin !== '') { ?>
+                        <p style="color:#6c757d;"><?php echo h($origin); ?></p>
+                    <?php } ?>
                 </div>
 
                 <?php if (!empty($row->notes)) { ?>

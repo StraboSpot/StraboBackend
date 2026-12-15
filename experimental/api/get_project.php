@@ -90,7 +90,10 @@ $project->modified_timestamp = (int)$row->modified_timestamp;
 $project->is_owner = $access['is_owner'];
 $project->owner_pkey = $access['owner_pkey'];
 $project->can_edit = $access['can_manage'];
-$project->can_delete = $access['can_manage'];
+$project->can_delete = $access['can_manage'] && RgProjects::groupOf(exp_access_db($db), 'experimental', $row->uuid) === null;
+// What it was copied from, when it is a research group's copy
+require_once(__DIR__ . '/../lib/ExpProjectCopy.php');
+$project->origin = ExpProjectCopy::origin($db, $row->uuid);
 $project->can_add_experiment = $access['can_add'];
 $project->role = $access['role'];
 $project->group = $access['group'];
@@ -121,7 +124,7 @@ foreach ($exp_rows as $exp_row) {
     $exp->modified_date = $exp_row->modified_date;
     $exp->modified_timestamp = (int)$exp_row->modified_timestamp;
     $exp->can_edit = exp_access_can_edit_experiment($access, $exp_row, $userpkey);
-    $exp->can_delete = $exp->can_edit;
+    $exp->can_delete = $exp->can_edit && exp_access_delete_refusal($db, $userpkey, $row, $exp_row) === '';
     if (($access['role'] !== null && !$access['is_owner']) || !empty($exp_row->created_by)) {
         $exp->entered_by = exp_access_person($db, exp_access_entered_by($exp_row));
     }

@@ -50,11 +50,16 @@ $projects = RgProjects::listing($rgdb, $g, $me);
 $mayAdd = RgProjects::mayAdd($g['role']);
 $addable = $mayAdd ? RgProjects::addable($rgdb, $me, 'experimental') : array();
 $differs = $manages ? RgProjects::exceptionCounts($rgdb, $gid) : array();
-// How many of the group's projects each person owns (they leave the group with them)
+// What happens to the projects a person added when they leave or are removed
 $owned = array_count_values(array_map(function ($pr) { return (int)$pr['owner']['pkey']; }, $projects));
-$withThem = function ($pkey, $whose) use ($owned) {
+$withThem = function ($pkey, $you) use ($owned) {
 	$n = isset($owned[$pkey]) ? $owned[$pkey] : 0;
-	return $n === 0 ? '' : ' ' . ($n === 1 ? 'The project ' : "The $n projects ") . $whose . ' added ' . ($n === 1 ? 'leaves' : 'leave') . ' the group too.';
+	if ($n === 0) {
+		return '';
+	}
+	$one = $n === 1;
+	return ' The group keeps a copy of the ' . ($one ? 'project' : "$n projects") . ($you ? ' you' : ' they') . ' added, owned by the group\'s owner. '
+		. ($you ? 'You keep your ' : 'They keep their ') . ($one ? 'original.' : 'originals.');
 };
 // Members whose level can be set on one project
 $levelMembers = array();
@@ -117,6 +122,12 @@ include 'includes/mheader.php';
 .rgCardHead .rgWhat { color:rgba(255,255,255,0.62); }
 .rgCardBtns { margin-left:auto; display:flex; flex-wrap:wrap; gap:0.5em; align-items:center; }
 .rgCardName { margin:0.7em 0 0.25em 0; font-size:1.25em; line-height:1.3; overflow-wrap:anywhere; }
+.rgCopy { display:inline-block; margin-left:0.4em; padding:0.1em 0.7em; border:1px solid rgba(255,255,255,0.45); border-radius:999px; color:rgba(255,255,255,0.8); font-size:0.6em; letter-spacing:0.04em; vertical-align:middle; white-space:nowrap; }
+.rgTakeOut { flex:0 1 auto; max-width:100%; min-width:0; margin-left:auto; }
+.rgTakeOut summary { cursor:pointer; line-height:2.2; font-size:0.95em; }
+.rgTakeOut .rgForm { max-width:24em; margin-top:0.5em; }
+.rgTakeOut .rgHelp { margin:0 0 0.7em 0; line-height:1.5; }
+.rgTakeOut .button { margin:0 0.4em 0.5em 0; }
 .rgFields { color:rgba(255,255,255,0.88); font-size:0.92em; line-height:1.55; }
 .rgFields .rgLabel { color:rgba(255,255,255,0.55); margin-right:0.4em; font-weight:600; }
 .rgFields .rgField { margin-right:1.6em; white-space:nowrap; }
@@ -204,7 +215,10 @@ include 'includes/mheader.php';
 							<a class="button primary small" href="<?php echo $overview?>" target="_blank" rel="noopener">Overview</a>
 						</span>
 					</div>
-					<h4 class="rgCardName"><a href="<?php echo $overview?>" target="_blank" rel="noopener"><?php echo htmlspecialchars($pr['name'])?></a></h4>
+					<h4 class="rgCardName"><a href="<?php echo $overview?>" target="_blank" rel="noopener"><?php echo htmlspecialchars($pr['name'])?></a><?php if ($pr['origin'] !== '') { ?> <span class="rgCopy">Group Copy</span><?php } ?></h4>
+<?php if ($pr['origin'] !== '') { ?>
+					<div class="rgNote"><?php echo htmlspecialchars($pr['origin'])?></div>
+<?php } ?>
 					<div class="rgFields">
 						<span class="rgField"><span class="rgLabel">Owner</span><?php echo htmlspecialchars($pr['mine'] ? 'You' : $pr['owner']['name'])?></span>
 						<span class="rgField"><span class="rgLabel">Your role</span><?php echo $pr['mine'] ? 'Owner' : $myLevelText[$pr['myLevel']]?></span>
@@ -251,12 +265,29 @@ include 'includes/mheader.php';
 						</details>
 <?php } ?>
 <?php if ($pr['canRemove']) { ?>
-						<form method="post" action="/research_group_action" class="rgForm" onsubmit="return confirm('Take this project out of the group? The members lose access to it. The project itself is not changed.')">
+<?php if ($pr['mine'] || (int)$pr['owner']['pkey'] === (int)$g['owner_pkey']) {
+	$ask = 'Take this project out of the group? The members lose access to it. The project itself is not changed.'
+		. ($pr['othersWorked'] ? ' Others in the group have worked in it, so the group keeps a copy, owned by the group\'s owner.' : '');
+?>
+						<form method="post" action="/research_group_action" class="rgForm" onsubmit="return confirm(<?php echo htmlspecialchars(json_encode($ask))?>)">
 							<?php echo rg_form_fields($gid, $csrf)?>
 							<input type="hidden" name="action" value="remove_project">
 							<input type="hidden" name="gpid" value="<?php echo $pr['id']?>">
-							<button type="submit" class="button small" title="The members lose access to it. The project itself is not changed.">Take Out of Group</button>
+							<button type="submit" class="button small">Take Out of Group</button>
 						</form>
+<?php } else { /* someone else's project: the group's owner chooses */ ?>
+						<details class="rgTakeOut">
+							<summary>Take out of group...</summary>
+							<form method="post" action="/research_group_action" class="rgForm">
+								<?php echo rg_form_fields($gid, $csrf)?>
+								<input type="hidden" name="action" value="remove_project">
+								<input type="hidden" name="gpid" value="<?php echo $pr['id']?>">
+								<p class="rgHelp"><?php echo htmlspecialchars($pr['owner']['name'])?> keeps the original, and the group loses access to it. With a copy, the group goes on working in a project that you own.</p>
+								<button type="submit" name="keep" value="1" class="button primary small">Take Out, Keep a Copy</button>
+								<button type="submit" name="keep" value="0" class="button small">Take Out, No Copy</button>
+							</form>
+						</details>
+<?php } ?>
 <?php } ?>
 					</div>
 <?php } ?>
@@ -363,7 +394,7 @@ include 'includes/mheader.php';
 <?php
 	$removeLabel = $m['state'] === 'active' ? 'Remove' : ($m['state'] === 'invited' ? 'Withdraw' : 'Clear');
 	$removeAsk = $m['state'] === 'active'
-		? 'Remove this person from the group? They lose access to the group\'s projects. What they entered stays.' . $withThem($pkey, 'they')
+		? 'Remove this person from the group? They lose access to the group\'s projects. What they entered stays.' . $withThem($pkey, false)
 		: ($m['state'] === 'invited' ? 'Withdraw this invitation?' : 'Clear this declined invitation from the list?');
 ?>
 									<form method="post" action="/research_group_action" class="rgForm" onsubmit="return confirm(<?php echo htmlspecialchars(json_encode($removeAsk))?>)">
@@ -430,13 +461,13 @@ include 'includes/mheader.php';
 			<div class="rgActions rgEnd">
 				<a href="/my_research_groups" class="button primary small">Back to My Research Groups</a>
 <?php if ($isOwner) { ?>
-				<form method="post" action="/research_group_action" class="rgForm" onsubmit="return confirm('Delete this research group? Its members lose access to each other\'s projects. The projects themselves are not deleted.')">
+				<form method="post" action="/research_group_action" class="rgForm" onsubmit="return confirm('Delete this research group? Its members lose access to each other\'s projects. Every project stays with its owner, and no copies are made.')">
 					<?php echo rg_form_fields($gid, $csrf)?>
 					<input type="hidden" name="action" value="delete">
 					<button type="submit" class="button small">Delete Group</button>
 				</form>
 <?php } else { ?>
-				<form method="post" action="/research_group_action" class="rgForm" onsubmit="return confirm(<?php echo htmlspecialchars(json_encode('Leave this research group? You lose access to its projects. What you entered stays.' . $withThem($me, 'you')))?>)">
+				<form method="post" action="/research_group_action" class="rgForm" onsubmit="return confirm(<?php echo htmlspecialchars(json_encode('Leave this research group? You lose access to its projects. What you entered stays.' . $withThem($me, true)))?>)">
 					<?php echo rg_form_fields($gid, $csrf)?>
 					<input type="hidden" name="action" value="leave">
 					<button type="submit" class="button small">Leave Group</button>

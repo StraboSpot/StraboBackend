@@ -187,3 +187,33 @@ BEGIN
 		ALTER TABLE straboexp.sample ALTER COLUMN strabo_id TYPE text USING strabo_id::text;
 	END IF;
 END $$;
+
+-- The group keeps a copy of a member's project when it leaves the group
+-- (12-15; experimental/lib/ExpProjectCopy.php). One row per copy: what it was
+-- copied from and why. No foreign key to the projects: the original may be
+-- deleted later, and the copy still says where it came from.
+CREATE TABLE IF NOT EXISTS strabogroups.project_copies (
+	id                serial PRIMARY KEY,
+	app               varchar NOT NULL,
+	source_project_id varchar NOT NULL,
+	source_owner      integer NOT NULL REFERENCES public.users(pkey),
+	copy_project_id   varchar NOT NULL,
+	copy_owner        integer NOT NULL REFERENCES public.users(pkey),
+	group_id          integer REFERENCES strabogroups.groups(id) ON DELETE SET NULL,
+	-- left, removed, account = the member's account was closed, taken_out = by
+	-- the project's owner, released = by the group's owner
+	reason            varchar NOT NULL,
+	made_by           integer REFERENCES public.users(pkey),
+	made_at           timestamptz NOT NULL DEFAULT now(),
+	CONSTRAINT project_copies_copy_key UNIQUE (app, copy_project_id),
+	CONSTRAINT project_copies_reason_check CHECK (reason IN ('left', 'removed', 'account', 'taken_out', 'released'))
+);
+CREATE INDEX IF NOT EXISTS project_copies_source ON strabogroups.project_copies (app, source_project_id);
+
+-- Has someone other than the project's owner worked in it while it was in the
+-- group? Then the group keeps a copy when its owner takes it out.
+ALTER TABLE strabogroups.projects
+	ADD COLUMN IF NOT EXISTS others_worked boolean NOT NULL DEFAULT false;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON strabogroups.project_copies TO strabodbuser;
+GRANT USAGE, SELECT ON SEQUENCE strabogroups.project_copies_id_seq TO strabodbuser;

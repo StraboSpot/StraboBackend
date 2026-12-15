@@ -81,6 +81,20 @@ if($_POST['accountsubmit'] != ""){
 	}else{
 
 		$pkey = (int)$row->pkey;
+
+		// Closing the account counts as leaving every research group: each group
+		// keeps a copy of the projects this person added. Refused while they own a group.
+		require_once(__DIR__ . '/researchgroups/lib/RgGroups.php');
+		try {
+			RgGroups::closeAccount(new MsDb($db), $pkey, $copies);
+			if(count($copies) > 0) ExpProjectCopy::finish($db, $copies);
+		} catch (RgError $e) {
+			$error = htmlspecialchars($e->getMessage());
+		}
+	}
+
+	if($error == ""){
+
 		$db->prepare_query("UPDATE users SET deleted = true WHERE pkey = $1", array($pkey));
 
 		//Delete user from MailChimp

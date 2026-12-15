@@ -39,6 +39,10 @@ async function saveError(response, fallback) {
       err.deleted = response.status === 410
       err.body = body
     }
+    if (body && body.moved) {
+      // The project left the research group, which has a copy of it
+      err.moved = body.error
+    }
   } catch (e) {
     // not JSON: keep the fallback
   }
@@ -127,7 +131,7 @@ export const projectService = {
       if (response.status === 401) {
         window.location.href = '/login?redirect=' + encodeURIComponent(window.location.pathname)
       }
-      throw new Error('Failed to delete project')
+      throw await saveError(response, 'Failed to delete project')
     }
     return response.json()
   },
@@ -209,7 +213,7 @@ export const experimentService = {
         // Gone, or no longer mine to open: trying again does not help
         err.refused = true
         err.gone = true
-        err.message = 'This experiment is no longer available to you: it or its project was deleted, an earlier version of the project was restored, or your access changed. Your changes could not be saved. Download your version to keep it.'
+        err.message = err.moved || 'This experiment is no longer available to you: it or its project was deleted, an earlier version of the project was restored, or your access changed. Your changes could not be saved. Download your version to keep it.'
       }
       throw err
     }
@@ -251,7 +255,7 @@ export const experimentService = {
       if (response.status === 401) {
         window.location.href = '/login?redirect=' + encodeURIComponent(window.location.pathname)
       }
-      throw new Error('Failed to delete experiment')
+      throw await saveError(response, 'Failed to delete experiment')
     }
     return response.json()
   },

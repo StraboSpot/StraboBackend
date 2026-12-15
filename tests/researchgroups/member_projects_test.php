@@ -58,6 +58,7 @@ function page($method, $path, $sid, $json = null, $form = null) {
 }
 function cleanup() {
 	global $db, $PREFIX, $U;
+	$db->prepare_query("DELETE FROM strabogroups.groups WHERE name LIKE $1", array($PREFIX . '%'));
 	foreach ((array)$db->get_results_prepared("SELECT pkey, userpkey FROM straboexp.project WHERE name LIKE $1", array($PREFIX . '%')) as $p) {
 		foreach ($U as $u) {
 			if ($u['pkey'] === (int)$p->userpkey) {
@@ -67,7 +68,6 @@ function cleanup() {
 	}
 	$db->prepare_query("DELETE FROM straboexp.versions WHERE projectname LIKE $1", array($PREFIX . '%'));
 	$db->prepare_query("DELETE FROM straboexp.project WHERE name LIKE $1", array($PREFIX . '%'));
-	$db->prepare_query("DELETE FROM strabogroups.groups WHERE name LIKE $1", array($PREFIX . '%'));
 	$db->get_var("DELETE FROM straboexp.collaborators c WHERE NOT EXISTS (SELECT 1 FROM straboexp.project p WHERE p.uuid = c.project_uuid)");
 	$db->prepare_query("DELETE FROM strabosamples.samples WHERE name LIKE $1", array($PREFIX . '%'));
 	$db->prepare_query("DELETE FROM strabosearch.item_hit WHERE item_type = 'sample' AND sample_name LIKE $1", array($PREFIX . '%'));
@@ -184,7 +184,7 @@ try {
 	check('each without the project\'s own owner', strpos($b, "aria-label=\"What Ana Ruiz can do in {$PREFIX}contributor project $run\"") === false && strpos($b, "aria-label=\"What Ana Ruiz can do in {$PREFIX}editor project $run\"") !== false);
 	$b = page('GET', "/research_group?g=$gid", $S['contributor'])['body'];
 	check('a contributor has them on their own, and can take it out', substr_count($b, 'Who can do what in this project') === 1 && substr_count($b, 'Take Out of Group</button>') === 1 && strpos($b, 'You and the group\'s owner can set these.') !== false);
-	check('leaving warns about the project', strpos($b, 'The project you added leaves the group too.') !== false && strpos(page('GET', "/research_group?g=$gid", $S['viewer'])['body'], 'leaves the group too') === false);
+	check('leaving warns about the project', strpos($b, 'The group keeps a copy of the project you added, owned by the group') !== false && strpos(page('GET', "/research_group?g=$gid", $S['viewer'])['body'], 'keeps a copy of the project you added') === false);
 	$r = $post('owner', array('action' => 'access', 'gpid' => $gC, 'pkey' => $P['viewer'], 'access' => 'editor', 'ajax' => '1'));
 	check('the picker answers who set it', $r['json']['ok'] === true && $r['json']['note'] === "Set by you, $today" && $r['json']['setHere'] === 1, $r['body']);
 

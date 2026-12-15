@@ -322,9 +322,11 @@ class RgGroups {
 
 	/**
 	 * Remove a member, withdraw an invitation, or clear a declined one.
-	 * Answers the state the person was in.
+	 * Answers the state the person was in. $copies gets the copies the group
+	 * keeps of their projects; pass it to ExpProjectCopy::finish().
 	 */
-	public static function remove($db, $me, $gid, $pkey) {
+	public static function remove($db, $me, $gid, $pkey, &$copies = null) {
+		$copies = array();
 		$db->begin();
 		try {
 			$g = self::group($db, $gid, $me, true);
@@ -333,29 +335,68 @@ class RgGroups {
 				throw new RgError('not_found', 'That person is not in this group.');
 			}
 			self::needReach($g['role'], $row['role']);
-			self::takeOut($db, $g['id'], (int)$pkey, 'removed', $me);
+			$made = self::takeOut($db, $g, (int)$pkey, 'removed', $me);
 			$db->commit();
 		} catch (Exception $e) {
 			$db->rollback();
-			throw $e;
+			throw RgProjects::told($e);
 		}
+		$copies = $made;
 		return $row['state'];
 	}
 
-	/** Leave a group (anyone but the owner). */
-	public static function leave($db, $me, $gid) {
+	/** Leave a group (anyone but the owner). $copies as for remove(). */
+	public static function leave($db, $me, $gid, &$copies = null) {
+		$copies = array();
 		$db->begin();
 		try {
 			$g = self::group($db, $gid, $me, true);
 			if ($g['role'] === 'owner') {
 				throw new RgError('owner', 'The owner cannot leave the group. Delete the group if it is no longer needed.');
 			}
-			self::takeOut($db, $g['id'], (int)$me, 'left', null);
+			$made = self::takeOut($db, $g, (int)$me, 'left', null);
 			$db->commit();
 		} catch (Exception $e) {
 			$db->rollback();
-			throw $e;
+			throw RgProjects::told($e);
 		}
+		$copies = $made;
+	}
+
+	/**
+	 * $me closes their StraboSpot account: they leave every group, all in one
+	 * step, and waiting invitations are withdrawn. Refused ('owner') while
+	 * they own a group: it would be left with nobody in charge. $copies as
+	 * for remove(). Call before the account itself is marked deleted.
+	 */
+	public static function closeAccount($db, $me, &$copies = null) {
+		$copies = array();
+		$made = array();
+		$db->begin();
+		try {
+			$owned = array_column($db->rows(
+				"SELECT g.name FROM strabogroups.members m JOIN strabogroups.groups g ON g.id = m.group_id AND g.deleted_at IS NULL
+				  WHERE m.user_pkey = $1 AND m.role = 'owner' AND m.state = 'active' ORDER BY lower(g.name)", array((int)$me)), 'name');
+			if (count($owned) > 0) {
+				throw new RgError('owner', 'You own ' . (count($owned) === 1 ? 'the research group "' . $owned[0] . '"' : 'the research groups "' . implode('", "', $owned) . '"')
+					. '. Delete ' . (count($owned) === 1 ? 'it' : 'them') . ' first (on My Research Groups), then delete your account.');
+			}
+			foreach ($db->rows(
+				"SELECT m.group_id, m.state FROM strabogroups.members m JOIN strabogroups.groups g ON g.id = m.group_id AND g.deleted_at IS NULL
+				  WHERE m.user_pkey = $1 AND m.state IN ('active', 'invited') ORDER BY m.group_id", array((int)$me)) as $r) {
+				if ($r['state'] === 'active') {
+					$made = array_merge($made, self::takeOut($db, self::group($db, (int)$r['group_id'], $me, true), (int)$me, 'left', null, 'account'));
+				} else {
+					$db->q("UPDATE strabogroups.members SET state = 'declined', responded_at = now(), invite_token = NULL WHERE group_id = $1 AND user_pkey = $2",
+						array($r['group_id'], (int)$me));
+				}
+			}
+			$db->commit();
+		} catch (Exception $e) {
+			$db->rollback();
+			throw RgProjects::told($e);
+		}
+		$copies = $made;
 	}
 
 	// ----------------------------------------------------------------- rules
@@ -411,20 +452,23 @@ class RgGroups {
 	}
 
 	/**
-	 * End someone's membership. Projects they added leave the group with
-	 * them (they are theirs), and their per-project levels are cleared.
+	 * End someone's membership ($g from self::group). Projects they added
+	 * leave the group with them (they are theirs) and the group keeps a copy
+	 * of each; their per-project levels are cleared. Answers the copies.
 	 */
-	private static function takeOut($db, $gid, $pkey, $state, $by) {
+	private static function takeOut($db, $g, $pkey, $state, $by, $how = null) {
+		$gid = $g['id'];
 		$db->q(
 			"UPDATE strabogroups.members
 			    SET state = $3, removed_at = now(), removed_by = $4, invite_token = NULL
 			  WHERE group_id = $1 AND user_pkey = $2",
 			array($gid, $pkey, $state, $by));
-		$db->q("DELETE FROM strabogroups.projects WHERE group_id = $1 AND added_by = $2", array($gid, $pkey));
+		$copies = RgProjects::leaveWith($db, $g, $pkey, $how === null ? $state : $how, $by === null ? $pkey : $by);
 		$db->q(
 			"DELETE FROM strabogroups.project_access a USING strabogroups.projects p
 			  WHERE a.group_project_id = p.id AND p.group_id = $1 AND a.user_pkey = $2",
 			array($gid, $pkey));
+		return $copies;
 	}
 
 	private static function memberRow($db, $gid, $pkey) {
@@ -531,3 +575,5 @@ class RgGroups {
 		}
 	}
 }
+
+require_once __DIR__ . '/RgProjects.php'; // each needs the other

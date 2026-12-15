@@ -12,7 +12,14 @@
  *                  (experimental/lib/ExpCollab.php) cannot be added, and one in
  *                  a group cannot be shared that way.
  *                - The project's owner takes it out again; so does the
- *                  group's owner.
+ *                  group's owner. A member who leaves takes theirs along.
+ *                - The group may keep a copy, owned by the group's owner, in
+ *                  the project's place (experimental/lib/ExpProjectCopy.php):
+ *                  always when the member leaves, is removed or closes their
+ *                  account; when they take the project out but stay, only if
+ *                  someone else worked in it; when the group's owner takes it
+ *                  out, as that person chooses. Never of the group owner's
+ *                  own project, and not when the group is deleted.
  *                - Every active member has a level in each project: their
  *                  role in the group (owner and managers count as editor),
  *                  unless the project's owner or the group's owner set a
@@ -90,14 +97,16 @@ class RgProjects {
 		return $out;
 	}
 
-	/** The group a project sits in (id, name), or null. For the project's own pages. */
+	/** The group a project sits in (id, name, owner_pkey), or null. For the project's own pages. */
 	public static function groupOf($db, $app, $projectId) {
 		$g = $db->row(
-			"SELECT g.id, g.name FROM strabogroups.projects gp
+			"SELECT g.id, g.name,
+			        (SELECT o.user_pkey FROM strabogroups.members o WHERE o.group_id = g.id AND o.role = 'owner' AND o.state = 'active') AS owner_pkey
+			   FROM strabogroups.projects gp
 			   JOIN strabogroups.groups g ON g.id = gp.group_id AND g.deleted_at IS NULL
 			  WHERE gp.app = $1 AND gp.project_id = $2",
 			array($app, (string)$projectId));
-		return $g === null ? null : array('id' => (int)$g['id'], 'name' => $g['name']);
+		return $g === null ? null : array('id' => (int)$g['id'], 'name' => $g['name'], 'owner_pkey' => (int)$g['owner_pkey']);
 	}
 
 	// ------------------------------------------------------- add and remove
@@ -170,8 +179,14 @@ class RgProjects {
 		return $p['name'];
 	}
 
-	/** Take a project out of the group (its owner, or the group's owner); answers its name. */
-	public static function remove($db, $me, $gid, $groupProjectId) {
+	/**
+	 * Take a project out of the group (its owner, or the group's owner);
+	 * answers its name. $keepCopy is the group owner's choice about someone
+	 * else's project. $copies gets the copy that was made, if one was; pass
+	 * it to ExpProjectCopy::finish().
+	 */
+	public static function remove($db, $me, $gid, $groupProjectId, $keepCopy = false, &$copies = null) {
+		$copies = array();
 		$db->begin();
 		try {
 			$g = RgGroups::group($db, $gid, $me, true);
@@ -179,13 +194,83 @@ class RgProjects {
 			if ($gp['owner_pkey'] !== (int)$me && $g['role'] !== 'owner') {
 				throw new RgError('forbidden', 'Only the project\'s owner and the group\'s owner can take a project out of the group.');
 			}
-			$db->q("DELETE FROM strabogroups.projects WHERE id = $1", array($gp['id']));
+			if ($gp['owner_pkey'] === $g['owner_pkey']) {
+				$copy = false;
+			} elseif ($gp['owner_pkey'] === (int)$me) {
+				$copy = self::othersWorked($db, $gp['project_id']);
+			} else {
+				$copy = (bool)$keepCopy;
+			}
+			$made = self::takeAway($db, $gp, $g, $copy, $gp['owner_pkey'] === (int)$me ? 'taken_out' : 'released', $me);
 			$db->commit();
 		} catch (Exception $e) {
 			$db->rollback();
-			throw $e;
+			throw self::told($e);
 		}
+		$copies = $made === null ? array() : array($made);
 		return $gp['name'];
+	}
+
+	/**
+	 * The projects of $owner leave the group with them, and the group keeps a
+	 * copy of each. $how: left, removed or account. Inside the caller's
+	 * transaction; answers the copies.
+	 */
+	public static function leaveWith($db, $g, $owner, $how, $by) {
+		$copies = array();
+		foreach ($db->rows("SELECT id FROM strabogroups.projects WHERE group_id = $1 AND added_by = $2 ORDER BY id", array($g['id'], (int)$owner)) as $r) {
+			try {
+				$gp = self::groupProject($db, $g['id'], $r['id']);
+			} catch (RgError $e) {
+				// Its project no longer exists
+				$db->q("DELETE FROM strabogroups.projects WHERE id = $1", array($r['id']));
+				continue;
+			}
+			$copies[] = self::takeAway($db, $gp, $g, true, $how, $by);
+		}
+		return array_values(array_filter($copies));
+	}
+
+	/**
+	 * The original leaves the group. With $copy, the copy takes its place, so
+	 * the levels set for single people stay as they are.
+	 */
+	private static function takeAway($db, $gp, $g, $copy, $how, $by) {
+		if (!$copy) {
+			$db->q("DELETE FROM strabogroups.projects WHERE id = $1", array($gp['id']));
+			return null;
+		}
+		require_once __DIR__ . '/../../experimental/lib/ExpProjectCopy.php';
+		$made = ExpProjectCopy::make($db, $gp['project_id'], $g['owner_pkey'], $how, $g['id'], $by);
+		$db->q("UPDATE strabogroups.projects SET project_id = $2, added_by = $3, added_at = now(), others_worked = false WHERE id = $1",
+			array($gp['id'], $made['uuid'], $g['owner_pkey']));
+		return $made;
+	}
+
+	/** What to tell the person: a refusal as it is, anything else as a copy that could not be made. */
+	public static function told($e) {
+		if ($e instanceof RgError) {
+			return $e;
+		}
+		error_log('research groups: ' . $e->getMessage());
+		return new RgError('failed', 'This could not be done, because the group\'s copy of a project could not be made. Nothing was changed. Please try again, or contact us if it happens again.');
+	}
+
+	/** Someone other than the project's owner saved something in it: if it is in a group, the group remembers. */
+	public static function noteWork($db, $app, $projectId) {
+		$db->q("UPDATE strabogroups.projects SET others_worked = true WHERE app = $1 AND project_id = $2 AND NOT others_worked", array($app, (string)$projectId));
+	}
+
+	/** Has anyone but the project's owner entered or changed an experiment in it? */
+	public static function othersWorked($db, $projectId) {
+		return MsDb::bool($db->val(
+			"SELECT EXISTS (SELECT 1 FROM strabogroups.projects gp WHERE gp.app = 'experimental' AND gp.project_id = $1 AND gp.others_worked)
+			     OR EXISTS (
+			        SELECT 1 FROM straboexp.experiment e JOIN straboexp.project p ON p.pkey = e.project_pkey
+			         WHERE p.uuid = $1
+			           AND (COALESCE(e.created_by, p.userpkey) <> p.userpkey OR COALESCE(e.modified_by, p.userpkey) <> p.userpkey
+			                OR EXISTS (SELECT 1 FROM jsonb_each(CASE WHEN jsonb_typeof(e.section_meta) = 'object' THEN e.section_meta END) s
+			                            WHERE s.value->>'by' <> p.userpkey::text)))", array((string)$projectId)));
 	}
 
 	/** A project is being deleted for good: it leaves its group. */
@@ -260,7 +345,9 @@ class RgProjects {
 	 * The group's projects as $g's member (from RgGroups::group) sees them:
 	 * id, app, projectId, name, owner, mine, myLevel ('owner', a level, or
 	 * null when hidden from me: those are left out), canRemove, canSetLevels
-	 * (the project's owner and the group's owner) and for those two:
+	 * (the project's owner and the group's owner), othersWorked (someone but
+	 * its owner worked in it), origin (what it was copied from, '' = not a
+	 * copy) and for those two:
 	 * exceptions (user pkey => access) and setNotes (user pkey => who set the
 	 * level and when).
 	 */
@@ -305,6 +392,8 @@ class RgProjects {
 			$people[] = $e['saved_by'];
 		}
 		$users = RgGroups::users($db, $people);
+		require_once __DIR__ . '/../../experimental/lib/ExpProjectCopy.php';
+		$origins = ExpProjectCopy::origins($db, array_column($rows, 'project_id'));
 		$out = array();
 		foreach ($rows as $r) {
 			$id = (int)$r['id'];
@@ -337,6 +426,8 @@ class RgProjects {
 				'myLevel'    => $level,
 				'canRemove'  => $mine || $g['role'] === 'owner',
 				'canSetLevels' => $sets,
+				'othersWorked' => $mine && $g['role'] !== 'owner' && self::othersWorked($db, $r['project_id']),
+				'origin'     => isset($origins[$r['project_id']]) ? $origins[$r['project_id']] : '',
 				'exceptions' => $sets ? $ex : array(),
 				'setNotes'   => $notes,
 				'recent'     => array_map(function ($e) use ($users) {
@@ -395,7 +486,7 @@ class RgProjects {
 		if ($p === null) {
 			throw new RgError('not_found', 'That project is not in this group.');
 		}
-		return array('id' => (int)$gp['id'], 'name' => $p['name'], 'owner_pkey' => $p['owner_pkey']);
+		return array('id' => (int)$gp['id'], 'project_id' => $p['project_id'], 'name' => $p['name'], 'owner_pkey' => $p['owner_pkey']);
 	}
 
 	private static function textArray($values) {

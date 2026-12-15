@@ -42,6 +42,7 @@
           <span class="meta-label">Last Modified:</span>
           <span class="meta-value">{{ modifiedDate || 'Unknown' }}</span>
         </p>
+        <p v-if="projectOrigin" class="experiment-meta">{{ projectOrigin }}</p>
       </div>
 
       <!-- Section Tiles (readonly view) -->
@@ -88,6 +89,8 @@ const error = ref(null)
 const experimentId = ref('')
 const experimentUuid = ref('')
 const ownerPkey = ref(null)
+// A research group's copy says what it was copied from
+const projectOrigin = ref('')
 const modifiedDate = ref('')
 const activeSection = ref(null)
 const showDownloadModal = ref(false)
@@ -113,6 +116,7 @@ onMounted(async () => {
     experimentId.value = experiment.experiment_id || ''
     experimentUuid.value = experiment.uuid || ''
     ownerPkey.value = experiment.owner_pkey || null
+    projectOrigin.value = experiment.project_origin || ''
     modifiedDate.value = experiment.modified_date || ''
 
     // Load LAPS data

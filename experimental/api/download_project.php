@@ -74,6 +74,12 @@ $project->created_timestamp = $row->created_timestamp;
 $project->last_modified_timestamp = $row->modified_timestamp;
 $project->notes = $row->notes;
 $project->uuid = $row->uuid;
+// A research group's copy says what it was copied from
+require_once(__DIR__ . '/../lib/ExpProjectCopy.php');
+$origin = ExpProjectCopy::origin($db, $row->uuid);
+if ($origin !== '') {
+    $project->origin = $origin;
+}
 
 // Get all experiments for this project. e.userpkey is selected for the
 // per-experiment spine-overlay lookup — experiments within a project can

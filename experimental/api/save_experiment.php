@@ -129,8 +129,19 @@ if (!empty($input->pkey)) {
                 exit;
             }
         }
+        // Or did its project leave the research group, which kept a copy?
+        $copy = null;
+        if ($found !== null) {
+            require_once("experimental/lib/ExpProjectCopy.php");
+            $copy = ExpProjectCopy::reachableCopy($db, $userpkey, $found['project']->uuid);
+        }
         http_response_code(404);
-        echo json_encode(['error' => 'Experiment not found or access denied']);
+        echo json_encode($copy === null ? ['error' => 'Experiment not found or access denied'] : [
+            'error' => 'This project left the research group while you had the experiment open, so your changes could not be saved here.'
+                . ' The group has its own copy of the project, "' . $copy['name'] . '". Download your version to keep it, then open the experiment'
+                . ' in the copy (under My StraboExperimental Data) and enter your changes there.',
+            'moved' => true,
+        ]);
         exit;
     }
     if (!$found['can_edit']) {
@@ -441,6 +452,16 @@ if (!empty($input->pkey)) {
     $result->strabo_id = $strabo_id;
     $result->success = true;
     $result->message = 'Experiment created successfully';
+}
+
+// Someone else's project: if it is in a research group, the group will keep a
+// copy when the project is taken out
+if ((int)$userpkey !== (int)$found['project']->userpkey) {
+    try {
+        RgProjects::noteWork(exp_access_db($db), 'experimental', $found['project']->uuid);
+    } catch (Exception $e) {
+        error_log('research groups: work in ' . $found['project']->uuid . ' not noted: ' . $e->getMessage());
+    }
 }
 
 echo json_encode($result, JSON_PRETTY_PRINT);
