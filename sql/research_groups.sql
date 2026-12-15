@@ -138,3 +138,30 @@ CREATE INDEX IF NOT EXISTS collab_log_at ON straboexp.collab_log (at);
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON straboexp.experiment_editing, straboexp.collab_log TO strabodbuser;
 GRANT USAGE, SELECT ON SEQUENCE straboexp.collab_log_id_seq TO strabodbuser;
+
+-- Direct collaborators on one StraboExperimental project (12-15): the usual
+-- "work on this with one colleague", without a research group. A project is
+-- shared one way only, with collaborators or through a group; the code keeps
+-- that rule (experimental/lib/ExpCollab.php, RgProjects::add). Named by the
+-- project's uuid, like strabogroups.projects.
+CREATE TABLE IF NOT EXISTS straboexp.collaborators (
+	id           serial PRIMARY KEY,
+	project_uuid varchar NOT NULL,
+	user_pkey    integer NOT NULL REFERENCES public.users(pkey),
+	role         varchar NOT NULL,
+	state        varchar NOT NULL,
+	invited_by   integer REFERENCES public.users(pkey),
+	invited_at   timestamptz NOT NULL DEFAULT now(),
+	responded_at timestamptz,
+	removed_at   timestamptz,
+	invite_token varchar,
+	CONSTRAINT collaborators_project_user_key UNIQUE (project_uuid, user_pkey),
+	CONSTRAINT collaborators_role_check CHECK (role IN ('editor', 'contributor', 'viewer')),
+	-- removed = taken out by the owner; left = went on their own
+	CONSTRAINT collaborators_state_check CHECK (state IN ('invited', 'active', 'declined', 'removed', 'left'))
+);
+CREATE INDEX IF NOT EXISTS collaborators_user_open
+	ON straboexp.collaborators (user_pkey) WHERE state IN ('active', 'invited');
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON straboexp.collaborators TO strabodbuser;
+GRANT USAGE, SELECT ON SEQUENCE straboexp.collaborators_id_seq TO strabodbuser;

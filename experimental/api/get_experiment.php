@@ -7,7 +7,7 @@
  *   id - Experiment pkey (required)
  *
  * Returns experiment JSON with all LAPS sections.
- * Access: the project's owner, the members of its research group (by their
+ * Access: the project's owner, its collaborators, the members of its research group (by their
  * level there), site admins, and anyone when the parent project is public
  * (public experiments are served to anonymous visitors too). Decided in
  * experimental/lib/exp_access.php.
@@ -116,7 +116,7 @@ if (!$access['is_owner']) {
 }
 // Sent back with a save, so a save over someone else's newer save is refused
 $experiment->save_token = $row->save_token;
-if ($access['group'] !== null || !empty($row->created_by) || !empty($row->modified_by)) {
+if (($access['role'] !== null && !$access['is_owner']) || !empty($row->created_by) || !empty($row->modified_by)) {
     $experiment->entered_by = exp_access_person($db, exp_access_entered_by($row));
     $experiment->saved_by = exp_access_person($db, !empty($row->modified_by) ? $row->modified_by : exp_access_entered_by($row));
 }

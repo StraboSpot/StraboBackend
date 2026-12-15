@@ -72,26 +72,7 @@ include 'includes/mheader.php';
 ?>
 
 <style>
-.rgResult { padding:10px 14px; margin-bottom:20px; border:1px solid #2e7d32; }
-.rgResult.bad { border-color:#c0392b; }
-.rgResult ul { margin:4px 0 12px 0; }
-.rgResult textarea { background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); color:inherit; height:5em; }
-.rgForm { margin:0; }
-.rgActions { display:flex; gap:8px; flex-wrap:wrap; }
-.rgEnd { margin-top:1.5em; }
-/* Each part of the page is a panel of its own, as on the Sample Overview page */
-.rgBlock { background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.12); border-radius:6px; padding:1.25em 1.5em; margin-bottom:1.25em; }
-.rgBlock > h3 { display:flex; align-items:baseline; gap:0.6em; color:#ffffff; font-size:1.1em; margin:0 0 1em 0; padding-bottom:0.45em; border-bottom:1px solid rgba(255,255,255,0.12); }
-.rgBlock > h3 small { font-size:0.85em; font-weight:400; color:rgba(255,255,255,0.6); }
-.rgBlock > :last-child { margin-bottom:0; }
-.rgBlock .table-wrapper { margin-bottom:0; }
-.rgBlock table { margin-bottom:0; }
-.rgBlock input[type=text], .rgBlock textarea { background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); color:inherit; margin-bottom:1em; }
-.rgBlock textarea { height:7em; }
-.rgRow { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:1em; }
-.rgRow select { width:auto; min-width:12em; }
-.rgHelp { opacity:0.75; font-size:0.9em; }
-.rgRoles { margin:0 0 1em 1.2em; }
+<?php rg_panel_styles(); ?>
 /* The group itself */
 .rgHero { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:1em 2.5em; }
 .rgHeroText { flex:1 1 24em; min-width:0; }
@@ -143,35 +124,6 @@ include 'includes/mheader.php';
 .rgLevel { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:0.25em 0; }
 .rgLevel .rgWho { flex:0 1 14em; min-width:9em; }
 .rgLevel select { width:auto; min-width:14em; max-width:100%; }
-.rgSaved { font-size:0.85em; opacity:0.85; }
-.rgSaved.bad { color:#e57373; opacity:1; }
-.rgPRole .rgSaved { display:block; }
-/* People: a row each. A wide panel lays them out in columns; a narrow one stacks each person as a small block. */
-.rgPeople { container-type:inline-size; }
-.rgPerson { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:0.35em 1em; align-items:center; padding:0.8em 0; border-top:1px solid rgba(255,255,255,0.1); }
-.rgPersonHead { display:none; }
-.rgPerson > div { min-width:0; }
-.rgPName { grid-column:1; grid-row:1; overflow-wrap:break-word; }
-.rgPState { grid-column:2; grid-row:1; font-size:0.9em; color:rgba(255,255,255,0.7); }
-.rgPEmail { grid-column:1 / -1; font-size:0.9em; color:rgba(255,255,255,0.66); overflow-wrap:anywhere; }
-.rgPRole { grid-column:1 / -1; }
-.rgPRole select { width:auto; min-width:11em; max-width:100%; }
-.rgPActs { grid-column:1 / -1; }
-.rgPActs:empty { display:none; }
-@container (min-width: 760px) {
-	.rgPerson { grid-template-columns:minmax(0, 1fr) minmax(0, 1.3fr) 12em 6em; gap:0 1em; padding:0.5em 0.5em; }
-	.rgManages .rgPerson { grid-template-columns:minmax(0, 1fr) minmax(0, 1.3fr) 12em 6em 15em; }
-	.rgPerson:nth-child(even) { background:rgba(255,255,255,0.035); }
-	.rgPersonHead { display:grid; border-top:none; text-transform:uppercase; letter-spacing:0.06em; }
-	.rgPerson > div { grid-column:auto; grid-row:auto; font-size:1em; color:inherit; }
-	.rgPersonHead > div { font-size:0.8em; color:rgba(255,255,255,0.6); }
-	.rgPRole select { width:100%; min-width:0; }
-	.rgPActs:empty { display:block; }
-}
-@media (max-width: 736px) {
-	.rgBlock { padding:1em 0.9em; }
-	.rgRow select { flex:1 1 12em; min-width:0; }
-}
 </style>
 
 <!-- Main -->
@@ -183,33 +135,7 @@ include 'includes/mheader.php';
 		</header>
 
 		<section id="content">
-<?php if ($result !== null && isset($result['report'])) {
-	$rep = $result['report'];
-	$kinds = array('invited' => 'Invited', 'again' => 'Invitation sent again', 'member' => 'Already members');
-?>
-			<div class="rgResult">
-<?php foreach ($kinds as $key => $label) { if (count($rep[$key]) > 0) { ?>
-				<strong><?php echo $label?> (<?php echo count($rep[$key])?>)</strong>
-				<ul><?php foreach ($rep[$key] as $e) { ?><li><?php echo htmlspecialchars($e)?></li><?php } ?></ul>
-<?php } } ?>
-<?php if (count($rep['not_emailed']) > 0) { ?>
-				<strong>Invited, but the email could not be sent (<?php echo count($rep['not_emailed'])?>)</strong>
-				<p>They will still see the invitation on their My Research Groups page.</p>
-				<ul><?php foreach ($rep['not_emailed'] as $e) { ?><li><?php echo htmlspecialchars($e)?></li><?php } ?></ul>
-<?php } ?>
-<?php if (count($rep['no_account']) > 0) { ?>
-				<strong>No StraboSpot account (<?php echo count($rep['no_account'])?>)</strong>
-				<p>Nothing was sent to these addresses. Ask them to create an account, then paste them here again.</p>
-				<textarea readonly aria-label="Addresses with no StraboSpot account"><?php echo htmlspecialchars(implode("\n", $rep['no_account']))?></textarea>
-<?php } ?>
-<?php if (count($rep['refused']) > 0) { ?>
-				<strong>Could not invite (<?php echo count($rep['refused'])?>)</strong>
-				<ul><?php foreach ($rep['refused'] as $r) { ?><li><?php echo htmlspecialchars($r[0])?>: <?php echo htmlspecialchars($r[1])?></li><?php } ?></ul>
-<?php } ?>
-			</div>
-<?php } elseif ($result !== null) { ?>
-			<div class="rgResult<?php echo $result['ok'] ? '' : ' bad'?>"><?php echo htmlspecialchars($result['text'])?></div>
-<?php } ?>
+<?php rg_result_html($result, 'They will still see the invitation on their My Research Groups page.'); ?>
 			<div class="rgBlock rgHero">
 				<div class="rgHeroText">
 					<h3><?php echo htmlspecialchars($g['name'])?></h3>
@@ -316,12 +242,15 @@ include 'includes/mheader.php';
 						<select id="rgProject" name="project_id" required>
 							<option value="" selected disabled>Choose a project...</option>
 <?php foreach ($addable as $ap) { ?>
-							<option value="<?php echo htmlspecialchars($ap['project_id'])?>"><?php echo htmlspecialchars($ap['name'])?></option>
+							<option value="<?php echo htmlspecialchars($ap['project_id'])?>"<?php echo $ap['shared'] ? ' disabled' : ''?>><?php echo htmlspecialchars($ap['name'])?><?php echo $ap['shared'] ? ' (shared with collaborators)' : ''?></option>
 <?php } ?>
 						</select>
 						<button type="submit" class="button primary small">Add to Group</button>
 					</div>
 					<p class="rgHelp">The project stays yours. Members work in it at their role in the group, and you can set a different level for one person on one project, or hide it from them.</p>
+<?php if (count(array_filter(array_column($addable, 'shared'))) > 0) { ?>
+					<p class="rgHelp">A project is shared either with a research group or with individual collaborators, not both. To add one that is marked "shared with collaborators", first remove the people on its Collaborators page (under Options on <a href="/my_experimental_data">My StraboExperimental Data</a>).</p>
+<?php } ?>
 				</form>
 <?php } else { ?>
 				<p class="rgHelp">You have no StraboExperimental project to add: each of yours is already in a research group, or you have not made one yet. <a href="/experimental/add_project">Add a project</a></p>
@@ -481,63 +410,7 @@ include 'includes/mheader.php';
 	</div>
 </div>
 
-<script>
-// The role and level pickers save in place: no reload, the page stays where it is.
-(function () {
-	function note(form, text, bad) {
-		var box = form.parentNode.querySelector('.rgSaved');
-		if (!box) { return; }
-		box.textContent = text;
-		box.classList.toggle('bad', !!bad);
-		clearTimeout(box.rgTimer);
-		if (!bad) { box.rgTimer = setTimeout(function () { box.textContent = ''; }, 4000); }
-	}
-	document.querySelectorAll('form.rgAuto select').forEach(function (select) {
-		var form = select.form;
-		var last = select.value;
-		form.addEventListener('submit', function (e) { e.preventDefault(); });
-		select.addEventListener('change', function () {
-			var data = new URLSearchParams(new FormData(form));
-			data.set('ajax', '1');
-			select.disabled = true;
-			note(form, 'Saving...');
-			// (form.action would be the hidden field named "action")
-			fetch(form.getAttribute('action'), { method: 'POST', body: data, credentials: 'same-origin', redirect: 'error' })
-				.then(function (r) { return r.json(); })
-				.then(function (res) {
-					select.disabled = false;
-					if (!res.ok) {
-						select.value = last;
-						note(form, res.text || 'Not saved.', true);
-						return;
-					}
-					last = select.value;
-					note(form, 'Saved');
-					var pkey = form.elements.pkey.value;
-					if (res.roleLabel) {
-						// The "Group role (...)" choice of this person's level pickers follows
-						document.querySelectorAll('select[data-level-of="' + pkey + '"] option[value="default"]').forEach(function (o) {
-							o.textContent = 'Group role (' + res.roleLabel + ')';
-						});
-					}
-					if (typeof res.setHere === 'number') {
-						var here = document.querySelector('[data-set-here="' + form.elements.gpid.value + '"]');
-						if (here) { here.textContent = res.setHere > 0 ? ' (' + res.setHere + ' set here)' : ''; }
-						var differs = document.querySelector('[data-differs="' + pkey + '"]');
-						if (differs) { differs.textContent = res.differs > 0 ? 'differs on ' + res.differs + (res.differs === 1 ? ' project' : ' projects') : ''; }
-						// A level equal to the group role is the group role
-						if (select.selectedOptions[0] && res.text.indexOf('as in the rest of the group') !== -1) { select.value = 'default'; last = 'default'; }
-					}
-				})
-				.catch(function () {
-					select.disabled = false;
-					select.value = last;
-					note(form, 'Not saved. Reload the page and try again.', true);
-				});
-		});
-	});
-})();
-</script>
+<?php rg_autosave_script(); ?>
 
 <?php
 include 'includes/mfooter.php';

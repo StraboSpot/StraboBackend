@@ -6,11 +6,11 @@
  *
  *              Roles in a project:
  *                owner        the project's own user (straboexp.project.userpkey)
- *                editor       through a research group: adds, changes and
+ *                editor       shared with them: adds, changes and
  *                             deletes any experiment
- *                contributor  through a research group: adds experiments, and
+ *                contributor  shared with them: adds experiments, and
  *                             changes or deletes the ones they entered
- *                viewer       through a research group: reads
+ *                viewer       shared with them: reads
  *                (none)       everyone else; a public project is still read
  *
  *              The project itself (name, description, public switch, DOI,
@@ -18,10 +18,12 @@
  *              they had before: everything.
  *
  *              An experiment always belongs to the project's owner
- *              (experiment.userpkey), also when a group member enters it:
+ *              (experiment.userpkey), also when someone else enters it:
  *              the lab keeps its data when people leave. created_by says who
  *              entered it (NULL = the owner), modified_by who saved it last.
  *
+ *              A project is shared one way: with individual collaborators
+ *              (ExpCollab::levels), or through a research group.
  *              Research group levels come from RgProjects::level (the group
  *              role, or the level the owner set for that person on that
  *              project).
@@ -33,7 +35,7 @@
 
 if (!function_exists('exp_access_project')) {
 
-require_once __DIR__ . '/../../researchgroups/lib/RgProjects.php';
+require_once __DIR__ . '/ExpCollab.php'; // and RgProjects
 
 /** MsDb over the site's $db wrapper (one per request). */
 function exp_access_db($db) {
@@ -53,6 +55,7 @@ function exp_access_db($db) {
  *   is_public    the project is public
  *   owner_pkey   the project's owner
  *   group        null, or id + name of the research group the caller reaches it through
+ *                (null with a role that is not 'owner' = a direct collaborator)
  *   can_read     may see the project and its experiments
  *   can_add      may add an experiment
  *   can_manage   may change, delete, publish and restore the project itself
@@ -65,7 +68,13 @@ function exp_access_for_project_row($db, $caller, $prow, $isAdmin = false) {
     $role = $isOwner ? 'owner' : null;
     $group = null;
     if (!$isOwner && $caller > 0) {
-        $level = RgProjects::level(exp_access_db($db), $caller, 'experimental', $prow->uuid);
+        $direct = ExpCollab::levels(exp_access_db($db), $caller, array($prow->uuid));
+        $level = null;
+        if (isset($direct[$prow->uuid])) {
+            $role = $direct[$prow->uuid];
+        } else {
+            $level = RgProjects::level(exp_access_db($db), $caller, 'experimental', $prow->uuid);
+        }
         if ($level !== null) {
             $role = $level['level'];
             $group = array('id' => $level['group_id'], 'name' => $level['group_name']);
@@ -153,12 +162,15 @@ function exp_access_may_read($db, $caller, $kind, $pkey, $isAdmin = false) {
 }
 
 /**
- * The projects the caller reaches through research groups: straboexp.project
- * rows (newest change first), each with ->rg_role, ->rg_group_id,
- * ->rg_group_name. $columns is the SELECT list (alias p).
+ * Other people's projects shared with the caller: straboexp.project rows
+ * (newest change first), each with ->rg_role, ->rg_group_id, ->rg_group_name
+ * (both null for a direct collaborator). $columns is the SELECT list (alias p).
  */
-function exp_access_group_projects($db, $caller, $columns = 'p.*') {
+function exp_access_shared_projects($db, $caller, $columns = 'p.*') {
     $levels = RgProjects::levels(exp_access_db($db), (int)$caller, 'experimental');
+    foreach (ExpCollab::levels(exp_access_db($db), (int)$caller) as $uuid => $role) {
+        $levels[$uuid] = array('level' => $role, 'group_id' => null, 'group_name' => null);
+    }
     if (count($levels) === 0) {
         return array();
     }

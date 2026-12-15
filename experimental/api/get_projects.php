@@ -4,7 +4,7 @@
  * Description: Retrieves user's experimental projects
  *
  * Requires login - returns the current user's own projects, then the ones
- * they reach through a research group (is_owner false, with role and group).
+ * shared with them, directly or through a research group (is_owner false, with role and group).
  * Used by the project management views in the new experimental app.
  */
 
@@ -51,7 +51,7 @@ $rows = $db->get_results_prepared("
     WHERE p.userpkey = $1
     ORDER BY p.modified_timestamp DESC
 ", array($userpkey));
-$rows = array_merge(is_array($rows) ? $rows : array(), exp_access_group_projects($db, $userpkey, $project_columns . ", p.userpkey"));
+$rows = array_merge(is_array($rows) ? $rows : array(), exp_access_shared_projects($db, $userpkey, $project_columns . ", p.userpkey"));
 
 $projects = [];
 
@@ -68,15 +68,15 @@ foreach ($rows as $row) {
     $p->modified_timestamp = (int)$row->modified_timestamp;
     $p->experiment_count = (int)$row->experiment_count;
 
-    // Whose it is and what the caller may do (research groups)
-    $in_group = isset($row->rg_role);
-    $p->is_owner = !$in_group;
-    $p->role = $in_group ? $row->rg_role : 'owner';
-    $p->can_edit = !$in_group;
-    $p->can_delete = !$in_group;
-    $p->can_add_experiment = !$in_group || $row->rg_role !== 'viewer';
-    if ($in_group) {
-        $p->group = array('id' => $row->rg_group_id, 'name' => $row->rg_group_name);
+    // Whose it is and what the caller may do (research groups, collaborators)
+    $shared = isset($row->rg_role);
+    $p->is_owner = !$shared;
+    $p->role = $shared ? $row->rg_role : 'owner';
+    $p->can_edit = !$shared;
+    $p->can_delete = !$shared;
+    $p->can_add_experiment = !$shared || $row->rg_role !== 'viewer';
+    if ($shared) {
+        $p->group = $row->rg_group_id === null ? null : array('id' => $row->rg_group_id, 'name' => $row->rg_group_name);
         $p->owner_name = exp_access_person($db, $row->userpkey);
     }
 

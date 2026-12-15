@@ -23,10 +23,6 @@ include("logincheck.php");
 include("prepare_connections.php");
 require_once(__DIR__ . '/researchgroups/lib/rg_web.php');
 require_once(__DIR__ . '/researchgroups/lib/RgProjects.php');
-require_once(__DIR__ . '/microsync/lib/MsMembers.php'); // parseEmailList
-
-// Longest paste handled at once: each address sends its email during the request
-const RG_MAX_PASTE = 100;
 
 $LIST = '/my_research_groups';
 $gid = isset($_POST['gid']) ? (int)$_POST['gid'] : 0;
@@ -127,10 +123,7 @@ $_SESSION['rg_result'] = $result;
 header('Location: ' . $back);
 exit();
 
-/**
- * Invite each pasted address on its own, so one refusal does not stop the
- * rest, and report what happened to each.
- */
+/** Invite every pasted address to the group, if my role may give that role. */
 function rg_invite($rgdb, $me, $gid, $text, $role) {
 	$g = RgGroups::group($rgdb, $gid, $me);
 	if (!in_array($role, RgGroups::assignable($g['role']), true)) {
@@ -138,36 +131,7 @@ function rg_invite($rgdb, $me, $gid, $text, $role) {
 			? 'You cannot invite someone with that role.'
 			: 'Only the group\'s owner and managers can invite people.');
 	}
-	$parsed = MsMembers::parseEmailList($text);
-	if (count($parsed['valid']) === 0 && count($parsed['invalid']) === 0) {
-		return array('gid' => $gid, 'ok' => false, 'text' => 'No email addresses were found.');
-	}
-	if (count($parsed['valid']) > RG_MAX_PASTE) {
-		return array('gid' => $gid, 'ok' => false, 'text' => 'That is ' . count($parsed['valid']) . ' addresses. Please paste at most ' . RG_MAX_PASTE . ' at a time. Nothing was sent.');
-	}
-	set_time_limit(0);
-	$report = array('invited' => array(), 'again' => array(), 'not_emailed' => array(), 'member' => array(), 'no_account' => array(), 'refused' => array());
-	foreach ($parsed['invalid'] as $bad) {
-		$report['refused'][] = array($bad, 'This is not a valid email address.');
-	}
-	foreach ($parsed['valid'] as $email) {
-		try {
-			$r = RgGroups::invite($rgdb, $me, $gid, $email, $role);
-			$report[$r['status'] === 'reinvited' ? 'again' : 'invited'][] = $email;
-			if (!$r['emailed']) {
-				$report['not_emailed'][] = $email;
-			}
-		} catch (RgError $e) {
-			if ($e->errorCode === 'no_account') {
-				$report['no_account'][] = $email;
-			} elseif ($e->errorCode === 'already_member') {
-				$report['member'][] = $email;
-			} elseif ($e->errorCode === 'not_found') {
-				throw $e; // the group is gone: the same for every address
-			} else {
-				$report['refused'][] = array($email, $e->getMessage());
-			}
-		}
-	}
-	return array('gid' => $gid, 'ok' => true, 'report' => $report);
+	return array('gid' => $gid) + rg_invite_addresses($text, function ($email) use ($rgdb, $me, $gid, $role) {
+		return RgGroups::invite($rgdb, $me, $gid, $email, $role);
+	});
 }

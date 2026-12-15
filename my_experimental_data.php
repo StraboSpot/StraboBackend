@@ -2,8 +2,8 @@
 /**
  * File: my_experimental_data.php
  * Description: My StraboExperimental Data: my own projects, then the projects
- *              I reach through a research group, with the options my level
- *              there allows (experimental/lib/exp_access.php).
+ *              shared with me (as a collaborator or through a research group),
+ *              with the options my level there allows (experimental/lib/exp_access.php).
  *
  * @package    StraboSpot Web Site
  * @author     Jason Ash <jasonash@ku.edu>
@@ -22,6 +22,11 @@ require_once(__DIR__ . '/researchgroups/lib/rg_web.php');
 $rgInvites = RgGroups::myInvitations(rg_db($db), (int)$userpkey);
 $rgCsrf = rg_token();
 $rgResult = rg_take_result(-1);
+// Invitations to single projects, and the result of answering one or leaving
+$projectInvites = ExpCollab::myInvitations(rg_db($db), (int)$userpkey);
+if($rgResult === null && isset($_SESSION['exp_collab_result'])) $rgResult = $_SESSION['exp_collab_result']['project'] === '' ? $_SESSION['exp_collab_result'] : null;
+unset($_SESSION['exp_collab_result']);
+$hasInvites = count($rgInvites) + count($projectInvites) > 0;
 $experimentalrows = $db->get_results_prepared("SELECT pkey, uuid, name, notes, to_char(modified_timestamp, 'Month DD, YYYY, HH:MI:SS pm TZ') as timestamp, to_char(modified_timestamp, 'Mon DD, YYYY') as day, ispublic FROM straboexp.project WHERE userpkey = $1 ORDER BY modified_timestamp DESC", array($userpkey));
 $experimentalrows = is_array($experimentalrows) ? $experimentalrows : array();
 // The research group each of my own projects sits in (uuid => id, name)
@@ -30,9 +35,11 @@ foreach($experimentalrows as $er){
 	$grp = RgProjects::groupOf(exp_access_db($db), 'experimental', $er->uuid);
 	if($grp !== null) $myGroups[$er->uuid] = $grp;
 }
-// Projects of other people that I reach through a research group
-$groupProjectRows = exp_access_group_projects($db, $userpkey, "p.pkey, p.uuid, p.name, p.notes, to_char(p.modified_timestamp, 'Month DD, YYYY, HH:MI:SS pm TZ') as timestamp, to_char(p.modified_timestamp, 'Mon DD, YYYY') as day, p.ispublic, p.userpkey");
-$experimentalrows = array_merge($experimentalrows, $groupProjectRows);
+// How many collaborators each of my own projects has (uuid => active, invited)
+$myShares = ExpCollab::counts(exp_access_db($db), $userpkey);
+// Projects of other people that are shared with me
+$sharedProjectRows = exp_access_shared_projects($db, $userpkey, "p.pkey, p.uuid, p.name, p.notes, to_char(p.modified_timestamp, 'Month DD, YYYY, HH:MI:SS pm TZ') as timestamp, to_char(p.modified_timestamp, 'Mon DD, YYYY') as day, p.ispublic, p.userpkey");
+$experimentalrows = array_merge($experimentalrows, $sharedProjectRows);
 $total=0;
 
 // Whether a part of an experiment holds anything: a value somewhere inside it
@@ -154,6 +161,9 @@ include("includes/mheader.php");
 			case "edit":
 				window.location='/experimental/edit_project?ppk='+pid;
 				break;
+			case "collaborators":
+				window.location='/experimental_collaborators?p='+puuid;
+				break;
 			case "download":
 				window.location='/experimental/download_project.php?u='+puuid;
 				break;
@@ -214,6 +224,12 @@ include("includes/mheader.php");
 <?php if ($rgResult !== null) { ?>
 			<div class="rgResult<?php echo $rgResult['ok'] ? '' : ' bad'?>"><?php echo htmlspecialchars($rgResult['text'])?></div>
 <?php } ?>
+<?php if (count($projectInvites) > 0) { ?>
+			<div class="rgInvites exBlock">
+<?php rg_project_invitations_block($projectInvites, $rgCsrf); ?>
+				<div style="opacity:0.75;font-size:0.9em;">Once you accept, the project is listed on this page.</div>
+			</div>
+<?php } ?>
 <?php if (count($rgInvites) > 0) { ?>
 			<div class="rgInvites exBlock">
 <?php rg_invitations_block($rgInvites, $rgCsrf, 'experimental'); ?>
@@ -223,7 +239,7 @@ include("includes/mheader.php");
 <?php
 if(empty($experimentalrows)){
 	?>
-		<div class="exBlock exNote" style="text-align:center;margin-bottom:<?php echo count($rgInvites) > 0 ? '200' : '420'?>px;">You have no projects yet. Use Add Project to make one.</div>
+		<div class="exBlock exNote" style="text-align:center;margin-bottom:<?php echo $hasInvites ? '200' : '420'?>px;">You have no projects yet. Use Add Project to make one.</div>
 	<?php
 }else{
 
@@ -239,9 +255,9 @@ if(empty($experimentalrows)){
 			$pkey = $er->pkey;
 			$modified_timestamp = $er->timestamp;
 
-			// What I may do here: my own project, or my level in its research group
-			$viaGroup = isset($er->rg_role);
-			$myRole = $viaGroup ? $er->rg_role : 'owner';
+			// What I may do here: my own project, or my level in someone else's
+			$shared = isset($er->rg_role);
+			$myRole = $shared ? $er->rg_role : 'owner';
 			$canAdd = $myRole !== 'viewer';
 			$roleLabels = array('editor' => 'Editor', 'contributor' => 'Contributor', 'viewer' => 'Viewer');
 
@@ -257,14 +273,16 @@ if(empty($experimentalrows)){
 										<div class="exHeadText">
 											<h3><?php echo exp_h($er->name)?></h3>
 											<div class="exMeta"><?php echo count($erows)?> <?php echo count($erows) === 1 ? 'experiment' : 'experiments'?> &middot; <span title="<?php echo exp_h(trim(preg_replace('/\s+/', ' ', $modified_timestamp)))?>">Last modified <?php echo exp_h($er->day)?></span></div>
-<?php if($viaGroup){ ?>
-											<div class="exMeta">Research group: <a href="/research_group?g=<?php echo (int)$er->rg_group_id?>"><?php echo htmlspecialchars($er->rg_group_name)?></a> &middot; Owner: <?php echo htmlspecialchars(exp_access_person($db, $er->userpkey))?> &middot; Your role: <?php echo $roleLabels[$myRole]?></div>
+<?php if($shared){ ?>
+											<div class="exMeta"><?php if($er->rg_group_id !== null){ ?>Research group: <a href="/research_group?g=<?php echo (int)$er->rg_group_id?>"><?php echo htmlspecialchars($er->rg_group_name)?></a> &middot; <?php } ?>Owner: <?php echo htmlspecialchars(exp_access_person($db, $er->userpkey))?> &middot; Your role: <?php echo $roleLabels[$myRole]?></div>
 <?php }elseif(isset($myGroups[$er->uuid])){ ?>
 											<div class="exMeta">Shared with the research group <a href="/research_group?g=<?php echo (int)$myGroups[$er->uuid]['id']?>"><?php echo htmlspecialchars($myGroups[$er->uuid]['name'])?></a></div>
+<?php }elseif(isset($myShares[$er->uuid])){ $sh = $myShares[$er->uuid]; $n = $sh['active'] + $sh['invited']; ?>
+											<div class="exMeta">Shared with <a href="/experimental_collaborators?p=<?php echo exp_h($er->uuid)?>"><?php echo $n?> <?php echo $n === 1 ? 'collaborator' : 'collaborators'?></a><?php echo $sh['invited'] > 0 ? ' (' . $sh['invited'] . ' not accepted yet)' : ''?></div>
 <?php } ?>
 										</div>
 										<div class="exHeadTools">
-<?php if(!$viaGroup){ ?>
+<?php if(!$shared){ ?>
 											<span class="exPublic"><span>Public? </span><label class="switch"><input type="checkbox" name="switch_<?php echo $pkey?>" id="switch_<?php echo $pkey?>" onclick="projectExperimentalPub(<?php echo $pkey?>)"<?php echo $checked?>><div class="slider sliderFront"></div></label></span>
 <?php } ?>
 												<select class="myDataSelect" id="edl-<?php echo $er->pkey?>" onChange="doExperimentalProjectDownload(<?php echo $er->pkey?>,'<?php echo $projectname?>','<?php echo $er->uuid?>');">
@@ -276,11 +294,14 @@ if(empty($experimentalrows)){
 													<?php 
 													///<option value="landing">Landing Page</option> Let's hide this one for now per conversation with Claire 20260729
 													?>
-<?php if(!$viaGroup){ ?>
+<?php if(!$shared){ ?>
 													<option value="edit">Edit Project</option>
 <?php } ?>
+<?php if(!$shared || $er->rg_group_id === null){ ?>
+													<option value="collaborators">Collaborators</option>
+<?php } ?>
 													<option value="download">Download Project</option>
-<?php if(!$viaGroup){ ?>
+<?php if(!$shared){ ?>
 													<option value="delete">Delete Project</option>
 													<!--
 													<option value="json">Project JSON</option>

@@ -7,7 +7,7 @@
  *   id - Project pkey (required)
  *
  * Returns project details with list of experiments.
- * Readable by the project's owner, the members of its research group (by
+ * Readable by the project's owner, its collaborators, the members of its research group (by
  * their level there), site admins, and anyone when the project is public.
  * Access is decided in experimental/lib/exp_access.php.
  */
@@ -121,7 +121,7 @@ foreach ($exp_rows as $exp_row) {
     $exp->modified_timestamp = (int)$exp_row->modified_timestamp;
     $exp->can_edit = exp_access_can_edit_experiment($access, $exp_row, $userpkey);
     $exp->can_delete = $exp->can_edit;
-    if ($access['group'] !== null || !empty($exp_row->created_by)) {
+    if (($access['role'] !== null && !$access['is_owner']) || !empty($exp_row->created_by)) {
         $exp->entered_by = exp_access_person($db, exp_access_entered_by($exp_row));
     }
 

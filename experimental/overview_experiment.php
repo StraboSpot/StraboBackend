@@ -9,7 +9,7 @@
  *   from - If "mydata", shows a back button to /my_experimental_data
  *
  * Access: Public experiments available to all (including anonymous visitors);
- * private experiments require login as the owner or a member of the project's research group.
+ * private experiments require login as the owner, a collaborator, or a member of the project's research group.
  *
  * @package    StraboSpot Web Site
  * @author     Jason Ash <jasonash@ku.edu>
@@ -60,7 +60,7 @@ $row = $db->get_row_prepared("
     WHERE e.uuid = $1
 ", array($experiment_uuid));
 
-// Readable by the project's owner, the members of its research group, site
+// Readable by the project's owner, its collaborators, the members of its research group, site
 // admins, and anyone when the project is public (experimental/lib/exp_access.php)
 require_once(__DIR__ . '/lib/exp_access.php');
 if (!empty($row->pkey) && !exp_access_may_read($db, $userpkey, 'experiment', (int)$row->pkey, $is_admin)) {

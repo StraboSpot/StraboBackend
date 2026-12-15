@@ -2,7 +2,7 @@
 /**
  * File: get_my_experiments.php
  * Description: Returns all of the current user's projects with their experiments,
- *              then the projects they reach through a research group.
+ *              then the projects shared with them.
  *              Used for "Load from Previous Experiment" functionality
  *
  * @package    StraboSpot Experimental
@@ -41,7 +41,7 @@ try {
         "SELECT * FROM straboexp.project WHERE userpkey = $1 ORDER BY modified_timestamp DESC",
         array($userpkey)
     );
-    $project_rows = array_merge(is_array($project_rows) ? $project_rows : array(), exp_access_group_projects($db, $userpkey));
+    $project_rows = array_merge(is_array($project_rows) ? $project_rows : array(), exp_access_shared_projects($db, $userpkey));
 
     if ($project_rows) {
         foreach ($project_rows as $prow) {
@@ -54,7 +54,7 @@ try {
             $p->name = $prow->name;
             $p->notes = $prow->notes;
             $p->ispublic = $prow->ispublic;
-            if (isset($prow->rg_role)) {
+            if (isset($prow->rg_group_name)) {
                 $p->group_name = $prow->rg_group_name;
             }
 

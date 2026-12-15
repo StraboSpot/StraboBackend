@@ -13,8 +13,8 @@
  *              and get_project.php (StraboSamples edits overlaid on the
  *              sample), minus the website's edit / delete flags.
  *
- *              Readable: the caller's own, one in a research group the
- *              caller belongs to (exp_access.php), a public project's, or one
+ *              Readable: the caller's own, one shared with the caller
+ *              (collaborator or research group, exp_access.php), a public project's, or one
  *              holding a sample the caller can reach through StraboSamples
  *              (sample or Field project collaboration;
  *              samplesdb/lib/linked_reach.php).

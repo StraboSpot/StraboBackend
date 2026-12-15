@@ -8,6 +8,9 @@
  *                - The group's owner and managers add projects, and only
  *                  projects they own. A project sits in one group at most and
  *                  keeps its own owner.
+ *                - A project shared with individual collaborators
+ *                  (experimental/lib/ExpCollab.php) cannot be added, and one in
+ *                  a group cannot be shared that way.
  *                - The project's owner takes it out again; so does the
  *                  group's owner.
  *                - Every active member has a level in each project: their
@@ -97,16 +100,24 @@ class RgProjects {
 
 	// ------------------------------------------------------- add and remove
 
-	/** Projects of $me that could go into a group: their own, in no group yet. */
+	/**
+	 * Projects of $me that could go into a group: their own, in no group yet.
+	 * shared = with individual collaborators, so not until that ends.
+	 */
 	public static function addable($db, $me, $app) {
 		self::needApp($app);
-		return $db->rows(
-			"SELECT p.uuid AS project_id, p.name
+		$rows = $db->rows(
+			"SELECT p.uuid AS project_id, p.name,
+			        EXISTS (SELECT 1 FROM straboexp.collaborators c WHERE c.project_uuid = p.uuid AND c.state IN ('active', 'invited')) AS shared
 			   FROM straboexp.project p
 			  WHERE p.userpkey = $1
 			    AND NOT EXISTS (SELECT 1 FROM strabogroups.projects gp WHERE gp.app = $2 AND gp.project_id = p.uuid)
 			  ORDER BY lower(p.name), p.pkey",
 			array((int)$me, $app));
+		foreach ($rows as &$r) {
+			$r['shared'] = MsDb::bool($r['shared']);
+		}
+		return $rows;
 	}
 
 	/** Add one of my projects to the group (owner, manager); answers the project's name. */
@@ -121,6 +132,12 @@ class RgProjects {
 			$p = self::project($db, $app, $projectId);
 			if ($p === null || $p['owner_pkey'] !== (int)$me) {
 				throw new RgError('not_yours', 'You can add only projects that you own.');
+			}
+			// Shared one way only (the other half is in ExpCollab::invite)
+			require_once __DIR__ . '/../../experimental/lib/ExpCollab.php';
+			ExpCollab::lockProject($db, $p['project_id']);
+			if (ExpCollab::isShared($db, $p['project_id'])) {
+				throw new RgError('shared', 'This project is shared with individual collaborators. Remove them on its Collaborators page first, then add the project to the group.');
 			}
 			$there = $db->row(
 				"SELECT gp.id, gp.group_id, g.deleted_at FROM strabogroups.projects gp

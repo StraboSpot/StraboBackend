@@ -57,7 +57,7 @@ $row = $db->get_row_prepared("
     WHERE p.pkey = $1
 ", array($project_pkey));
 
-// Readable by the project's owner, the members of its research group, site
+// Readable by the project's owner, its collaborators, the members of its research group, site
 // admins, and anyone when the project is public (experimental/lib/exp_access.php)
 require_once(__DIR__ . '/../lib/exp_access.php');
 if (!empty($row->pkey) && !exp_access_may_read($db, $userpkey, 'project', (int)$row->pkey, $is_admin)) {
