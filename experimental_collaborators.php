@@ -61,7 +61,7 @@ include 'includes/mheader.php';
 <?php rg_result_html($result, 'They will still see the invitation on their My StraboExperimental Data page.'); ?>
 			<div class="rgBlock">
 				<h4 class="ecName"><?php echo htmlspecialchars($p['name'])?></h4>
-				<div class="rgHelp">StraboExperimental project &middot; <?php echo $isOwner ? 'You are the owner' : 'Your level: ' . htmlspecialchars(RgGroups::roleLabel($p['role']))?></div>
+				<div class="rgHelp">StraboExperimental project &middot; <?php echo $isOwner ? 'You are the owner' : 'Your role: ' . htmlspecialchars(RgGroups::roleLabel($p['role']))?></div>
 			</div>
 
 <?php if ($group !== null) { ?>
@@ -77,7 +77,7 @@ include 'includes/mheader.php';
 					<div class="rgPerson rgPersonHead">
 						<div class="rgPName">Name</div>
 						<div class="rgPEmail">Email</div>
-						<div class="rgPRole">Level</div>
+						<div class="rgPRole">Role</div>
 						<div class="rgPState">Status</div>
 <?php if ($isOwner) { ?>
 						<div class="rgPActs">&nbsp;</div>
@@ -97,7 +97,7 @@ include 'includes/mheader.php';
 								<?php echo rg_project_fields($p['uuid'], $csrf)?>
 								<input type="hidden" name="action" value="role">
 								<input type="hidden" name="pkey" value="<?php echo $pkey?>">
-								<select name="role" aria-label="Level of <?php echo htmlspecialchars($m['user']['name'])?>">
+								<select name="role" aria-label="Role of <?php echo htmlspecialchars($m['user']['name'])?>">
 <?php foreach (RgGroups::LEVELS as $r) { ?>
 									<option value="<?php echo $r?>"<?php echo $r === $m['role'] ? ' selected' : ''?>><?php echo RgGroups::roleLabel($r)?></option>
 <?php } ?>
@@ -153,7 +153,7 @@ include 'includes/mheader.php';
 					<textarea id="ecEmails" name="emails" placeholder="jane@example.edu, sam@example.edu" required></textarea>
 					<p class="rgHelp">One address or many. Separate them with commas, spaces or new lines. Each person needs a StraboSpot account.</p>
 					<div class="rgRow">
-						<label for="ecRole" style="margin:0;">Level</label>
+						<label for="ecRole" style="margin:0;">Role</label>
 						<select id="ecRole" name="role">
 <?php foreach (array_reverse(RgGroups::LEVELS) as $r) { ?>
 							<option value="<?php echo $r?>"<?php echo $r === 'contributor' ? ' selected' : ''?>><?php echo RgGroups::roleLabel($r)?></option>

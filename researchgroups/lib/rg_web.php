@@ -135,7 +135,7 @@ function rg_project_invitations_block($invites, $csrf) {
 <?php foreach ($invites as $inv) { ?>
 				<div class="rgInv">
 					<div class="rgInvName"><?php echo htmlspecialchars($inv['name'])?></div>
-					<div class="rgInvMeta"><b>Level</b><?php echo htmlspecialchars(RgGroups::roleLabel($inv['role']))?></div>
+					<div class="rgInvMeta"><b>Role</b><?php echo htmlspecialchars(RgGroups::roleLabel($inv['role']))?></div>
 					<div class="rgInvMeta"><b>Invited by</b><?php echo htmlspecialchars(rg_who($inv['invitedBy']))?></div>
 					<div class="rgInvActs">
 						<form method="post" action="/experimental_collaborators_action" class="rgForm">
@@ -200,7 +200,7 @@ function rg_panel_styles() {
 .rgPActs:empty { display:none; }
 @container (min-width: 760px) {
 	.rgPerson { grid-template-columns:minmax(0, 1fr) minmax(0, 1.3fr) 12em 6em; gap:0 1em; padding:0.5em 0.5em; }
-	.rgManages .rgPerson { grid-template-columns:minmax(0, 1fr) minmax(0, 1.3fr) 12em 6em 15em; }
+	.rgManages .rgPerson { grid-template-columns:minmax(0, 1fr) minmax(0, 1.3fr) 12em 6em 17em; }
 	.rgPerson:nth-child(even) { background:rgba(255,255,255,0.035); }
 	.rgPersonHead { display:grid; border-top:none; text-transform:uppercase; letter-spacing:0.06em; }
 	.rgPerson > div { grid-column:auto; grid-row:auto; font-size:1em; color:inherit; }

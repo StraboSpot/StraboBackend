@@ -172,7 +172,7 @@ class ExpCollab {
 			}
 			$row = self::person($db, $p['uuid'], $who);
 			if ($row !== null && $row['state'] === 'active') {
-				throw new RgError('already_member', 'This person is already a collaborator; change their level instead.');
+				throw new RgError('already_member', 'This person is already a collaborator; change their role instead.');
 			}
 			$db->q(
 				"INSERT INTO straboexp.collaborators (project_uuid, user_pkey, role, state, invited_by, invite_token)
@@ -259,7 +259,7 @@ class ExpCollab {
 
 	private static function needLevel($role) {
 		if (!in_array($role, RgGroups::LEVELS, true)) {
-			throw new RgError('bad_request', 'The level must be Editor, Contributor or Viewer.');
+			throw new RgError('bad_request', 'The role must be Editor, Contributor or Viewer.');
 		}
 	}
 
@@ -286,7 +286,7 @@ class ExpCollab {
 				'facts'    => array(
 					'Project'    => $projectName,
 					'Invited by' => $who,
-					'Level'      => self::LEVEL_TEXT[$role],
+					'Role'       => self::LEVEL_TEXT[$role],
 				),
 				'button'   => array('Review the invitation', RgGroups::SITE . '/my_experimental_data'),
 				'after'    => array(

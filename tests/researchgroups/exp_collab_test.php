@@ -182,7 +182,7 @@ try {
 	section('The invitation on My StraboExperimental Data');
 	$b = page('GET', '/my_experimental_data', $S['editor'])['body'];
 	check('it waits there with the project, level and owner', strpos($b, 'You have been invited to collaborate') !== false && strpos($b, htmlspecialchars($NAME)) !== false
-		&& strpos($b, '<b>Level</b>Editor') !== false && strpos($b, 'Test Owner') !== false && strpos($b, '<colleagues>') === false);
+		&& strpos($b, '<b>Role</b>Editor') !== false && strpos($b, 'Test Owner') !== false && strpos($b, '<colleagues>') === false);
 	check('nobody else sees one', strpos(page('GET', '/my_experimental_data', $S['outsider'])['body'], 'You have been invited') === false);
 	$csrf = array();
 	$csrf['editor'] = preg_match('/name="csrf" value="([0-9a-f]{64})"/', $b, $m) ? $m[1] : '';
