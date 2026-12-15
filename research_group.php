@@ -131,7 +131,9 @@ include 'includes/mheader.php';
 .rgAdd .rgRow { margin-bottom:0.6em; }
 @media (max-width: 736px) {
 	.rgCardHead { flex-wrap:wrap; }
-	.rgCardBtns { margin-left:0; }
+	.rgCardHead > img { flex:0 0 auto; }
+	.rgCardHead > span:not(.rgCardBtns) { flex:1 1 0; min-width:0; }
+	.rgCardBtns { margin-left:0; flex:1 1 100%; }
 	.rgCard .rgLevel { flex-wrap:wrap; }
 	.rgCard .rgLevel .rgWho, .rgCard .rgLevel form { flex:1 1 100%; }
 }
@@ -143,11 +145,32 @@ include 'includes/mheader.php';
 .rgLevel select { width:auto; min-width:14em; max-width:100%; }
 .rgSaved { font-size:0.85em; opacity:0.85; }
 .rgSaved.bad { color:#e57373; opacity:1; }
-td .rgSaved { display:block; }
+.rgPRole .rgSaved { display:block; }
+/* People: a row each. A wide panel lays them out in columns; a narrow one stacks each person as a small block. */
+.rgPeople { container-type:inline-size; }
+.rgPerson { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:0.35em 1em; align-items:center; padding:0.8em 0; border-top:1px solid rgba(255,255,255,0.1); }
+.rgPersonHead { display:none; }
+.rgPerson > div { min-width:0; }
+.rgPName { grid-column:1; grid-row:1; overflow-wrap:break-word; }
+.rgPState { grid-column:2; grid-row:1; font-size:0.9em; color:rgba(255,255,255,0.7); }
+.rgPEmail { grid-column:1 / -1; font-size:0.9em; color:rgba(255,255,255,0.66); overflow-wrap:anywhere; }
+.rgPRole { grid-column:1 / -1; }
+.rgPRole select { width:auto; min-width:11em; max-width:100%; }
+.rgPActs { grid-column:1 / -1; }
+.rgPActs:empty { display:none; }
+@container (min-width: 760px) {
+	.rgPerson { grid-template-columns:minmax(0, 1fr) minmax(0, 1.3fr) 12em 6em; gap:0 1em; padding:0.5em 0.5em; }
+	.rgManages .rgPerson { grid-template-columns:minmax(0, 1fr) minmax(0, 1.3fr) 12em 6em 15em; }
+	.rgPerson:nth-child(even) { background:rgba(255,255,255,0.035); }
+	.rgPersonHead { display:grid; border-top:none; text-transform:uppercase; letter-spacing:0.06em; }
+	.rgPerson > div { grid-column:auto; grid-row:auto; font-size:1em; color:inherit; }
+	.rgPersonHead > div { font-size:0.8em; color:rgba(255,255,255,0.6); }
+	.rgPRole select { width:100%; min-width:0; }
+	.rgPActs:empty { display:block; }
+}
 @media (max-width: 736px) {
-	.rgForm select { font-size:0.8em; padding:0 1.8em 0 0.5em; min-width:6.5em; }
-	.rgForm .button { padding:0 0.8em; }
-	td { padding-left:0.3em !important; padding-right:0.3em !important; }
+	.rgBlock { padding:1em 0.9em; }
+	.rgRow select { flex:1 1 12em; min-width:0; }
 }
 </style>
 
@@ -312,28 +335,24 @@ td .rgSaved { display:block; }
 <?php if (!$manages) { ?>
 				<p class="rgHelp">Only the group's owner and managers can change this list.</p>
 <?php } ?>
-			<div class="table-wrapper">
-				<table class="myDataTable">
-					<thead>
-						<tr>
-							<th>Name</th>
-							<th class="hideSmall">Email</th>
-							<th>Role</th>
-							<th>Status</th>
+				<div class="rgPeople<?php echo $manages ? ' rgManages' : ''?>">
+					<div class="rgPerson rgPersonHead">
+						<div class="rgPName">Name</div>
+						<div class="rgPEmail">Email</div>
+						<div class="rgPRole">Role</div>
+						<div class="rgPState">Status</div>
 <?php if ($manages) { ?>
-							<th></th>
+						<div class="rgPActs">&nbsp;</div>
 <?php } ?>
-						</tr>
-					</thead>
-					<tbody>
+					</div>
 <?php foreach ($members as $m) {
 	$pkey = (int)$m['user']['pkey'];
 	$email = $m['user']['email'];
 ?>
-						<tr>
-							<td><?php echo htmlspecialchars($m['user']['name'])?><?php echo $pkey === $me ? ' (you)' : ''?></td>
-							<td class="hideSmall"><?php echo htmlspecialchars($email)?></td>
-							<td>
+					<div class="rgPerson">
+							<div class="rgPName"><?php echo htmlspecialchars($m['user']['name'])?><?php echo $pkey === $me ? ' (you)' : ''?></div>
+							<div class="rgPEmail"><?php echo htmlspecialchars($email)?></div>
+							<div class="rgPRole">
 <?php if (count($m['canChange']) > 0) { ?>
 								<form method="post" action="/research_group_action" class="rgForm rgAuto">
 									<?php echo rg_form_fields($gid, $csrf)?>
@@ -353,10 +372,10 @@ td .rgSaved { display:block; }
 								<span class="rgSaved" aria-live="polite"></span>
 								<span class="rgDiffers" data-differs="<?php echo $pkey?>"><?php echo isset($differs[$pkey]) ? 'differs on ' . $differs[$pkey] . ($differs[$pkey] === 1 ? ' project' : ' projects') : ''?></span>
 <?php } ?>
-							</td>
-							<td><?php echo htmlspecialchars(isset($stateText[$m['state']]) ? $stateText[$m['state']] : $m['state'])?></td>
+							</div>
+							<div class="rgPState"><?php echo htmlspecialchars(isset($stateText[$m['state']]) ? $stateText[$m['state']] : $m['state'])?></div>
 <?php if ($manages) { ?>
-							<td>
+							<div class="rgPActs">
 <?php if ($m['canRemove']) { ?>
 								<div class="rgActions">
 <?php if ($m['state'] !== 'active' && $email !== '' && in_array($m['role'], $giveable, true)) { ?>
@@ -384,13 +403,11 @@ td .rgSaved { display:block; }
 									</form>
 								</div>
 <?php } ?>
-							</td>
+							</div>
 <?php } ?>
-						</tr>
+					</div>
 <?php } ?>
-					</tbody>
-				</table>
-			</div>
+				</div>
 			</div>
 
 <?php if ($manages) { ?>
