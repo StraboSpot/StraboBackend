@@ -278,10 +278,9 @@ const handleDownload = () => {
 
 // Sent back with the save, so a save over someone else's newer save is refused
 const saveToken = ref('')
-// Set when the project belongs to someone else (a research group member
-// works in it): the sample picker then offers the owner's samples
-const sampleOwner = ref(null)
-provide('sampleOwner', sampleOwner)
+// Which project this is, for the sample picker (SampleForm.vue)
+const sampleProject = ref(null)
+provide('sampleProject', sampleProject)
 
 onMounted(async () => {
   if (!props.e) {
@@ -304,9 +303,11 @@ onMounted(async () => {
     projectName.value = experiment.project_name || ''
     saveToken.value = experiment.save_token || ''
     sectionTokens.value = experiment.section_tokens || {}
-    sampleOwner.value = experiment.is_owner === false
-      ? { project: experiment.project_pkey, name: experiment.project_owner_name || '' }
-      : null
+    sampleProject.value = {
+      project: experiment.project_pkey,
+      owner: experiment.owner_pkey,
+      ownerName: experiment.is_owner === false ? (experiment.project_owner_name || 'someone else') : ''
+    }
 
     // Load LAPS data
     if (experiment.data) {

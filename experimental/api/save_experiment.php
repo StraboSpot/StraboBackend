@@ -73,6 +73,7 @@ include("prepare_connections.php");
 include_once("includes/UUID.php");
 include_once("experimental/api/update_keywords.php");
 include_once("experimental/lib/sample_sync.php");
+include_once("experimental/lib/exp_samples.php");
 require_once("experimental/lib/exp_access.php");
 require_once("experimental/lib/exp_sections.php");
 
@@ -259,8 +260,8 @@ if (!empty($input->pkey)) {
     // Sync the normalized sample rows (one per experiment, anchored on
     // experiment_pkey). The incoming sample.strabo_id expresses LINK INTENT
     // (Exp_StraboSamples_Linking.md D3): absent = keep current identity,
-    // explicit null = unlink (fresh mint), a spine id the user owns =
-    // link/relink. Keyed on the experiment OWNER's userpkey (matches
+    // explicit null = unlink (fresh mint), a spine id the user may link
+    // (exp_samples.php) = link/relink. Keyed on the experiment OWNER's userpkey (matches
     // delete_experiment.php — admin edits must not re-home the sample or
     // validate links against the admin's spine).
     // A save by section that does not carry the Sample section leaves the
@@ -271,7 +272,8 @@ if (!empty($input->pkey)) {
             ? $json_data->sample->strabo_id : null;
     } else {
         $sample_obj = isset($json_data->sample) ? $json_data->sample : null;
-        $strabo_id = exp_sample_sync($db, $uuid_gen, $experiment_pkey, $owner_userpkey, $sample_obj, $neodb);
+        $strabo_id = exp_sample_sync($db, $uuid_gen, $experiment_pkey, $owner_userpkey, $sample_obj, $neodb,
+            exp_samples_may_link($db, $userpkey, $found['project'], $found['access']));
         if ($strabo_id !== null && isset($json_data->sample) && is_object($json_data->sample)) {
             $json_data->sample->strabo_id = $strabo_id;
         } elseif (isset($json_data->sample) && is_object($json_data->sample) && isset($json_data->sample->strabo_id)) {
@@ -392,19 +394,24 @@ if (!empty($input->pkey)) {
     // junk sample for every experiment saved without sample data.
     //
     // LINK INTENT exception (Exp_StraboSamples_Linking.md D3): an incoming
-    // strabo_id that resolves to a spine sample this user owns is a
+    // strabo_id that resolves to a spine sample this user may link is a
     // deliberate link (picker selection, or Load Data carryover of a linked
     // sample) and is preserved instead of overwritten with a fresh mint.
     $sample_obj = isset($json_data->sample) ? $json_data->sample : null;
+    $may_link = exp_samples_may_link($db, $userpkey, $found['project'], $found['access']);
     if (exp_sample_has_data($sample_obj)) {
-        $intent = exp_sample_link_intent($db, $sample_obj, $owner_userpkey);
-        if (!($intent['mode'] === 'id' && $intent['spine_owned'])) {
-            $sample_obj->strabo_id = $uuid_gen->v4();
+        $target = exp_sample_link_target($db, $sample_obj, $owner_userpkey, $may_link);
+        $sample_obj->strabo_id = $target !== null ? $target['id'] : $uuid_gen->v4();
+        if ($target !== null && $target['owner'] !== $owner_userpkey) {
+            $sample_obj->strabo_owner = $target['owner'];
+        } else {
+            unset($sample_obj->strabo_owner);
         }
     } elseif (is_object($sample_obj) && isset($sample_obj->strabo_id)) {
         // Contentless sample carrying a round-tripped id (e.g. loaded from
         // a previous experiment's JSON) — don't persist the stale id.
         unset($sample_obj->strabo_id);
+        unset($sample_obj->strabo_owner);
     }
 
     $json_string = json_encode($json_data);
@@ -416,7 +423,7 @@ if (!empty($input->pkey)) {
     ", array($experiment_pkey, $project_pkey, $owner_userpkey, $experiment_id, $json_string, $uuid, (int)$userpkey));
 
     // Normalized sample rows (straboexp.sample + children + strabosamples spine)
-    $strabo_id = exp_sample_sync($db, $uuid_gen, $experiment_pkey, $owner_userpkey, $sample_obj, $neodb);
+    $strabo_id = exp_sample_sync($db, $uuid_gen, $experiment_pkey, $owner_userpkey, $sample_obj, $neodb, $may_link);
 
     // Update parent project's full-text search keywords
     updateExpProjectKeywords($db, $project_pkey);

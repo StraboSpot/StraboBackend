@@ -864,13 +864,15 @@ class StraboExp
 			array($project->uuid, $this->userpkey));
 		if($live_project_pkey != ""){
 			$live_samples = $this->db->get_results_prepared("
-				select e.pkey, e.userpkey, s.strabo_id
+				select e.pkey, e.userpkey, s.strabo_id, s.sample_owner
 				  from straboexp.experiment e
 				  join straboexp.sample s on s.experiment_pkey = e.pkey
 				 where e.project_pkey = $1", array((int)$live_project_pkey));
 			foreach((array)$live_samples as $lrow){
 				$sid = strtolower(trim((string)$lrow->strabo_id));
-				if($sid !== '' && !isset($snapshot_sample_ids[$sid])){
+				// Someone else's sample: always let go (that only removes the
+				// link, and the snapshot links it again under the new experiment).
+				if($sid !== '' && (!isset($snapshot_sample_ids[$sid]) || !empty($lrow->sample_owner))){
 					exp_sample_sync($this->db, $this->uuid, (int)$lrow->pkey, (int)$lrow->userpkey, null, $this->neodb);
 				}
 			}
@@ -1328,6 +1330,22 @@ note
 		$restoring = !empty($this->restoringVersion);
 		$created_by = ($restoring && isset($json->created_by) && (int)$json->created_by > 0) ? (int)$json->created_by : null;
 		$modified_by = ($restoring && isset($json->modified_by) && (int)$json->modified_by > 0) ? (int)$json->modified_by : null;
+
+		// A link to someone else's sample (exp_sample_sync) likewise: kept only
+		// from a snapshot, and only while that sample still exists.
+		$sample_owner = null;
+		if(isset($json->sample) && is_object($json->sample) && isset($json->sample->strabo_owner)){
+			$sample_owner = ($restoring && (int)$json->sample->strabo_owner > 0 && (int)$json->sample->strabo_owner !== (int)$this->userpkey)
+				? (int)$json->sample->strabo_owner : null;
+			if($sample_owner !== null && !$this->db->get_var_prepared("select 1 from strabosamples.samples where id = $1 and userpkey = $2",
+					array((string)$json->sample->strabo_id, $sample_owner))){
+				$sample_owner = null;
+				unset($json->sample->strabo_id);
+			}
+			if($sample_owner === null){
+				unset($json->sample->strabo_owner);
+			}
+		}
 
 		unset($json->uuid);
 		unset($json->created_timestamp);
@@ -1964,6 +1982,9 @@ note
 			// row + subsystem link + children. Catches the rare /devexperimental/
 			// path and any version-restore flow that re-enters insertExperiment.
 			require_once __DIR__ . '/../experimental/lib/sample_sync.php';
+			if($sample_owner !== null){
+				$this->db->prepare_query("update straboexp.sample set sample_owner = $1 where experiment_pkey = $2", array($sample_owner, $experiment_pkey));
+			}
 			exp_sample_sync($this->db, $this->uuid, $experiment_pkey, $this->userpkey, $sample);
 		}
 

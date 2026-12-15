@@ -795,6 +795,17 @@ class ProjectTransfer
 			// the Field reference (the spot) changed owner too
 			$this->pq("UPDATE strabosamples.sample_subsystem_links SET reference_userpkey = $2, modified_at = now()
 			            WHERE subsystem = 'field' AND sample_userpkey = $2 AND reference_userpkey = $1 AND sample_id = ANY($3::text[])", array($from, $to, $arr));
+			// StraboExperimental experiments linked to the samples name their owner
+			// when it is not the experiment's own (straboexp.sample.sample_owner,
+			// and strabo_owner in the experiment's document)
+			$this->pq("WITH moved AS (
+			             UPDATE straboexp.sample SET sample_owner = NULLIF($2::int, userpkey)
+			              WHERE COALESCE(sample_owner, userpkey) = $1 AND strabo_id = ANY($3::text[])
+			              RETURNING experiment_pkey, sample_owner)
+			           UPDATE straboexp.experiment e
+			              SET json = CASE WHEN m.sample_owner IS NULL THEN (e.json::jsonb #- '{sample,strabo_owner}')::text
+			                              ELSE jsonb_set(e.json::jsonb, '{sample,strabo_owner}', to_jsonb(m.sample_owner))::text END
+			             FROM moved m WHERE e.pkey = m.experiment_pkey", array($from, $to, $arr));
 			// 3. anything pointing at a moved parent follows it (moving or not)
 			$this->pq("UPDATE strabosamples.samples SET parent_userpkey = $2 WHERE parent_userpkey = $1 AND parent_sample_id = ANY($3::text[])", array($from, $to, $arr));
 			// 4. drop the old parent rows (children already moved: nothing cascades)

@@ -55,7 +55,7 @@ function exp_sample_value_has_data($val) {
 function exp_sample_has_data($sample) {
     if (empty($sample) || !is_object($sample)) return false;
     foreach (get_object_vars($sample) as $key => $val) {
-        if ($key === 'strabo_id') continue;
+        if ($key === 'strabo_id' || $key === 'strabo_owner') continue;
         if (exp_sample_value_has_data($val)) return true;
     }
     return false;
@@ -68,14 +68,15 @@ function exp_sample_has_data($sample) {
  *   - strabo_id property ABSENT          -> mode 'none'   (no intent;
  *     identity stays stable — an update keeps the row's existing id)
  *   - property present but null/''       -> mode 'unlink' (explicit)
- *   - well-formed UUID string            -> mode 'id' with 'spine_owned'
+ *   - an id (a UUID, or the number id of a StraboField sample)
+ *                                        -> mode 'id' with 'spine_owned'
  *     TRUE when a strabosamples spine sample with that id exists under
  *     $userpkey (a deliberate picker link / Load Data carryover)
  *   - malformed non-empty value          -> mode 'none'   (garbage never
  *     destroys identity)
  *
- * Cross-owner ids resolve with spine_owned FALSE (the picker greys
- * collaborated samples out; the server must never trust the client).
+ * Cross-owner ids resolve with spine_owned FALSE; whether one may be linked
+ * all the same is exp_sample_link_target()'s question.
  *
  * @return array ('mode' => 'none'|'unlink'|'id', 'id' => string|null,
  *                'spine_owned' => bool)
@@ -92,8 +93,10 @@ function exp_sample_link_intent($db, $sample, $userpkey) {
     if (!is_scalar($raw)) {
         return $none;
     }
-    $candidate = strtolower(trim((string)$raw));
-    if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $candidate)) {
+    $candidate = trim((string)$raw);
+    if (exp_sample_is_uuid($candidate)) {
+        $candidate = strtolower($candidate);
+    } elseif (!preg_match('/^[0-9]{1,32}$/', $candidate)) {
         return $none;
     }
     $spine_owned = (bool)$db->get_var_prepared(
@@ -101,6 +104,52 @@ function exp_sample_link_intent($db, $sample, $userpkey) {
         array($candidate, (int)$userpkey)
     );
     return array('mode' => 'id', 'id' => $candidate, 'spine_owned' => $spine_owned);
+}
+
+function exp_sample_is_uuid($id) {
+    return (bool)preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', (string)$id);
+}
+
+/**
+ * The existing StraboSamples sample this experiment is to be linked to:
+ * array('id', 'owner'), or null (no such sample, or not allowed).
+ *
+ * sample.strabo_owner names the sample's owner when that is someone else
+ * than the experiment's owner (a sample used in a research group, or one of
+ * a member's own in someone else's project). Without it: the experiment's
+ * owner, or the current link's owner when the id is the current one.
+ *
+ * $mayLink($id, $owner) decides about a link that is not there yet. Without
+ * it only samples of the experiment's owner can be linked.
+ */
+function exp_sample_link_target($db, $sample, $expOwner, $mayLink = null, $current = null) {
+    $expOwner = (int)$expOwner;
+    $intent = exp_sample_link_intent($db, $sample, $expOwner);
+    if ($intent['mode'] !== 'id') {
+        return null;
+    }
+    $named = isset($sample->strabo_owner) && is_scalar($sample->strabo_owner) ? (int)$sample->strabo_owner : 0;
+    $isCurrentId = $current !== null && $current['id'] === $intent['id'];
+    $owner = $named > 0 ? $named : ($isCurrentId ? $current['owner'] : $expOwner);
+    $exists = (bool)$db->get_var_prepared(
+        "SELECT 1 FROM strabosamples.samples WHERE id = $1 AND userpkey = $2", array($intent['id'], $owner));
+    if (!$exists) {
+        return null;
+    }
+    $isCurrent = $isCurrentId && $owner === $current['owner'];
+    $allowed = $isCurrent || ($mayLink !== null ? (bool)call_user_func($mayLink, $intent['id'], $owner) : $owner === $expOwner);
+    return $allowed ? array('id' => $intent['id'], 'owner' => $owner) : null;
+}
+
+/** This experiment's link leaves a sample. Someone else's sample itself is never touched. */
+function exp_sample_unlink($db, $neodb, $id, $owner, $experiment_pkey, $expOwner) {
+    $svc = new StraboSamplesService($db, $neodb);
+    $svc->setUserpkey($expOwner);
+    if ((int)$owner !== (int)$expOwner) {
+        $svc->unlinkForeignSample('experimental', $id, $owner, (string)$experiment_pkey, $expOwner);
+    } else {
+        $svc->removeSubsystemSampleReference('experimental', $id, $owner, (string)$experiment_pkey, $expOwner);
+    }
 }
 
 /**
@@ -126,9 +175,12 @@ function exp_sample_link_intent($db, $sample, $userpkey) {
  * @param int      $userpkey        Owning user pkey
  * @param mixed    $sample          Sample object from experiment JSON (stdClass or null/empty)
  * @param object   $neodb           Optional Neo4j handle (unused for Experimental — kept for signature parity with the other subsystems' integrations). Defaults to null.
- * @return string|null              The strabo_id of the synced sample, or null if no sample
+ * @param callable $mayLink         See exp_sample_link_target(): may this sample (id, owner) be linked here?
+ * @return string|null              The strabo_id of the synced sample, or null if no sample.
+ *                                  $sample->strabo_owner is set when the sample is someone else's, else removed.
  */
-function exp_sample_sync($db, $uuid_gen, $experiment_pkey, $userpkey, $sample, $neodb = null) {
+function exp_sample_sync($db, $uuid_gen, $experiment_pkey, $userpkey, $sample, $neodb = null, $mayLink = null) {
+    $userpkey = (int)$userpkey;
 
     // Empty-sample case: ensure no normalized rows linger.
     // FK cascades handle composition / parameter / document children.
@@ -138,7 +190,7 @@ function exp_sample_sync($db, $uuid_gen, $experiment_pkey, $userpkey, $sample, $
         // Grab the strabo_id before deletion so we can mirror the
         // removal into strabosamples.*.
         $existing = $db->get_row_prepared(
-            "SELECT strabo_id FROM straboexp.sample WHERE experiment_pkey = $1",
+            "SELECT strabo_id, COALESCE(sample_owner, userpkey) AS owner FROM straboexp.sample WHERE experiment_pkey = $1",
             array($experiment_pkey)
         );
         $strabo_id_to_remove = ($existing && !empty($existing->strabo_id)) ? $existing->strabo_id : null;
@@ -152,21 +204,97 @@ function exp_sample_sync($db, $uuid_gen, $experiment_pkey, $userpkey, $sample, $
             // Reference-scoped (multi-link): remove only THIS experiment's
             // link row; the slice/spine sample survives while other
             // experiments (or other subsystems) still reference it.
-            $svc = new StraboSamplesService($db, $neodb);
-            $svc->setUserpkey($userpkey);
-            $svc->removeSubsystemSampleReference(
-                'experimental', $strabo_id_to_remove, $userpkey,
-                (string)$experiment_pkey, $userpkey
-            );
+            exp_sample_unlink($db, $neodb, $strabo_id_to_remove, (int)$existing->owner, $experiment_pkey, $userpkey);
+        }
+        if (is_object($sample)) {
+            unset($sample->strabo_owner);
         }
         return null;
     }
 
     // Look up the existing sample row (1:1 with experiment).
     $existing = $db->get_row_prepared(
-        "SELECT pkey, strabo_id FROM straboexp.sample WHERE experiment_pkey = $1",
+        "SELECT pkey, strabo_id, COALESCE(sample_owner, userpkey) AS owner FROM straboexp.sample WHERE experiment_pkey = $1",
         array($experiment_pkey)
     );
+
+    // Which StraboSamples sample this is: $strabo_id, belonging to
+    // $sample_owner (the experiment's owner, or someone else).
+    $sample_owner = $userpkey;
+    $intent = exp_sample_link_intent($db, $sample, $userpkey);
+    if ($existing && !empty($existing->pkey)) {
+        $current = array('id' => (string)$existing->strabo_id, 'owner' => (int)$existing->owner);
+        $strabo_id = $current['id'];
+        $sample_owner = $current['owner'];
+
+        // Link transitions (Exp_StraboSamples_Linking.md D3): the incoming
+        // strabo_id expresses intent. Anything short of an explicit unlink
+        // or a valid relink target leaves identity untouched.
+        if ($intent['mode'] === 'unlink') {
+            // Explicit unlink: detach from the old spine sample and mint a
+            // fresh identity: the sample becomes free-standing again.
+            $strabo_id = $uuid_gen->v4();
+            $sample_owner = $userpkey;
+        } else {
+            $target = exp_sample_link_target($db, $sample, $userpkey, $mayLink, $current);
+            if ($target !== null) {
+                $strabo_id = $target['id'];
+                $sample_owner = $target['owner'];
+            } elseif ($sample_owner !== $userpkey && !$db->get_var_prepared(
+                "SELECT 1 FROM strabosamples.samples WHERE id = $1 AND userpkey = $2", array($strabo_id, $sample_owner))) {
+                // Someone else's sample, deleted by them: what the experiment
+                // holds becomes a sample of the experiment's owner.
+                $strabo_id = $uuid_gen->v4();
+                $sample_owner = $userpkey;
+            }
+        }
+        if ($strabo_id !== $current['id'] || $sample_owner !== $current['owner']) {
+            // Reference-scoped: only THIS experiment's link leaves the old
+            // spine sample; Field/Micro/other experiments keep theirs.
+            exp_sample_unlink($db, $neodb, $current['id'], $current['owner'], $experiment_pkey, $userpkey);
+        }
+    } else {
+        // First appearance of a sample for this experiment. An embedded
+        // strabo_id is honored in two cases (Exp_StraboSamples_Linking.md
+        // §5.1):
+        //   1. LINK: the id resolves to an existing sample that may be
+        //      linked here (picker selection, or a Load Data carryover).
+        //      Since multi-link (D1), other experiments may already claim
+        //      the same id; that is the feature, not a conflict.
+        //   2. HEAL: the id resolves to NO spine sample under ANY owner
+        //      and NO other straboexp.sample row claims it: the create path
+        //      pre-mints the id so the experiment JSON can carry it before
+        //      this row is written. Pre-minted ids by construction exist
+        //      NOWHERE in the spine, so an id that exists under a DIFFERENT
+        //      owner is a foreign sample: adopting it without naming that
+        //      owner would mint a duplicate (id, owner) spine row. Likewise
+        //      an id claimed by another straboexp row but backed by no spine
+        //      sample (a stale JSON copy must not hijack another sample's id).
+        // Everything else (absent/null/malformed id) mints fresh.
+        $strabo_id = null;
+        $target = exp_sample_link_target($db, $sample, $userpkey, $mayLink);
+        if ($target !== null) {
+            $strabo_id = $target['id'];
+            $sample_owner = $target['owner'];
+        } elseif ($intent['mode'] === 'id' && exp_sample_is_uuid($intent['id'])) {
+            $claimed = $db->get_var_prepared(
+                "SELECT 1 FROM straboexp.sample WHERE strabo_id = $1", array($intent['id']));
+            $spine_any_owner = $db->get_var_prepared(
+                "SELECT 1 FROM strabosamples.samples WHERE id = $1", array($intent['id']));
+            if (!$claimed && !$spine_any_owner) {
+                $strabo_id = $intent['id'];
+            }
+        }
+        if ($strabo_id === null) {
+            $strabo_id = $uuid_gen->v4();
+        }
+    }
+    $is_foreign = $sample_owner !== $userpkey;
+    if ($is_foreign) {
+        $sample->strabo_owner = $sample_owner;
+    } else {
+        unset($sample->strabo_owner);
+    }
 
     // Pull the spine fields from the JSON. Missing nodes resolve to empty strings,
     // mirroring the legacy insertExperiment() behavior.
@@ -215,34 +343,6 @@ function exp_sample_sync($db, $uuid_gen, $experiment_pkey, $userpkey, $sample, $
 
     if ($existing && !empty($existing->pkey)) {
         $sample_pkey = (int)$existing->pkey;
-        $strabo_id   = strtolower((string)$existing->strabo_id);
-
-        // Link transitions (Exp_StraboSamples_Linking.md D3): the incoming
-        // strabo_id expresses intent. Anything short of an explicit unlink
-        // or a valid owned relink target leaves identity untouched.
-        $intent = exp_sample_link_intent($db, $sample, $userpkey);
-        $unlink_from = null;
-        if ($intent['mode'] === 'unlink') {
-            // Explicit unlink: detach from the old spine sample and mint a
-            // fresh identity — the sample becomes free-standing again.
-            $unlink_from = $strabo_id;
-            $strabo_id = $uuid_gen->v4();
-        } elseif ($intent['mode'] === 'id' && $intent['id'] !== $strabo_id && $intent['spine_owned']) {
-            // Relink to a different spine sample the user owns (picker).
-            $unlink_from = $strabo_id;
-            $strabo_id = $intent['id'];
-        }
-
-        if ($unlink_from !== null) {
-            // Reference-scoped: only THIS experiment's link leaves the old
-            // spine sample; Field/Micro/other experiments keep theirs.
-            $svc = new StraboSamplesService($db, $neodb);
-            $svc->setUserpkey($userpkey);
-            $svc->removeSubsystemSampleReference(
-                'experimental', $unlink_from, $userpkey,
-                (string)$experiment_pkey, $userpkey
-            );
-        }
 
         $db->prepare_query("
             UPDATE straboexp.sample SET
@@ -276,7 +376,8 @@ function exp_sample_sync($db, $uuid_gen, $experiment_pkey, $userpkey, $sample, $
                 texture_foliation = $28,
                 texture_fault = $29,
                 json = $30,
-                strabo_id = $31
+                strabo_id = $31,
+                sample_owner = $33
             WHERE pkey = $32
         ", array(
             $userpkey,
@@ -289,7 +390,8 @@ function exp_sample_sync($db, $uuid_gen, $experiment_pkey, $userpkey, $sample, $
             $tex_bedding, $tex_lineation, $tex_foliation, $tex_fault,
             $sample_json,
             $strabo_id,
-            $sample_pkey
+            $sample_pkey,
+            $is_foreign ? $sample_owner : null
         ));
 
         // Replace children. FK cascade isn't sufficient — we need
@@ -299,51 +401,6 @@ function exp_sample_sync($db, $uuid_gen, $experiment_pkey, $userpkey, $sample, $
         $db->prepare_query("DELETE FROM straboexp.document            WHERE sample_pkey = $1", array($sample_pkey));
 
     } else {
-        // First appearance of a sample for this experiment. An embedded
-        // strabo_id is honored in two cases (Exp_StraboSamples_Linking.md
-        // §5.1):
-        //   1. LINK — the id resolves to a spine sample this user owns
-        //      (picker selection, or a Load Data carryover). Since
-        //      multi-link (D1), other experiments may already claim the
-        //      same id; that is the feature, not a conflict.
-        //   2. HEAL — the id resolves to NO spine sample under ANY owner
-        //      and NO other straboexp.sample row claims it: the create path
-        //      pre-mints the id so the experiment JSON can carry it before
-        //      this row is written, and experiments saved while the
-        //      FK-ordering bug was live (create ran this sync BEFORE the
-        //      experiment insert, so this INSERT failed) have the embedded
-        //      id but no row — reusing it heals them onto the same id
-        //      instead of minting a divergent one. Pre-minted ids by
-        //      construction exist NOWHERE in the spine, so an id that
-        //      exists under a DIFFERENT owner is a foreign sample and is
-        //      REJECTED (adopting it would mint a duplicate (id, owner)
-        //      spine row — the cross-owner poison the CrossOwner_Micro_
-        //      Linking design guards against). Likewise an id claimed by
-        //      another straboexp row but backed by no owned spine sample
-        //      (a stale JSON copy must not hijack another sample's id).
-        // Everything else (absent/null/malformed id) mints fresh.
-        $strabo_id = null;
-        $intent = exp_sample_link_intent($db, $sample, $userpkey);
-        if ($intent['mode'] === 'id') {
-            if ($intent['spine_owned']) {
-                $strabo_id = $intent['id'];
-            } else {
-                $claimed = $db->get_var_prepared(
-                    "SELECT 1 FROM straboexp.sample WHERE strabo_id = $1",
-                    array($intent['id'])
-                );
-                $spine_any_owner = $db->get_var_prepared(
-                    "SELECT 1 FROM strabosamples.samples WHERE id = $1",
-                    array($intent['id'])
-                );
-                if (!$claimed && !$spine_any_owner) {
-                    $strabo_id = $intent['id'];
-                }
-            }
-        }
-        if ($strabo_id === null) {
-            $strabo_id = $uuid_gen->v4();
-        }
         $sample_pkey = (int)$db->get_var("SELECT nextval('straboexp.sample_pkey_seq')");
 
         $db->prepare_query("
@@ -356,7 +413,7 @@ function exp_sample_sync($db, $uuid_gen, $experiment_pkey, $userpkey, $sample, $
                 provenance_loc_city, provenance_loc_state, provenance_loc_country,
                 provenance_loc_latitude, provenance_loc_longitude,
                 texture_bedding, texture_lineation, texture_foliation, texture_fault,
-                json, strabo_id
+                json, strabo_id, sample_owner
             ) VALUES (
                 $1, $2, $3, $4, $5, $6, $7,
                 $8, $9, $10, $11,
@@ -364,7 +421,7 @@ function exp_sample_sync($db, $uuid_gen, $experiment_pkey, $userpkey, $sample, $
                 $16, $17, $18, $19,
                 $20, $21, $22, $23, $24, $25, $26, $27,
                 $28, $29, $30, $31,
-                $32, $33
+                $32, $33, $34
             )
         ", array(
             $sample_pkey, $experiment_pkey, $userpkey, $name, $igsn, $id_str, $description,
@@ -375,7 +432,7 @@ function exp_sample_sync($db, $uuid_gen, $experiment_pkey, $userpkey, $sample, $
             $loc_city, $loc_state, $loc_country,
             $loc_latitude, $loc_longitude,
             $tex_bedding, $tex_lineation, $tex_foliation, $tex_fault,
-            $sample_json, $strabo_id
+            $sample_json, $strabo_id, $is_foreign ? $sample_owner : null
         ));
     }
 
@@ -516,6 +573,14 @@ function exp_sample_sync($db, $uuid_gen, $experiment_pkey, $userpkey, $sample, $
             'project_uuid'    => $projUuid,
         ),
     );
+
+    if ($is_foreign) {
+        // Someone else's sample: link it, and change nothing in it.
+        $svc = new StraboSamplesService($db, $neodb);
+        $svc->setUserpkey($userpkey);
+        $svc->linkForeignSample('experimental', $strabo_id, $sample_owner, $reference);
+        return $strabo_id;
+    }
 
     // Project the children straight from the input shape — same projection
     // the migration applies (other_mineral/other_control = null since

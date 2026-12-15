@@ -5,9 +5,8 @@
       <legend>SAMPLE INFO</legend>
 
       <!-- StraboSamples link (Exp_StraboSamples_Linking.md) -->
-      <div v-if="sampleOwner" class="mb-3 text-sm italic text-surface-400">
-        This project belongs to {{ sampleOwner.name || 'someone else' }}: the samples offered here are theirs, and a
-        sample you enter is added to their samples.
+      <div v-if="sampleProject && sampleProject.ownerName" class="mb-3 text-sm italic text-surface-400">
+        This project belongs to {{ sampleProject.ownerName }}: a sample you enter here is added to their samples.
       </div>
       <div v-if="!linkedId" class="mb-4">
         <Button
@@ -30,7 +29,7 @@
           <strong v-else>{{ linkedLabel }}</strong>
         </span>
         <span v-if="identityLocked" class="text-xs italic text-surface-400">
-          identity managed by {{ managedByLabel }}
+          {{ managedByLabel }}
         </span>
         <span class="flex-1"></span>
         <Button type="button" label="Change" size="small" text @click="showLinkDialog = true" />
@@ -383,7 +382,8 @@
     <LinkSampleDialog
       v-if="showLinkDialog"
       :current-id="linkedId"
-      :project="sampleOwner ? sampleOwner.project : null"
+      :current-owner="linkedInfo ? linkedInfo.owner : null"
+      :project="sampleProject ? sampleProject.project : null"
       @close="showLinkDialog = false"
       @select="handleSelectSample"
     />
@@ -448,10 +448,10 @@ const props = defineProps({
 
 const emit = defineEmits(['submit', 'cancel'])
 
-// Set when the project belongs to someone else (a research group member
-// works in it): { project: pkey, name: the owner's name }. The samples are
-// then the owner's. Provided by the Add / Edit Experiment pages.
-const sampleOwner = inject('sampleOwner', ref(null))
+// The project this experiment is in: { project: pkey, owner: its owner's
+// pkey, ownerName: set when that is someone else }. The server decides by it
+// which samples can be linked. Provided by the Add / Edit Experiment pages.
+const sampleProject = inject('sampleProject', ref(null))
 
 const toast = useToast()
 
@@ -484,6 +484,9 @@ const createEmptyForm = () => ({
   // undefined = no link intent (key drops out of the JSON), a UUID = linked
   // to that spine sample, null = explicit unlink (server mints fresh).
   strabo_id: undefined,
+  // The linked sample's owner (the server keeps it only when that is not the
+  // experiment's owner)
+  strabo_owner: undefined,
   name: '',
   id: '',
   igsn: '',
@@ -549,26 +552,32 @@ const linkedUrl = computed(() => {
   if (!linkedId.value || !linkedInfo.value || !linkedInfo.value.owner) return null
   return `/samples/${linkedInfo.value.owner}/${encodeURIComponent(linkedId.value)}`
 })
+// Someone else's sample than the project owner's: this experiment links it
+// and never changes it, so its name and IGSN are not edited here.
+const belongsToOther = computed(() =>
+  !!(linkedInfo.value && linkedInfo.value.owner && sampleProject.value && sampleProject.value.owner &&
+    Number(linkedInfo.value.owner) !== Number(sampleProject.value.owner)))
 // Lock rule (D2): a higher-priority system (Field or Micro) manages the
 // sample's identity; the server suppresses Exp spine writes in that case,
 // so editable fields would silently lie.
 const identityLocked = computed(() =>
-  !!(linkedInfo.value && (linkedInfo.value.hasField || linkedInfo.value.hasMicro)))
+  belongsToOther.value || !!(linkedInfo.value && (linkedInfo.value.hasField || linkedInfo.value.hasMicro)))
 const managedByLabel = computed(() => {
   if (!linkedInfo.value) return ''
-  return linkedInfo.value.hasField ? 'StraboField' : 'StraboMicro'
+  if (belongsToOther.value) return 'name and IGSN are changed on its StraboSamples page'
+  return 'identity managed by ' + (linkedInfo.value.hasField ? 'StraboField' : 'StraboMicro')
 })
 
 // Resolve chip text + lock flags for a strabo_id that arrived with the data
 // (edit round-trip, Load Data carryover). Degrades to an unlocked chip
 // showing the raw id when the sample no longer resolves.
-const hydrateLink = async (id) => {
+const hydrateLink = async (id, owner = null) => {
   if (!id) {
     linkedInfo.value = null
     return
   }
   try {
-    const record = await sampleLinkService.getSample(id, null, sampleOwner.value ? sampleOwner.value.project : null)
+    const record = await sampleLinkService.getSample(id, owner, sampleProject.value ? sampleProject.value.project : null)
     linkedInfo.value = record
       ? { name: record.name || id, owner: record.userpkey, hasField: !!record.field_data, hasMicro: !!record.micro_data }
       : { name: id, owner: null, hasField: false, hasMicro: false, unresolved: true }
@@ -581,6 +590,7 @@ const hydrateLink = async (id) => {
 // deliberately NOT prefilled — the LAPS and Field vocabularies are disjoint.
 const handleSelectSample = (record) => {
   form.value.strabo_id = record.id
+  form.value.strabo_owner = record.userpkey
   linkedInfo.value = {
     name: record.name || record.id,
     owner: record.userpkey,
@@ -612,6 +622,7 @@ const handleSelectSample = (record) => {
 // stay as they are.
 const handleUnlink = () => {
   form.value.strabo_id = null
+  form.value.strabo_owner = undefined
   linkedInfo.value = null
 }
 
@@ -620,6 +631,7 @@ watch(() => props.initialData, (data) => {
   if (data && Object.keys(data).length > 0) {
     form.value = {
       strabo_id: data.strabo_id || undefined,
+      strabo_owner: data.strabo_owner || undefined,
       name: data.name || '',
       id: data.id || '',
       igsn: data.igsn || '',
@@ -670,7 +682,7 @@ watch(() => props.initialData, (data) => {
   // Hydrate the linked-sample chip (name + lock flags) for an id that rode
   // in with the data — including Load Data carryover, which must surface
   // the link visibly rather than silently (D3). Async, does not touch form.
-  hydrateLink(data && data.strabo_id ? data.strabo_id : null)
+  hydrateLink(data && data.strabo_id ? data.strabo_id : null, data && data.strabo_owner ? data.strabo_owner : null)
 }, { immediate: true, deep: true })
 
 // Validate form and return array of error messages

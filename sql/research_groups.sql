@@ -165,3 +165,19 @@ CREATE INDEX IF NOT EXISTS collaborators_user_open
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON straboexp.collaborators TO strabodbuser;
 GRANT USAGE, SELECT ON SEQUENCE straboexp.collaborators_id_seq TO strabodbuser;
+
+-- Samples of other people in an experiment (12-15). sample_owner = the account
+-- the StraboSamples sample belongs to, when that is not the experiment's
+-- owner; NULL = the experiment's owner.
+ALTER TABLE straboexp.sample
+	ADD COLUMN IF NOT EXISTS sample_owner integer REFERENCES public.users(pkey);
+
+-- StraboSamples ids are text: samples from StraboField have number ids, which
+-- a uuid column cannot hold, so linking one was silently dropped.
+DO $$
+BEGIN
+	IF (SELECT data_type FROM information_schema.columns
+	     WHERE table_schema = 'straboexp' AND table_name = 'sample' AND column_name = 'strabo_id') = 'uuid' THEN
+		ALTER TABLE straboexp.sample ALTER COLUMN strabo_id TYPE text USING strabo_id::text;
+	END IF;
+END $$;

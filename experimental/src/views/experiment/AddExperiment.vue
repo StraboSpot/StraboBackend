@@ -217,10 +217,9 @@ const handleDownload = () => {
   showDownloadModal.value = true
 }
 
-// Set when the project belongs to someone else (a research group member
-// works in it): the sample picker then offers the owner's samples
-const sampleOwner = ref(null)
-provide('sampleOwner', sampleOwner)
+// Which project this is, for the sample picker (SampleForm.vue)
+const sampleProject = ref(null)
+provide('sampleProject', sampleProject)
 
 onMounted(async () => {
   if (!props.ppk) {
@@ -237,9 +236,11 @@ onMounted(async () => {
       return
     }
     projectName.value = project.name
-    sampleOwner.value = project.is_owner === false
-      ? { project: props.ppk, name: project.owner_name || '' }
-      : null
+    sampleProject.value = {
+      project: props.ppk,
+      owner: project.owner_pkey,
+      ownerName: project.is_owner === false ? (project.owner_name || 'someone else') : ''
+    }
   } catch (err) {
     error.value = 'Failed to load project'
     console.error(err)

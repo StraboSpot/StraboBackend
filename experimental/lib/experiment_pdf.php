@@ -37,7 +37,7 @@ function exp_pdf_experiment($experimentData, $experimentId, $projectName, $owner
     // Clickable drill-down into the linked StraboSamples record (keyed on
     // the experiment OWNER: the spine PK is composite (id, userpkey)).
     if (!empty($experimentData->sample->strabo_id)) {
-        $pdf->setSamplesLink(experimental_samples_detail_url((int)$ownerPkey, $experimentData->sample->strabo_id));
+        $pdf->setSamplesLink(experimental_samples_detail_url(experimental_sample_owner($experimentData->sample, $ownerPkey), $experimentData->sample->strabo_id));
     }
     $pdf->generate();
 

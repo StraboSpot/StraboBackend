@@ -250,7 +250,7 @@ try {
 		function ($x) use ($PROJ) { return (int)$x['pkey'] === $PROJ; })) === 0);
 
 	// ---------------------------------------------------------------- adding
-	section('The samples of a group project are its owner\'s: picking one to link');
+	section('Picking a sample to link: own ones and those used in the group (more in exp_samples_test.php)');
 	$SIDOWN = page('GET', "$API/get_experiment.php?id=$EOWN", $S['owner'])['json']['data']['sample']['strabo_id'];
 	$ownerName = exp_access_person($db, $P['owner']);
 	$l = page('GET', "$API/get_my_samples.php?project=$PROJ", $S['owner']);
@@ -258,9 +258,9 @@ try {
 		&& in_array($SIDOWN, array_column($l['json']['samples'], 'id'), true));
 	foreach (array('manager', 'editor', 'contributor') as $who) {
 		$l = page('GET', "$API/get_my_samples.php?project=$PROJ", $S[$who]);
-		check("$who is offered the owner's samples for this project", $l['code'] === 200 && $l['json']['viewer_pkey'] === $P['owner'] && $l['json']['owner_name'] === $ownerName
+		check("$who is offered the sample used in this project, and otherwise only their own", $l['code'] === 200 && $l['json']['viewer_pkey'] === $P[$who] && $l['json']['owner_name'] === $ownerName
 			&& in_array($SIDOWN, array_column($l['json']['samples'], 'id'), true)
-			&& array_unique(array_map('intval', array_column($l['json']['samples'], 'userpkey'))) === array($P['owner']), substr($l['body'], 0, 200));
+			&& count(array_filter($l['json']['samples'], function ($x) use ($P, $who) { return !in_array((int)$x['userpkey'], array($P['owner'], $P[$who]), true); })) === 0, substr($l['body'], 0, 200));
 	}
 	check('a Viewer and a stranger are not', page('GET', "$API/get_my_samples.php?project=$PROJ", $S['viewer'])['code'] === 404
 		&& page('GET', "$API/get_my_samples.php?project=$PROJ", $S['outsider'])['code'] === 404);

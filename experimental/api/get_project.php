@@ -88,6 +88,7 @@ $project->modified_timestamp = (int)$row->modified_timestamp;
 // Permission flags
 // (can_edit / can_delete are about the project itself: its owner's)
 $project->is_owner = $access['is_owner'];
+$project->owner_pkey = $access['owner_pkey'];
 $project->can_edit = $access['can_manage'];
 $project->can_delete = $access['can_manage'];
 $project->can_add_experiment = $access['can_add'];

@@ -432,7 +432,8 @@ export const sampleLinkService = {
   // List the user's StraboSamples spine samples (own + collaborated) with
   // picker flags (has_field_data / has_micro_data / experimental_link_count)
   // plus viewer_pkey to tell own from collaborated rows.
-  // With a project (pkey) that belongs to someone else: that owner's samples.
+  // With a project (pkey): the samples that can be linked in that project
+  // (linkable, owner_name, group; see experimental/lib/exp_samples.php).
   getMySamples: async (project = null) => {
     const response = await fetch('/experimental/api/get_my_samples.php' + (project ? `?project=${encodeURIComponent(project)}` : ''), {
       credentials: 'include'

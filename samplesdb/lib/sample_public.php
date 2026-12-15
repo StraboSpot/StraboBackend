@@ -85,7 +85,9 @@ if (!function_exists('samples_public_status')) {
                      OR EXISTS (SELECT 1 FROM strabosamples.sample_subsystem_links l
                                   JOIN straboexp.project p ON p.uuid::text = l.reference_metadata->>'project_uuid'
                                  WHERE l.sample_id = k.id AND l.sample_userpkey = k.owner
-                                   AND l.subsystem = 'experimental' AND p.ispublic)) AS via_project,
+                                   AND l.subsystem = 'experimental' AND p.ispublic
+                                   -- not through someone else's project: publishing it is not the sample owner's doing
+                                   AND l.reference_userpkey = l.sample_userpkey)) AS via_project,
                     $igsnSql AS via_igsn
                FROM k",
             array($idArr, $ownerArr)

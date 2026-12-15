@@ -197,7 +197,7 @@ try {
         // Per-experiment StraboSamples drill-down link (owner = the
         // EXPERIMENT owner, which can differ from the project owner).
         $samplesUrl = !empty($experimentData->sample->strabo_id)
-            ? experimental_samples_detail_url((int)$exp_row->userpkey, $experimentData->sample->strabo_id)
+            ? experimental_samples_detail_url(experimental_sample_owner($experimentData->sample, $exp_row->userpkey), $experimentData->sample->strabo_id)
             : null;
         $pdf->setSamplesLink($samplesUrl);
         $pdf->AddPage();

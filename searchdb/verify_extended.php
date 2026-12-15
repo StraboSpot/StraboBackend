@@ -901,7 +901,7 @@ if (in_array('samples', $ONLY, true)) {
 				FROM strabosamples.samples s
 				JOIN strabosamples.sample_subsystem_links l
 				  ON l.sample_id = s.id AND l.sample_userpkey = s.userpkey
-				 AND l.subsystem = 'experimental'
+				 AND l.subsystem = 'experimental' AND l.reference_userpkey = l.sample_userpkey
 				JOIN straboexp.project p
 				  ON p.uuid = l.reference_metadata->>'project_uuid'
 				WHERE TRUE$scopeSrc

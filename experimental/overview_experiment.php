@@ -208,7 +208,7 @@ include("includes/mheader.php");
                         // Drill-down into the StraboSamples record (login-gated
                         // there; owner keys the composite spine PK).
                         if (!empty($sample->strabo_id)) {
-                            $samplesHref = '/samples/' . (int)$row->experiment_owner . '/' . rawurlencode((string)$sample->strabo_id);
+                            $samplesHref = '/samples/' . experimental_sample_owner($sample, $row->experiment_owner) . '/' . rawurlencode((string)$sample->strabo_id);
                             echo '<tr><td style="width:200px;font-weight:600;color:#6c757d;vertical-align:top;">StraboSamples</td>';
                             echo '<td><a href="' . h($samplesHref) . '">View this sample in StraboSamples</a></td></tr>';
                         }
