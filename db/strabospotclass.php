@@ -3239,17 +3239,19 @@ class StraboSpot
 		$me = (int)$this->userpkey;
 		$rows = $this->neodb->get_results("MATCH (p:Project)-[:HAS_DATASET]->(d:Dataset)-[:HAS_SPOT]->(:Spot)-[:HAS_IMAGE]->(i:Image)
 			WHERE i.id = $id AND i.userpkey <> $me AND i.userpkey = p.userpkey
-			RETURN DISTINCT id(i) AS neoid, p.id AS pid, p.userpkey AS ppk, d.created_by AS dcb");
+			RETURN DISTINCT id(i) AS neoid, p.id AS pid, p.userpkey AS ppk, d.created_by AS dcb, i.filename AS filename");
 		if(!$rows) return null;
 
 		require_once(__DIR__ . '/services/CollaborationAuth.php');
+		require_once(__DIR__ . '/services/ProjectGuests.php');
 		$auth = new CollaborationAuth($this->db, $this->neodb);
 		foreach($rows as $r){
 			$ppk = (int)$r->get('ppk');
 			$context = $auth->getProjectContext($me, (string)$r->get('pid'));
 			if((int)$context->effectiveOwner !== $ppk) continue;
 			$dcb = $r->get('dcb') ? (int)$r->get('dcb') : $ppk;
-			if($auth->canEditDataset($context, $dcb)){
+			// (Or a photo still without its file, sent by somebody who was a guest here: ProjectGuests::mayFillPhoto.)
+			if($auth->canEditDataset($context, $dcb) || ((string)$r->get('filename') === '' && ProjectGuests::mayFillPhoto($this->db, $context, (string)$r->get('pid'), $me))){
 				return array('neoid' => $r->get('neoid'), 'owner' => $ppk);
 			}
 		}

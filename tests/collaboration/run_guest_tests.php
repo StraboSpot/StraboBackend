@@ -194,5 +194,33 @@ $eDev = device();
 $auth = new CollaborationAuth($db, $neodb);
 test('F1 an account that is not on the list may not', ProjectGuests::ownerMay($editor) === false);
 
+// G: the photos of a guest whose work the owner took in ----------------------------------------------
+[$pid, $oPair, $oPass] = project();
+$ds = (int)$pid * 10 + 1; $spot = (int)$pid * 10 + 2; $photo = (int)$pid * 10 + 3;
+request('POST', 'dataset', 'owner', ['id' => $ds, 'name' => "Maria's spots (guest)", 'modified_timestamp' => nowMs()]);
+request('POST', "projectDatasets/$pid", 'owner', ['id' => $ds]);
+request('POST', "datasetSpots/$ds", 'owner', ['type' => 'FeatureCollection', 'features' => [['type' => 'Feature', 'geometry' => ['type' => 'Point', 'coordinates' => [-105, 38]],
+    'properties' => ['id' => $spot, 'name' => 'Maria 1', 'modified_timestamp' => nowMs(), 'images' => [['id' => $photo, 'image_type' => 'photo', 'width' => 1, 'height' => 1]]]]]]);
+$invite($pid, $editor, 'edit', true, false);
+$g = device();
+join_('outsider', $pid, $g, approval($oPair, $g, $pid, $owner), $oPass);
+$send = function ($who) use ($base, $photo) {
+    $f = tempnam(sys_get_temp_dir(), 'photo');
+    file_put_contents($f, "photo of $who");
+    $ch = curl_init("$base/image");
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_USERPWD => "$who@test.strabospot.org:testpass123", CURLOPT_POSTFIELDS => ['id' => $photo, 'modified_timestamp' => nowMs(), 'image_file' => new CURLFile($f, 'image/jpeg', 'p.jpg')]]);
+    curl_exec($ch);
+    unlink($f);
+};
+$fileOf = function ($pk) use ($neodb, $photo) { return (string)$neodb->get_var("MATCH (i:Image) WHERE i.id = $photo AND i.userpkey = $pk RETURN i.filename;"); };
+$send('editor');
+test('G1 another collaborator does not fill a photo in the owner\'s dataset', $fileOf($owner) === '' && $fileOf($editor) !== '', $fileOf($owner));
+$send('outsider');
+$first = $fileOf($owner);
+test('G2 somebody who was a guest here does: the owner has the picture', $first !== '');
+$send('outsider');
+test('G3 and does not replace one that is there', $fileOf($owner) === $first);
+foreach (['editor', 'outsider', 'owner'] as $who) request('DELETE', "image/$photo", $who);
+
 echo "\n  $passed passed, $failed failed\n\n";
 exit($failed ? 1 : 0);

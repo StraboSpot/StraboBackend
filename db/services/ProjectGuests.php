@@ -47,6 +47,17 @@ class ProjectGuests {
             && $db->get_var_prepared("SELECT to_regclass($1)", array('public.project_guests')) !== '';
     }
 
+    /**
+     * Whether this person may send the file of a photo that has none yet, in a dataset that is the
+     * owner's: somebody who was a guest here. The owner may have taken their work in before they
+     * signed in, and the pictures were only ever on the guest's device (Jason 2026-12-15).
+     */
+    public static function mayFillPhoto($db, ProjectContext $context, string $projectId, int $me): bool {
+        if ($context->permissionLevel !== 'edit' || $context->isHalted || !self::ready($db)) return false;
+        return (int)$db->get_var_prepared("SELECT count(*) FROM project_guests WHERE strabo_project_id = $1 AND project_owner_user_pkey = $2 AND joined_user_pkey = $3",
+            array($projectId, (int)$context->effectiveOwner, $me)) > 0;
+    }
+
     /** This owner is on the Field collaboration pilot list. */
     public static function ownerMay(int $ownerPkey): bool {
         $file = __DIR__ . '/../../adminkeys.php';
