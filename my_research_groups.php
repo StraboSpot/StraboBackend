@@ -31,11 +31,38 @@ include 'includes/mheader.php';
 .rgResult { padding:10px 14px; margin-bottom:20px; border:1px solid #2e7d32; }
 .rgResult.bad { border-color:#c0392b; }
 .rgForm { margin:0; }
-.rgNew { margin-top:2em; }
-.rgNew input[type=text], .rgNew textarea { background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); color:inherit; margin-bottom:1em; }
-.rgNew textarea { height:5em; }
 .rgHelp { opacity:0.75; font-size:0.9em; }
-.rgDescription { opacity:0.75; font-size:0.9em; }
+.rgIntro { margin-bottom:1.25em; }
+/* Each part of the page is a panel of its own, as on the research group page */
+.rgBlock { background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.12); border-radius:6px; padding:1.25em 1.5em; margin-bottom:1.25em; }
+.rgBlock > h3 { display:flex; align-items:baseline; gap:0.6em; color:#ffffff; font-size:1.1em; margin:0 0 1em 0; padding-bottom:0.45em; border-bottom:1px solid rgba(255,255,255,0.12); }
+.rgBlock > h3 small { font-size:0.85em; font-weight:400; color:rgba(255,255,255,0.6); }
+.rgBlock > :last-child { margin-bottom:0; }
+.rgBlock .rgInvList { margin-bottom:0; }
+.rgBlock input[type=text], .rgBlock textarea { background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); color:inherit; margin-bottom:1em; }
+.rgBlock textarea { height:5em; }
+/* A group: one card across the panel, every card built the same. Wide: name, counts and button side by side. Narrow: stacked. */
+.rgGroups { container-type:inline-size; }
+.rgGroup { display:grid; grid-template-columns:minmax(0,1fr); gap:0.8em; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.12); border-radius:6px; padding:1em 1.2em; margin-bottom:0.9em; }
+.rgGroup:last-child { margin-bottom:0; }
+.rgGroupName { margin:0; font-size:1.25em; line-height:1.3; overflow-wrap:anywhere; }
+.rgGroupText p { margin:0.25em 0 0 0; font-size:0.9em; color:rgba(255,255,255,0.75); overflow-wrap:anywhere; }
+.rgCounts { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:0.7em 1.2em; }
+.rgCount { display:flex; flex-direction:column; min-width:0; }
+.rgCount b { font-size:1.15em; font-weight:700; color:#ffffff; line-height:1.3; overflow-wrap:anywhere; }
+.rgCount span { font-size:0.82em; color:rgba(255,255,255,0.66); }
+.rgGroupBtn .button { margin:0; }
+@container (min-width: 520px) {
+	.rgCounts { grid-template-columns:5em 5em minmax(0,1fr) minmax(0,1fr); }
+}
+@container (min-width: 860px) {
+	.rgGroup { grid-template-columns:minmax(0,1fr) 27em 6.5em; align-items:center; gap:1.5em; }
+	.rgGroupBtn { text-align:right; }
+}
+@media (max-width: 736px) {
+	.rgBlock { padding:1em 0.8em; }
+	.rgGroup { padding:0.9em 0.8em; }
+}
 </style>
 
 <!-- Main -->
@@ -50,47 +77,43 @@ include 'includes/mheader.php';
 <?php if ($result !== null) { ?>
 			<div class="rgResult<?php echo $result['ok'] ? '' : ' bad'?>"><?php echo htmlspecialchars($result['text'])?></div>
 <?php } ?>
-			<p>A research group is the people you work with, such as a lab. The group's owner and managers add projects to it, and every member can then work in those projects together.</p>
+			<p class="rgIntro">A research group is the people you work with, such as a lab. The group's owner and managers add projects to it, and every member can then work in those projects together.</p>
 
+<?php if (count($invites) > 0) { ?>
+			<div class="rgBlock">
+				<h3>Invitations <small><?php echo count($invites)?></small></h3>
 <?php rg_invitations_block($invites, $csrf); ?>
-
-<?php if (count($groups) > 0) { ?>
-			<div class="table-wrapper">
-				<table class="myDataTable">
-					<thead>
-						<tr>
-							<th>Research group</th>
-							<th>My role</th>
-							<th class="hideSmall">Owner</th>
-							<th class="hideSmall">Members</th>
-							<th class="hideSmall">Projects</th>
-							<th></th>
-						</tr>
-					</thead>
-					<tbody>
-<?php foreach ($groups as $g) { ?>
-						<tr>
-							<td>
-								<a href="/research_group?g=<?php echo $g['id']?>"><?php echo htmlspecialchars($g['name'])?></a>
-<?php if ($g['description'] !== '') { ?>
-								<div class="rgDescription hideSmall"><?php echo htmlspecialchars(mb_strimwidth($g['description'], 0, 140, '...'))?></div>
-<?php } ?>
-							</td>
-							<td><?php echo htmlspecialchars(RgGroups::roleLabel($g['role']))?></td>
-							<td class="hideSmall"><?php echo htmlspecialchars($g['role'] === 'owner' ? 'You' : $g['owner']['name'])?></td>
-							<td class="hideSmall"><?php echo $g['memberCount']?></td>
-							<td class="hideSmall"><?php echo $g['projectCount']?></td>
-							<td><a href="/research_group?g=<?php echo $g['id']?>" class="button small"><?php echo RgGroups::manages($g['role']) ? 'Manage' : 'Open'?></a></td>
-						</tr>
-<?php } ?>
-					</tbody>
-				</table>
 			</div>
-<?php } else { ?>
-			<p>You are not in a research group yet. Start one below, or ask the owner of an existing group to invite you.</p>
 <?php } ?>
 
-			<div class="rgNew">
+			<div class="rgBlock">
+				<h3>My groups <small><?php echo count($groups)?></small></h3>
+<?php if (count($groups) > 0) { ?>
+				<div class="rgGroups">
+<?php foreach ($groups as $g) { ?>
+					<div class="rgGroup">
+						<div class="rgGroupText">
+							<h4 class="rgGroupName"><a href="/research_group?g=<?php echo $g['id']?>"><?php echo htmlspecialchars($g['name'])?></a></h4>
+<?php if ($g['description'] !== '') { ?>
+							<p><?php echo htmlspecialchars(mb_strimwidth($g['description'], 0, 140, '...'))?></p>
+<?php } ?>
+						</div>
+						<div class="rgCounts">
+							<div class="rgCount"><b><?php echo $g['projectCount']?></b><span><?php echo (int)$g['projectCount'] === 1 ? 'Project' : 'Projects'?></span></div>
+							<div class="rgCount"><b><?php echo $g['memberCount']?></b><span><?php echo (int)$g['memberCount'] === 1 ? 'Member' : 'Members'?></span></div>
+							<div class="rgCount"><b><?php echo htmlspecialchars($g['role'] === 'owner' ? 'You' : $g['owner']['name'])?></b><span>Owner</span></div>
+							<div class="rgCount"><b><?php echo htmlspecialchars(RgGroups::roleLabel($g['role']))?></b><span>Your role</span></div>
+						</div>
+						<div class="rgGroupBtn"><a href="/research_group?g=<?php echo $g['id']?>" class="button small"><?php echo RgGroups::manages($g['role']) ? 'Manage' : 'Open'?></a></div>
+					</div>
+<?php } ?>
+				</div>
+<?php } else { ?>
+				<p>You are not in a research group yet. Start one below, or ask the owner of an existing group to invite you.</p>
+<?php } ?>
+			</div>
+
+			<div class="rgBlock">
 				<h3>Start a research group</h3>
 				<form method="post" action="/research_group_action">
 					<?php echo rg_form_fields(0, $csrf)?>

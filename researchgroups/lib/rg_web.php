@@ -66,42 +66,42 @@ function rg_invitations_block($invites, $csrf, $from = '') {
 	}
 	$fromField = $from !== '' ? '<input type="hidden" name="from" value="' . htmlspecialchars($from) . '">' : '';
 ?>
-			<div>You have been invited to join the following research groups:</div>
-			<div class="table-wrapper">
-				<table class="myDataTable">
-					<thead>
-						<tr>
-							<th>Research group</th>
-							<th class="hideSmall">Role</th>
-							<th class="hideSmall">Invited by</th>
-							<th></th>
-							<th></th>
-						</tr>
-					</thead>
-					<tbody>
+			<style>
+			.rgInvIntro { margin-bottom:0.8em; }
+			.rgInvList { container-type:inline-size; margin-bottom:1em; }
+			.rgInv { display:grid; grid-template-columns:minmax(0,1fr); gap:0.35em; padding:0.8em 0; border-bottom:1px solid rgba(255,255,255,0.1); }
+			.rgInv:first-child { border-top:1px solid rgba(255,255,255,0.1); }
+			.rgInvName { font-weight:700; color:#ffffff; overflow-wrap:anywhere; }
+			.rgInvMeta { font-size:0.9em; color:rgba(255,255,255,0.8); overflow-wrap:anywhere; }
+			.rgInvMeta b { font-weight:600; color:rgba(255,255,255,0.55); margin-right:0.4em; }
+			.rgInvActs { display:flex; gap:8px; margin-top:0.3em; }
+			.rgInvActs form { margin:0; }
+			@container (min-width: 800px) {
+				.rgInv { grid-template-columns:minmax(0,1.4fr) 9em minmax(0,1.4fr) auto; align-items:center; gap:1em; }
+				.rgInvActs { margin-top:0; }
+			}
+			</style>
+			<div class="rgInvIntro">You have been invited to join the following research groups:</div>
+			<div class="rgInvList">
 <?php foreach ($invites as $inv) { ?>
-						<tr>
-							<td><?php echo htmlspecialchars($inv['name'])?></td>
-							<td class="hideSmall"><?php echo htmlspecialchars(RgGroups::roleLabel($inv['role']))?></td>
-							<td class="hideSmall"><?php echo htmlspecialchars(rg_who($inv['invitedBy']))?></td>
-							<td>
-								<form method="post" action="/research_group_action" class="rgForm">
-									<?php echo rg_form_fields($inv['id'], $csrf)?><?php echo $fromField?>
-									<input type="hidden" name="token" value="<?php echo htmlspecialchars((string)$inv['token'])?>">
-									<button type="submit" name="action" value="accept" class="button primary fit small">Accept</button>
-								</form>
-							</td>
-							<td>
-								<form method="post" action="/research_group_action" class="rgForm">
-									<?php echo rg_form_fields($inv['id'], $csrf)?><?php echo $fromField?>
-									<input type="hidden" name="token" value="<?php echo htmlspecialchars((string)$inv['token'])?>">
-									<button type="submit" name="action" value="decline" class="button fit small">Decline</button>
-								</form>
-							</td>
-						</tr>
+				<div class="rgInv">
+					<div class="rgInvName"><?php echo htmlspecialchars($inv['name'])?></div>
+					<div class="rgInvMeta"><b>Role</b><?php echo htmlspecialchars(RgGroups::roleLabel($inv['role']))?></div>
+					<div class="rgInvMeta"><b>Invited by</b><?php echo htmlspecialchars(rg_who($inv['invitedBy']))?></div>
+					<div class="rgInvActs">
+						<form method="post" action="/research_group_action" class="rgForm">
+							<?php echo rg_form_fields($inv['id'], $csrf)?><?php echo $fromField?>
+							<input type="hidden" name="token" value="<?php echo htmlspecialchars((string)$inv['token'])?>">
+							<button type="submit" name="action" value="accept" class="button primary small">Accept</button>
+						</form>
+						<form method="post" action="/research_group_action" class="rgForm">
+							<?php echo rg_form_fields($inv['id'], $csrf)?><?php echo $fromField?>
+							<input type="hidden" name="token" value="<?php echo htmlspecialchars((string)$inv['token'])?>">
+							<button type="submit" name="action" value="decline" class="button small">Decline</button>
+						</form>
+					</div>
+				</div>
 <?php } ?>
-					</tbody>
-				</table>
 			</div>
 <?php
 }
