@@ -7,7 +7,9 @@
  *   id - Project pkey (required)
  *
  * Returns project details with list of experiments.
- * Requires login - user must own the project or it must be public.
+ * Readable by the project's owner, its collaborators, the members of its research group (by
+ * their level there), site admins, and anyone when the project is public.
+ * Access is decided in experimental/lib/exp_access.php.
  */
 
 // Change to root directory for proper include path resolution
@@ -45,42 +47,27 @@ include("prepare_connections.php");
 
 $is_admin = in_array($userpkey, $admin_pkeys);
 
-// Query project - must be owned by user, public, or user is admin
-if ($is_admin) {
-    $row = $db->get_row_prepared("
-        SELECT
-            p.pkey,
-            p.userpkey,
-            p.uuid,
-            p.name,
-            p.notes,
-            p.ispublic,
-            to_char(p.created_timestamp AT TIME ZONE 'UTC', 'Mon DD, YYYY') as created_date,
-            to_char(p.modified_timestamp AT TIME ZONE 'UTC', 'Mon DD, YYYY HH24:MI') as modified_date,
-            EXTRACT(EPOCH FROM p.created_timestamp)::integer as created_timestamp,
-            EXTRACT(EPOCH FROM p.modified_timestamp)::integer as modified_timestamp
-        FROM straboexp.project p
-        WHERE p.pkey = $1
-    ", array($project_pkey));
-} else {
-    $row = $db->get_row_prepared("
-        SELECT
-            p.pkey,
-            p.userpkey,
-            p.uuid,
-            p.name,
-            p.notes,
-            p.ispublic,
-            to_char(p.created_timestamp AT TIME ZONE 'UTC', 'Mon DD, YYYY') as created_date,
-            to_char(p.modified_timestamp AT TIME ZONE 'UTC', 'Mon DD, YYYY HH24:MI') as modified_date,
-            EXTRACT(EPOCH FROM p.created_timestamp)::integer as created_timestamp,
-            EXTRACT(EPOCH FROM p.modified_timestamp)::integer as modified_timestamp
-        FROM straboexp.project p
-        WHERE p.pkey = $1 AND (p.userpkey = $2 OR p.ispublic = true)
-    ", array($project_pkey, $userpkey));
-}
+// The project, and what the caller may do in it (owner, research group
+// member, admin, or anyone for a public project)
+require_once(__DIR__ . '/../lib/exp_access.php');
+$row = $db->get_row_prepared("
+    SELECT
+        p.pkey,
+        p.userpkey,
+        p.uuid,
+        p.name,
+        p.notes,
+        p.ispublic,
+        to_char(p.created_timestamp AT TIME ZONE 'UTC', 'Mon DD, YYYY') as created_date,
+        to_char(p.modified_timestamp AT TIME ZONE 'UTC', 'Mon DD, YYYY HH24:MI') as modified_date,
+        EXTRACT(EPOCH FROM p.created_timestamp)::integer as created_timestamp,
+        EXTRACT(EPOCH FROM p.modified_timestamp)::integer as modified_timestamp
+    FROM straboexp.project p
+    WHERE p.pkey = $1
+", array($project_pkey));
+$access = !empty($row->pkey) ? exp_access_for_project_row($db, $userpkey, $row, $is_admin) : null;
 
-if (empty($row->pkey)) {
+if ($access === null || !$access['can_read']) {
     http_response_code(404);
     echo json_encode(['error' => 'Project not found']);
     exit;
@@ -99,15 +86,27 @@ $project->created_timestamp = (int)$row->created_timestamp;
 $project->modified_timestamp = (int)$row->modified_timestamp;
 
 // Permission flags
-$project->is_owner = ((int)$row->userpkey === $userpkey);
-$project->can_edit = ($project->is_owner || $is_admin);
-$project->can_delete = ($project->is_owner || $is_admin);
+// (can_edit / can_delete are about the project itself: its owner's)
+$project->is_owner = $access['is_owner'];
+$project->owner_pkey = $access['owner_pkey'];
+$project->can_edit = $access['can_manage'];
+$project->can_delete = $access['can_manage'] && RgProjects::groupOf(exp_access_db($db), 'experimental', $row->uuid) === null;
+// What it was copied from, when it is a research group's copy
+require_once(__DIR__ . '/../lib/ExpProjectCopy.php');
+$project->origin = ExpProjectCopy::origin($db, $row->uuid);
+$project->can_add_experiment = $access['can_add'];
+$project->role = $access['role'];
+$project->group = $access['group'];
+if (!$access['is_owner'] && $access['role'] !== null) {
+    $project->owner_name = exp_access_person($db, $access['owner_pkey']);
+}
 
 // Get experiments for this project
 $exp_rows = $db->get_results_prepared("
     SELECT
         e.pkey,
         e.userpkey,
+        e.created_by,
         e.uuid,
         e.json,
         to_char(e.modified_timestamp AT TIME ZONE 'UTC', 'Mon DD, YYYY HH24:MI') as modified_date,
@@ -124,6 +123,11 @@ foreach ($exp_rows as $exp_row) {
     $exp->uuid = $exp_row->uuid;
     $exp->modified_date = $exp_row->modified_date;
     $exp->modified_timestamp = (int)$exp_row->modified_timestamp;
+    $exp->can_edit = exp_access_can_edit_experiment($access, $exp_row, $userpkey);
+    $exp->can_delete = $exp->can_edit && exp_access_delete_refusal($db, $userpkey, $row, $exp_row) === '';
+    if (($access['role'] !== null && !$access['is_owner']) || !empty($exp_row->created_by)) {
+        $exp->entered_by = exp_access_person($db, exp_access_entered_by($exp_row));
+    }
 
     // Extract useful info from experiment JSON
     if (!empty($exp_row->json)) {

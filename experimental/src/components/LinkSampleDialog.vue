@@ -12,7 +12,15 @@
       content: { class: 'p-4' }
     }"
   >
-    <p class="text-sm text-surface-400 mb-3">
+    <p v-if="group" class="text-sm text-surface-400 mb-3">
+      Your samples, and the samples used in the projects of {{ group.name }}. Select one to link it to this experiment.
+      A sample of yours that you link here can be seen by the group.
+    </p>
+    <p v-else-if="ownerName" class="text-sm text-surface-400 mb-3">
+      The samples of this project's owner, {{ ownerName }}, across StraboField, StraboMicro,
+      and StraboExperimental. Select one to link it to this experiment.
+    </p>
+    <p v-else class="text-sm text-surface-400 mb-3">
       Your samples across StraboField, StraboMicro, and StraboExperimental.
       Select one to link it to this experiment.
     </p>
@@ -31,7 +39,7 @@
     </div>
 
     <div v-else-if="samples.length === 0" class="text-center py-6 text-surface-400">
-      <p class="mb-2">No samples found in your StraboSamples account.</p>
+      <p class="mb-2">{{ emptyText }}</p>
       <p class="text-sm">
         Samples appear here after they are created in StraboField, StraboMicro,
         or StraboExperimental and uploaded to the server.
@@ -57,14 +65,14 @@
             {{ sample.name || `Sample ${sample.id}` }}
             <span v-if="isCurrent(sample)" class="text-xs text-surface-400">(currently linked)</span>
           </div>
-          <div class="text-xs italic text-surface-400" v-if="isCollaborated(sample)">
-            Owned by another user. Samples you collaborate on can't be linked from StraboExperimental yet.
+          <div class="text-xs italic text-surface-400" v-if="!sample.linkable">
+            Owned by {{ sample.owner_name || 'another user' }}. Samples you collaborate on can't be linked from StraboExperimental yet.
           </div>
           <div class="text-xs text-surface-400" v-else>
             {{ secondaryText(sample) }}
           </div>
         </div>
-        <i v-if="selecting === sample.id" class="pi pi-spin pi-spinner ml-2" />
+        <i v-if="selecting === keyOf(sample)" class="pi pi-spin pi-spinner ml-2" />
       </button>
     </div>
 
@@ -82,9 +90,18 @@ import InputText from 'primevue/inputtext'
 import { sampleLinkService } from '@/services/api'
 
 const props = defineProps({
-  // strabo_id the form is currently linked to (greyed as "currently linked")
+  // The sample the form is currently linked to (greyed as "currently linked")
   currentId: {
     type: String,
+    default: null
+  },
+  currentOwner: {
+    type: [String, Number],
+    default: null
+  },
+  // Pkey of the project: the server decides which samples can be linked in it
+  project: {
+    type: [String, Number],
     default: null
   }
 })
@@ -96,6 +113,8 @@ const selecting = ref(null)
 const error = ref(null)
 const samples = ref([])
 const viewerPkey = ref(null)
+const ownerName = ref('')
+const group = ref(null)
 const searchText = ref('')
 
 // Field vocabulary labels for display_sample_type (spine values); Exp's own
@@ -111,9 +130,11 @@ const TYPE_LABELS = {
 
 onMounted(async () => {
   try {
-    const data = await sampleLinkService.getMySamples()
+    const data = await sampleLinkService.getMySamples(props.project)
     samples.value = data.samples || []
     viewerPkey.value = data.viewer_pkey ?? null
+    ownerName.value = data.owner_name || ''
+    group.value = data.group || null
   } catch (err) {
     error.value = err.message || 'Failed to load samples'
   } finally {
@@ -133,16 +154,24 @@ const filteredSamples = computed(() => {
   })
 })
 
-const isCollaborated = (sample) =>
-  viewerPkey.value !== null && Number(sample.userpkey) !== Number(viewerPkey.value)
+const emptyText = computed(() => {
+  if (group.value) return 'You have no samples, and none are used in the group\'s projects yet.'
+  if (ownerName.value) return "No samples found in the project owner's StraboSamples account."
+  return 'No samples found in your StraboSamples account.'
+})
+
+// Ids are not unique across owners
+const keyOf = (sample) => `${sample.userpkey}|${sample.id}`
 
 const isCurrent = (sample) =>
-  props.currentId !== null && sample.id === props.currentId
+  props.currentId !== null && sample.id === props.currentId &&
+  (props.currentOwner === null || Number(sample.userpkey) === Number(props.currentOwner))
 
-const isDisabled = (sample) => isCollaborated(sample) || isCurrent(sample)
+const isDisabled = (sample) => !sample.linkable || isCurrent(sample)
 
 const secondaryText = (sample) => {
   const parts = []
+  if (group.value && sample.owner_name && Number(sample.userpkey) !== Number(viewerPkey.value)) parts.push(`${sample.owner_name}'s sample`)
   if (sample.display_sample_type) {
     parts.push(TYPE_LABELS[sample.display_sample_type] || sample.display_sample_type)
   }
@@ -156,10 +185,10 @@ const secondaryText = (sample) => {
 
 const handleSelect = async (sample) => {
   if (isDisabled(sample) || selecting.value) return
-  selecting.value = sample.id
+  selecting.value = keyOf(sample)
   error.value = null
   try {
-    const record = await sampleLinkService.getSample(sample.id, sample.userpkey)
+    const record = await sampleLinkService.getSample(sample.id, sample.userpkey, props.project)
     if (!record) {
       error.value = 'That sample could not be loaded. It may have been deleted.'
       return

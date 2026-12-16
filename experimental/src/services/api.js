@@ -24,6 +24,31 @@ api.interceptors.response.use(
   }
 )
 
+// A refused save as an Error carrying the server's own words: .refused is
+// true for "someone else saved first" (409) and "not allowed" (403), where
+// trying again does not help and the message says what to do.
+async function saveError(response, fallback) {
+  const err = new Error(fallback)
+  err.status = response.status
+  try {
+    const body = await response.json()
+    if (body && body.error && (response.status === 409 || response.status === 403 || response.status === 410)) {
+      err.message = body.error
+      err.refused = true
+      err.conflict = response.status === 409
+      err.deleted = response.status === 410
+      err.body = body
+    }
+    if (body && body.moved) {
+      // The project left the research group, which has a copy of it
+      err.moved = body.error
+    }
+  } catch (e) {
+    // not JSON: keep the fallback
+  }
+  return err
+}
+
 // Project Service
 export const projectService = {
   // Get all user's projects
@@ -106,7 +131,7 @@ export const projectService = {
       if (response.status === 401) {
         window.location.href = '/login?redirect=' + encodeURIComponent(window.location.pathname)
       }
-      throw new Error('Failed to delete project')
+      throw await saveError(response, 'Failed to delete project')
     }
     return response.json()
   },
@@ -149,7 +174,7 @@ export const experimentService = {
       if (response.status === 401) {
         window.location.href = '/login?redirect=' + encodeURIComponent(window.location.pathname)
       }
-      throw new Error('Failed to create experiment')
+      throw await saveError(response, 'Failed to create experiment')
     }
     return response.json()
   },
@@ -160,19 +185,64 @@ export const experimentService = {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        pkey: e,
-        experiment_id: data.experiment_id || '',
-        data: data.data || {}
-      })
+      body: JSON.stringify(data.sections
+        ? {
+            pkey: e,
+            experiment_id: data.experiment_id || '',
+            // Only the sections that were changed, each with the token it had
+            // when the page loaded it: the server saves the ones nobody else
+            // changed in the meantime and refuses the others
+            sections: data.sections,
+            section_tokens: data.section_tokens || {}
+          }
+        : {
+            pkey: e,
+            experiment_id: data.experiment_id || '',
+            data: data.data || {},
+            // What get_experiment.php gave: the server refuses the save (409)
+            // when someone else saved this experiment in the meantime
+            save_token: data.save_token || ''
+          })
     })
     if (!response.ok) {
       if (response.status === 401) {
         window.location.href = '/login?redirect=' + encodeURIComponent(window.location.pathname)
       }
-      throw new Error('Failed to update experiment')
+      const err = await saveError(response, 'Failed to update experiment')
+      if (response.status === 404) {
+        // Gone, or no longer mine to open: trying again does not help
+        err.refused = true
+        err.gone = true
+        err.message = err.moved || 'This experiment is no longer available to you: it or its project was deleted, an earlier version of the project was restored, or your access changed. Your changes could not be saved. Download your version to keep it.'
+      }
+      throw err
     }
     return response.json()
+  },
+
+  // Tell the server this person has the experiment open for editing, and
+  // learn who else has, and what was saved since (see api/editing.php).
+  // Answers null when the experiment is gone or not theirs to change.
+  editing: async (e) => {
+    const response = await fetch('/experimental/api/editing.php', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pkey: e, action: 'here' })
+    })
+    if (response.status === 404) return null
+    if (!response.ok) throw new Error('Failed to check who is editing')
+    return response.json()
+  },
+
+  // The edit page is closing (works while the page unloads)
+  editingGone: (e) => {
+    const body = JSON.stringify({ pkey: e, action: 'gone' })
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon('/experimental/api/editing.php', body)
+    } else {
+      fetch('/experimental/api/editing.php', { method: 'POST', credentials: 'include', keepalive: true, body })
+    }
   },
 
   // Delete experiment
@@ -185,7 +255,7 @@ export const experimentService = {
       if (response.status === 401) {
         window.location.href = '/login?redirect=' + encodeURIComponent(window.location.pathname)
       }
-      throw new Error('Failed to delete experiment')
+      throw await saveError(response, 'Failed to delete experiment')
     }
     return response.json()
   },
@@ -366,8 +436,10 @@ export const sampleLinkService = {
   // List the user's StraboSamples spine samples (own + collaborated) with
   // picker flags (has_field_data / has_micro_data / experimental_link_count)
   // plus viewer_pkey to tell own from collaborated rows.
-  getMySamples: async () => {
-    const response = await fetch('/experimental/api/get_my_samples.php', {
+  // With a project (pkey): the samples that can be linked in that project
+  // (linkable, owner_name, group; see experimental/lib/exp_samples.php).
+  getMySamples: async (project = null) => {
+    const response = await fetch('/experimental/api/get_my_samples.php' + (project ? `?project=${encodeURIComponent(project)}` : ''), {
       credentials: 'include'
     })
     if (!response.ok) {
@@ -381,9 +453,11 @@ export const sampleLinkService = {
 
   // Full spine record for prefill after a picker selection. Returns null on
   // 404 (sample gone or not readable) so callers can degrade gracefully.
-  getSample: async (id, owner = null) => {
+  // project: as for getMySamples.
+  getSample: async (id, owner = null, project = null) => {
     const params = new URLSearchParams({ id })
     if (owner) params.set('owner', owner)
+    if (project) params.set('project', project)
     const response = await fetch(`/experimental/api/get_sample.php?${params.toString()}`, {
       credentials: 'include'
     })

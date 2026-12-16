@@ -7,7 +7,7 @@
  *   u - Project UUID (required)
  *
  * Access: Public projects available to all (including anonymous visitors);
- * private projects require login + ownership.
+ * private projects require login as the owner, a collaborator, or a member of the project's research group.
  *
  * @package    StraboSpot Web Site
  * @author     Jason Ash <jasonash@ku.edu>
@@ -51,34 +51,25 @@ if (empty($project_uuid)) {
 $is_admin = in_array($userpkey, $admin_pkeys);
 
 // Query project by UUID with access control
-if ($is_admin) {
-    $row = $db->get_row_prepared("
-        SELECT
-            p.pkey,
-            p.uuid,
-            p.name,
-            p.notes,
-            p.ispublic,
-            p.userpkey as project_owner,
-            to_char(p.created_timestamp, 'Month DD, YYYY') as created_date,
-            to_char(p.modified_timestamp, 'Month DD, YYYY') as modified_date
-        FROM straboexp.project p
-        WHERE p.uuid = $1
-    ", array($project_uuid));
-} else {
-    $row = $db->get_row_prepared("
-        SELECT
-            p.pkey,
-            p.uuid,
-            p.name,
-            p.notes,
-            p.ispublic,
-            p.userpkey as project_owner,
-            to_char(p.created_timestamp, 'Month DD, YYYY') as created_date,
-            to_char(p.modified_timestamp, 'Month DD, YYYY') as modified_date
-        FROM straboexp.project p
-        WHERE p.uuid = $1 AND (p.userpkey = $2 OR p.ispublic = true)
-    ", array($project_uuid, $userpkey));
+$row = $db->get_row_prepared("
+    SELECT
+        p.pkey,
+        p.uuid,
+        p.name,
+        p.notes,
+        p.ispublic,
+        p.userpkey as project_owner,
+        to_char(p.created_timestamp, 'Month DD, YYYY') as created_date,
+        to_char(p.modified_timestamp, 'Month DD, YYYY') as modified_date
+    FROM straboexp.project p
+    WHERE p.uuid = $1
+", array($project_uuid));
+
+// Readable by the project's owner, its collaborators, the members of its research group, site
+// admins, and anyone when the project is public (experimental/lib/exp_access.php)
+require_once(__DIR__ . '/lib/exp_access.php');
+if (!empty($row->pkey) && !exp_access_may_read($db, $userpkey, 'project', (int)$row->pkey, $is_admin)) {
+    $row = null;
 }
 
 if (empty($row->pkey)) {

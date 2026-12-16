@@ -62,6 +62,38 @@ $project_pkey = $db->get_var_prepared(
     "SELECT pkey FROM straboexp.project WHERE uuid = $1 AND userpkey = $2",
     array($uuid, $userpkey)
 );
+// While the project is in someone else's research group, a restore may not
+// drop experiments that others entered (the same rule as deleting them)
+require_once("experimental/lib/exp_access.php");
+$in_group = empty($project_pkey) ? null : exp_access_others_group($db, $userpkey, $uuid);
+if ($in_group !== null) {
+    $snapshot = json_decode((string)$db->get_var_prepared(
+        "SELECT json FROM straboexp.versions WHERE pkey = $1 AND userpkey = $2", array($version_pkey, $userpkey)));
+    $kept = array();
+    foreach ((isset($snapshot->experiments) && is_array($snapshot->experiments) ? $snapshot->experiments : array()) as $x) {
+        $key = (int)(isset($x->created_by) ? $x->created_by : 0) . '|' . (isset($x->experimentid) ? $x->experimentid : '');
+        $kept[$key] = (isset($kept[$key]) ? $kept[$key] : 0) + 1;
+    }
+    $lost = array();
+    foreach ((array)$db->get_results_prepared("SELECT id, userpkey, created_by FROM straboexp.experiment WHERE project_pkey = $1", array((int)$project_pkey)) as $x) {
+        $by = exp_access_entered_by($x);
+        $key = $by . '|' . $x->id;
+        if ($by === (int)$userpkey) continue;
+        if (!empty($kept[$key])) {
+            $kept[$key]--;
+        } else {
+            $lost[] = '"' . $x->id . '" (entered by ' . exp_access_person($db, $by) . ')';
+        }
+    }
+    if (count($lost) > 0) {
+        $_SESSION['rg_result'] = array('gid' => -1, 'ok' => false, 'text' => 'This version was not restored: it does not contain '
+            . implode(', ', $lost) . '. While the project is in the research group "' . $in_group['name']
+            . '", only the group\'s owner, ' . exp_access_person($db, $in_group['owner_pkey']) . ', can agree to delete what others entered.');
+        header("Location: /my_experimental_data");
+        exit;
+    }
+}
+
 if (!empty($project_pkey)) {
     $exp->createProjectVersion((int)$project_pkey);
 }

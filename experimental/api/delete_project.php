@@ -73,6 +73,17 @@ if (empty($row->pkey)) {
     exit;
 }
 
+// Not while it is in a research group: the group's copy is made when it is
+// taken out (RgProjects::remove), so that comes first
+require_once("experimental/lib/exp_access.php");
+$in_group = RgProjects::groupOf(exp_access_db($db), 'experimental', $row->uuid);
+if ($in_group !== null) {
+    http_response_code(409);
+    echo json_encode(['error' => 'This project is in the research group "' . $in_group['name']
+        . '". Take it out of the group first (on the group\'s page), then delete it.']);
+    exit;
+}
+
 // Create a version backup before deletion
 try {
     $exp = new StraboExp($neodb, $userpkey, $db);
@@ -133,6 +144,10 @@ if ($is_admin) {
         array($project_pkey, $userpkey)
     );
 }
+
+// What a deleted research group still holds of it goes, and its collaborators go
+RgProjects::forget(exp_access_db($db), 'experimental', $row->uuid);
+ExpCollab::forget(exp_access_db($db), $row->uuid);
 
 // StraboSearch live-sync (§5.3): drop every index row hosted by this
 // project (experiments + sample fan-out). Keyed on uuid alone — the Exp

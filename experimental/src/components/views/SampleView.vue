@@ -180,7 +180,7 @@ const props = defineProps({
 
 const samplesUrl = computed(() => {
   if (!props.linkOwner || !props.data?.strabo_id) return null
-  return `/samples/${props.linkOwner}/${encodeURIComponent(props.data.strabo_id)}`
+  return `/samples/${props.data.strabo_owner || props.linkOwner}/${encodeURIComponent(props.data.strabo_id)}`
 })
 
 // Helper to check if a value is "Other" (case-insensitive)

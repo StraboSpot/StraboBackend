@@ -113,6 +113,11 @@ class StraboSamplesService
     public function listMySamples($filters = array())
     {
         $omitSql = $this->omitPredicate(isset($filters['omit']) ? $filters['omit'] : array());
+        // only_keys (internal): exactly these samples, as "owner|id", whoever
+        // they belong to. The caller has decided that $this->userpkey may see
+        // them (experimental/lib/exp_samples.php); never pass user input.
+        $onlyKeys = isset($filters['only_keys']) ? (array)$filters['only_keys'] : null;
+        if ($onlyKeys !== null && !$onlyKeys) return array();
         // Optional picker support (Exp linking, Exp_StraboSamples_Linking.md
         // §5.4): subsystem-slice presence + experimental link count computed
         // in the list query instead of one round-trip per row.
@@ -129,14 +134,10 @@ class StraboSamplesService
                         AND l.subsystem = 'experimental') AS experimental_link_count"
             : "";
 
-        $rows = $this->db->get_results_prepared(
-            "SELECT s.id, s.userpkey, s.name, s.igsn, s.description, s.notes,
-                    s.latitude, s.longitude,
-                    s.display_sample_type, s.display_sample_purpose,
-                    s.parent_sample_id, s.parent_userpkey,
-                    s.created_at, s.created_by, s.modified_at, s.modified_by{$flagCols}
-               FROM strabosamples.samples s
-              WHERE (s.userpkey = $1
+        $whoSql = $onlyKeys !== null
+            ? "EXISTS (SELECT 1 FROM unnest($1::int[], $2::text[]) AS k(owner, id)
+                        WHERE k.owner = s.userpkey AND k.id = s.id)"
+            : "(s.userpkey = $1
                  OR EXISTS (
                       SELECT 1 FROM strabosamples.sample_collaborators c
                        WHERE c.sample_id = s.id
@@ -145,10 +146,29 @@ class StraboSamplesService
                          AND c.accepted = TRUE
                          AND c.removed_at IS NULL
                     )
-                )
+                )";
+        $params = array($this->userpkey);
+        if ($onlyKeys !== null) {
+            $owners = array();
+            $ids = array();
+            foreach ($onlyKeys as $k) {
+                list($o, $i) = explode('|', (string)$k, 2);
+                $owners[] = (int)$o;
+                $ids[] = '"' . str_replace(array('\\', '"'), array('\\\\', '\\"'), $i) . '"';
+            }
+            $params = array('{' . implode(',', $owners) . '}', '{' . implode(',', $ids) . '}');
+        }
+        $rows = $this->db->get_results_prepared(
+            "SELECT s.id, s.userpkey, s.name, s.igsn, s.description, s.notes,
+                    s.latitude, s.longitude,
+                    s.display_sample_type, s.display_sample_purpose,
+                    s.parent_sample_id, s.parent_userpkey,
+                    s.created_at, s.created_by, s.modified_at, s.modified_by{$flagCols}
+               FROM strabosamples.samples s
+              WHERE {$whoSql}
                 {$omitSql}
               ORDER BY s.modified_at DESC",
-            array($this->userpkey)
+            $params
         );
 
         $out = array();
@@ -2611,6 +2631,51 @@ class StraboSamplesService
             $result['last_reference'] = true;
         }
         return $result;
+    }
+
+    /**
+     * Link a sample to something that belongs to someone else than the
+     * sample's owner (a StraboExperimental experiment in a research group's
+     * project). Writes the link row and nothing else: the sample's values
+     * stay its owner's. The caller has checked that the link is allowed.
+     */
+    public function linkForeignSample($source, $sampleId, $ownerPkey, array $reference)
+    {
+        if (!isset(self::SOURCE_PRIORITY[$source])) {
+            return array('ok' => false, 'error' => 'invalid_source');
+        }
+        $ownerPkey = (int)$ownerPkey;
+        $exists = $this->db->get_var_prepared(
+            "SELECT 1 FROM strabosamples.samples WHERE id=$1 AND userpkey=$2",
+            array((string)$sampleId, $ownerPkey)
+        );
+        if (empty($exists)) return array('ok' => false, 'error' => 'not_found');
+        $this->db->prepare_query(
+            "INSERT INTO strabosamples.sample_subsystem_links
+               (sample_id, sample_userpkey, subsystem, reference_id, reference_userpkey, reference_metadata)
+             VALUES ($1, $2, $3, $4, $5, $6)
+             ON CONFLICT (sample_id, sample_userpkey, subsystem, reference_id, reference_userpkey)
+             DO UPDATE SET reference_metadata = EXCLUDED.reference_metadata,
+                           modified_at = now()",
+            array((string)$sampleId, $ownerPkey, $source, (string)$reference['reference_id'],
+                (int)$reference['reference_userpkey'], $this->encodeJsonOrNull($reference['reference_metadata']))
+        );
+        return array('ok' => true);
+    }
+
+    /**
+     * Undo linkForeignSample: the link row goes, the sample stays whatever
+     * else does or does not refer to it.
+     */
+    public function unlinkForeignSample($source, $sampleId, $ownerPkey, $referenceId, $referenceUserpkey)
+    {
+        $this->db->prepare_query(
+            "DELETE FROM strabosamples.sample_subsystem_links
+              WHERE sample_id=$1 AND sample_userpkey=$2 AND subsystem=$3
+                AND reference_id=$4 AND reference_userpkey=$5",
+            array((string)$sampleId, (int)$ownerPkey, $source, (string)$referenceId, (int)$referenceUserpkey)
+        );
+        return array('ok' => true);
     }
 
     /**

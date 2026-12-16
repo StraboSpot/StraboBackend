@@ -61,6 +61,17 @@
 if (!function_exists('experimental_sample_overlay_apply')) {
 
     /**
+     * The owner of the sample an experiment is linked to: named in the
+     * sample itself when it is someone else's (exp_sample_sync), else the
+     * experiment's owner.
+     */
+    function experimental_sample_owner($sample, $expOwner)
+    {
+        return is_object($sample) && isset($sample->strabo_owner) && is_scalar($sample->strabo_owner) && (int)$sample->strabo_owner > 0
+            ? (int)$sample->strabo_owner : (int)$expOwner;
+    }
+
+    /**
      * Apply spine overlay to a single decoded experiment JSON object.
      * Mutates in place; returns same reference for chaining.
      *
@@ -80,10 +91,11 @@ if (!function_exists('experimental_sample_overlay_apply')) {
 
         $row = $db->get_row_prepared(
             "SELECT name, igsn, description, latitude, longitude,
-                    display_sample_type
+                    display_sample_type,
+                    (field_data IS NOT NULL OR micro_data IS NOT NULL) AS other_vocabulary
                FROM strabosamples.samples
               WHERE id = $1 AND userpkey = $2 LIMIT 1",
-            array($sid, (int)$ownerPkey)
+            array($sid, experimental_sample_owner($expData->sample, $ownerPkey))
         );
         if (!$row) return $expData;
 
@@ -116,6 +128,7 @@ if (!function_exists('experimental_sample_overlay_apply')) {
             if (!is_object($expData) || !isset($expData->sample) || !is_object($expData->sample)) continue;
             $sid = isset($expData->sample->strabo_id) ? (string)$expData->sample->strabo_id : '';
             if ($sid === '') continue;
+            $ownerPkey = experimental_sample_owner($expData->sample, $ownerPkey);
 
             if (!isset($byOwner[$ownerPkey])) $byOwner[$ownerPkey] = array();
             $byOwner[$ownerPkey][$sid] = true;
@@ -136,7 +149,8 @@ if (!function_exists('experimental_sample_overlay_apply')) {
                 $placeholders[] = '$' . ($i + 2);
             }
             $sql = "SELECT id, name, igsn, description, latitude, longitude,
-                           display_sample_type
+                           display_sample_type,
+                           (field_data IS NOT NULL OR micro_data IS NOT NULL) AS other_vocabulary
                       FROM strabosamples.samples
                      WHERE userpkey = \$1 AND id IN (" . implode(',', $placeholders) . ")";
             $rows = $db->get_results_prepared($sql, $params);
@@ -166,8 +180,12 @@ if (!function_exists('experimental_sample_overlay_apply')) {
         if ($spine->igsn        !== null) $sample->igsn        = $spine->igsn;
         if ($spine->description !== null) $sample->description = $spine->description;
 
-        // Nested: sample.material.material.type
-        if ($spine->display_sample_type !== null) {
+        // Nested: sample.material.material.type. Not for a sample that comes
+        // from StraboField or StraboMicro: its type is a word of their list
+        // ("intact_rock"), which is no LAPS material type and would replace
+        // the one chosen for the experiment.
+        $other = isset($spine->other_vocabulary) && ($spine->other_vocabulary === 't' || $spine->other_vocabulary === true);
+        if ($spine->display_sample_type !== null && !$other) {
             if (!isset($sample->material) || !is_object($sample->material))                       $sample->material           = new stdClass();
             if (!isset($sample->material->material) || !is_object($sample->material->material))   $sample->material->material = new stdClass();
             $sample->material->material->type = (string)$spine->display_sample_type;

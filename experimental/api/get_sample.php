@@ -62,6 +62,18 @@ $svc->setUserpkey($userpkey);
 // getSample() gates on canRead (owner or accepted collaborator) and
 // returns null otherwise — surfaced as 404 either way.
 $sample = $svc->getSample($id, $owner > 0 ? $owner : null);
+
+// With project=<project pkey>: a sample the caller may see because they work
+// in that project (the picker's prefill, and the name on the "Linked to" line)
+$projectPkey = isset($_GET['project']) ? (int)$_GET['project'] : 0;
+if ($sample === null && $projectPkey > 0) {
+    include_once("adminkeys.php");
+    require_once("experimental/lib/exp_samples.php");
+    $found = exp_access_project($db, $userpkey, $projectPkey, in_array($userpkey, $admin_pkeys));
+    if ($found !== null) {
+        $sample = exp_samples_get($db, $neodb, $userpkey, $found['project'], $found['access'], $id, $owner);
+    }
+}
 if ($sample === null) {
     http_response_code(404);
     echo json_encode(['error' => 'Sample not found']);

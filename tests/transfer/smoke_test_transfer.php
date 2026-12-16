@@ -300,7 +300,28 @@ check('accept by the wrong account refused, row still pending', !$r['ok'] && $sv
 $r = $svc->accept('no-such-uuid', $RECIP);
 check('accept of an unknown uuid refused', !$r['ok']);
 $t0 = microtime(true);
+// Two StraboExperimental experiments linked to one of the samples: the sender's
+// own, and one of the recipient's (someone else's sample until now)
+$expOf = array();
+foreach (array('sender' => $OWNER, 'recipient' => $RECIP) as $k => $u) {
+	$pp = (int)$db->get_var("SELECT nextval('straboexp.project_pkey_seq')");
+	$ep = (int)$db->get_var("SELECT nextval('straboexp.experiment_pkey_seq')");
+	$db->prepare_query("INSERT INTO straboexp.project (pkey, userpkey, uuid, name) VALUES ($1, $2, $3, 'transfer-test')", array($pp, $u, md5('transfer' . $pp)));
+	$db->prepare_query("INSERT INTO straboexp.experiment (pkey, project_pkey, userpkey, id, json) VALUES ($1, $2, $3, 'T', $4)",
+		array($ep, $pp, $u, json_encode(array('sample' => array('name' => 'x', 'strabo_id' => (string)$SMP_RICH) + ($u === $OWNER ? array() : array('strabo_owner' => $OWNER))))));
+	$db->prepare_query("INSERT INTO straboexp.sample (experiment_pkey, userpkey, name, strabo_id, sample_owner) VALUES ($1, $2, 'x', $3, $4)",
+		array($ep, $u, (string)$SMP_RICH, $u === $OWNER ? null : $OWNER));
+	$expOf[$k] = array($pp, $ep);
+}
 $r = $svc->accept($pending->uuid, $RECIP);
+check('experiments: both are there', pgn("SELECT count(*) FROM straboexp.sample WHERE experiment_pkey IN ($1, $2)", array($expOf['sender'][1], $expOf['recipient'][1])) === 2);
+$linkOwner = function ($k) use ($expOf) {
+	return array(pgv("SELECT sample_owner FROM straboexp.sample WHERE experiment_pkey = $1", array($expOf[$k][1])),
+		pgv("SELECT json::jsonb->'sample'->>'strabo_owner' FROM straboexp.experiment WHERE pkey = $1", array($expOf[$k][1])));
+};
+check('experiments: the sender\'s now names the recipient as the sample\'s owner', $linkOwner('sender') == array($RECIP, $RECIP), json_encode($linkOwner('sender')));
+check('experiments: the recipient\'s now holds their own sample', $linkOwner('recipient') === array(null, null), json_encode($linkOwner('recipient')));
+foreach ($expOf as $x) $db->prepare_query("DELETE FROM straboexp.project WHERE pkey = $1", array($x[0]));
 $dt = round(microtime(true) - $t0, 2);
 check("accept by the recipient succeeds ({$dt}s)", $r['ok'] === true, $r['error']);
 $done = $r['row'];

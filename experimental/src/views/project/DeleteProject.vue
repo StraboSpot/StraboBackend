@@ -34,7 +34,7 @@ onMounted(async () => {
     window.location.href = '/my_experimental_data'
   } catch (err) {
     console.error('Failed to delete project:', err)
-    error.value = 'Failed to delete project. It may not exist or you may not have permission.'
+    error.value = err.refused ? err.message : 'Failed to delete project. It may not exist or you may not have permission.'
   }
 })
 </script>

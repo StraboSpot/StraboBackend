@@ -634,9 +634,9 @@ $rows = $db->get_results("
            s.id AS spine_id, l.pkey AS link_pkey
       FROM straboexp.sample es
       LEFT JOIN strabosamples.samples s
-             ON s.id = es.strabo_id::text AND s.userpkey = es.userpkey
+             ON s.id = es.strabo_id::text AND s.userpkey = COALESCE(es.sample_owner, es.userpkey)
       LEFT JOIN strabosamples.sample_subsystem_links l
-             ON l.sample_id = es.strabo_id::text AND l.sample_userpkey = es.userpkey
+             ON l.sample_id = es.strabo_id::text AND l.sample_userpkey = COALESCE(es.sample_owner, es.userpkey)
             AND l.subsystem = 'experimental' AND l.reference_id = es.experiment_pkey::text
      WHERE es.strabo_id IS NOT NULL$userAndE
 ");
@@ -659,7 +659,7 @@ $rows = $db->get_results("
       FROM strabosamples.samples s
      WHERE s.experimental_data IS NOT NULL$userAndS
        AND NOT EXISTS (SELECT 1 FROM straboexp.sample es
-                        WHERE es.strabo_id::text = s.id AND es.userpkey = s.userpkey)
+                        WHERE es.strabo_id::text = s.id AND COALESCE(es.sample_owner, es.userpkey) = s.userpkey)
 ");
 if (is_array($rows)) {
     foreach ($rows as $r) {
@@ -719,6 +719,7 @@ $rows = $db->get_results("
       FROM straboexp.sample es
       JOIN strabosamples.samples s ON s.id = es.strabo_id::text AND s.userpkey = es.userpkey
      WHERE es.strabo_id IS NOT NULL$userAndE
+       AND es.sample_owner IS NULL -- an experiment never writes to someone else's sample
 ");
 if (is_array($rows)) {
     // Multi-link (Exp_StraboSamples_Linking.md §7): several experiments may

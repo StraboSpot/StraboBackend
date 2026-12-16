@@ -76,6 +76,13 @@ if(count($rows ?? array()) == 1){
 						<header class="major">
 							<h2>Select Experiment:</h2>
 						</header>
+<?php
+	// A research group's copy says what it was copied from
+	require_once(__DIR__ . '/experimental/lib/ExpProjectCopy.php');
+	$origin = ExpProjectCopy::origin($db, $p);
+	if($origin !== ''){ ?>
+						<p style="text-align:center;"><?php echo htmlspecialchars($origin)?></p>
+<?php } ?>
 
 <div class="textRight"><a href="/experimental/download_project.php?u=<?php echo $p?>">Download Project</a></div>
 

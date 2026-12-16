@@ -33,6 +33,10 @@ $project = new stdClass();
 $project->name = $projectname;
 $project->created_timestamp = $row->created_timestamp;
 $project->modified_timestamp = $row->modified_timestamp;
+// A research group's copy says what it was copied from
+require_once(__DIR__ . '/experimental/lib/ExpProjectCopy.php');
+$origin = ExpProjectCopy::origin($db, $row->uuid);
+if($origin !== '') $project->origin = $origin;
 
 $experiments = [];
 

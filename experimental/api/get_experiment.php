@@ -7,8 +7,10 @@
  *   id - Experiment pkey (required)
  *
  * Returns experiment JSON with all LAPS sections.
- * Access: user must own the experiment OR parent project must be public
- * (public experiments are served to anonymous visitors too).
+ * Access: the project's owner, its collaborators, the members of its research group (by their
+ * level there), site admins, and anyone when the parent project is public
+ * (public experiments are served to anonymous visitors too). Decided in
+ * experimental/lib/exp_access.php.
  */
 
 // Change to root directory for proper include path resolution
@@ -46,48 +48,38 @@ include("prepare_connections.php");
 
 $is_admin = in_array($userpkey, $admin_pkeys);
 
-// Query experiment - must be owned by user, parent project is public, or user is admin
-if ($is_admin) {
-    $row = $db->get_row_prepared("
-        SELECT
-            e.pkey,
-            e.project_pkey,
-            e.userpkey,
-            e.id as experiment_id,
-            e.uuid,
-            e.json,
-            to_char(e.created_timestamp AT TIME ZONE 'UTC', 'Mon DD, YYYY') as created_date,
-            to_char(e.modified_timestamp AT TIME ZONE 'UTC', 'Mon DD, YYYY HH24:MI') as modified_date,
-            EXTRACT(EPOCH FROM e.created_timestamp)::integer as created_timestamp,
-            EXTRACT(EPOCH FROM e.modified_timestamp)::integer as modified_timestamp,
-            p.name as project_name,
-            p.ispublic as project_is_public
-        FROM straboexp.experiment e
-        LEFT JOIN straboexp.project p ON e.project_pkey = p.pkey
-        WHERE e.pkey = $1
-    ", array($experiment_pkey));
-} else {
-    $row = $db->get_row_prepared("
-        SELECT
-            e.pkey,
-            e.project_pkey,
-            e.userpkey,
-            e.id as experiment_id,
-            e.uuid,
-            e.json,
-            to_char(e.created_timestamp AT TIME ZONE 'UTC', 'Mon DD, YYYY') as created_date,
-            to_char(e.modified_timestamp AT TIME ZONE 'UTC', 'Mon DD, YYYY HH24:MI') as modified_date,
-            EXTRACT(EPOCH FROM e.created_timestamp)::integer as created_timestamp,
-            EXTRACT(EPOCH FROM e.modified_timestamp)::integer as modified_timestamp,
-            p.name as project_name,
-            p.ispublic as project_is_public
-        FROM straboexp.experiment e
-        LEFT JOIN straboexp.project p ON e.project_pkey = p.pkey
-        WHERE e.pkey = $1 AND (e.userpkey = $2 OR p.ispublic = true)
-    ", array($experiment_pkey, $userpkey));
+// The experiment, and what the caller may do with it
+require_once(__DIR__ . '/../lib/exp_access.php');
+$row = $db->get_row_prepared("
+    SELECT
+        e.pkey,
+        e.project_pkey,
+        e.userpkey,
+        e.created_by,
+        e.modified_by,
+        e.id as experiment_id,
+        e.uuid,
+        e.json,
+        to_char(e.created_timestamp AT TIME ZONE 'UTC', 'Mon DD, YYYY') as created_date,
+        to_char(e.modified_timestamp AT TIME ZONE 'UTC', 'Mon DD, YYYY HH24:MI') as modified_date,
+        EXTRACT(EPOCH FROM e.created_timestamp)::integer as created_timestamp,
+        EXTRACT(EPOCH FROM e.modified_timestamp)::integer as modified_timestamp,
+        e.modified_timestamp::text as save_token,
+        p.name as project_name,
+        p.ispublic as project_is_public,
+        p.userpkey as project_owner,
+        p.uuid as project_uuid
+    FROM straboexp.experiment e
+    JOIN straboexp.project p ON e.project_pkey = p.pkey
+    WHERE e.pkey = $1
+", array($experiment_pkey));
+$access = null;
+if (!empty($row->pkey)) {
+    $access = exp_access_for_project_row($db, $userpkey, (object)array(
+        'userpkey' => $row->project_owner, 'uuid' => $row->project_uuid, 'ispublic' => $row->project_is_public), $is_admin);
 }
 
-if (empty($row->pkey)) {
+if ($access === null || !$access['can_read']) {
     http_response_code(404);
     echo json_encode(['error' => 'Experiment not found']);
     exit;
@@ -111,10 +103,34 @@ $experiment->modified_timestamp = (int)$row->modified_timestamp;
 $experiment->owner_pkey = (int)$row->userpkey;
 
 // Permission flags
-$experiment->is_owner = ((int)$row->userpkey === $userpkey);
-$experiment->can_edit = ($experiment->is_owner || $is_admin);
-$experiment->can_delete = ($experiment->is_owner || $is_admin);
+$experiment->is_owner = $access['is_owner'];
+$experiment->can_edit = exp_access_can_edit_experiment($access, $row, $userpkey);
+$experiment->can_delete = $experiment->can_edit
+    && exp_access_delete_refusal($db, $userpkey, (object)array('userpkey' => $access['owner_pkey'], 'uuid' => $row->project_uuid), $row) === '';
+// What the project was copied from, when it is a research group's copy
+require_once(__DIR__ . '/../lib/ExpProjectCopy.php');
+$experiment->project_origin = ExpProjectCopy::origin($db, $row->project_uuid);
+$experiment->role = $access['role'];
+$experiment->group = $access['group'];
+// Linking to an existing sample picks from the samples of the project's
+// owner (get_my_samples.php?project=), for everyone who may change this
+$experiment->can_link_sample = $experiment->can_edit;
+if (!$access['is_owner']) {
+    $experiment->project_owner_name = exp_access_person($db, $access['owner_pkey']);
+}
+// Sent back with a save, so a save over someone else's newer save is refused
+$experiment->save_token = $row->save_token;
+if (($access['role'] !== null && !$access['is_owner']) || !empty($row->created_by) || !empty($row->modified_by)) {
+    $experiment->entered_by = exp_access_person($db, exp_access_entered_by($row));
+    $experiment->saved_by = exp_access_person($db, !empty($row->modified_by) ? $row->modified_by : exp_access_entered_by($row));
+}
 $experiment->project_is_public = ($row->project_is_public === 't' || $row->project_is_public === true);
+
+// One token per section of the stored document, sent back with a save by
+// section (lib/exp_sections.php). From the document as stored, before the
+// sample overlay below.
+require_once(__DIR__ . '/../lib/exp_sections.php');
+$experiment->section_tokens = exp_sections_tokens(exp_sections_doc($row->json));
 
 // Parse and include the full JSON data (LAPS sections)
 if (!empty($row->json)) {
