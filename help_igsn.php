@@ -303,8 +303,9 @@ function ih_fig($file, $w, $alt, $caption) {
 		<ol>
 			<li><strong>Choose samples.</strong> All of them, one project, or the samples you selected in the list. If the
 			same samples are in several projects, choose the project you want to keep using: its copies are then suggested for linking.</li>
-			<li><strong>Link IGSNs.</strong> IGSNs that SESAR knows are ready to link. Where several of your samples hold
-			the same IGSN, select the copy that is right; SESAR can be linked to only one. Samples with no IGSN that look
+			<li><strong>Link IGSNs.</strong> Samples that already have an IGSN, and whose record StraboSpot found at SESAR, are ready to
+			link. Where several of your samples have the same IGSN, select the one you want to keep using; a SESAR record can be linked
+			to only one sample. Samples with no IGSN that look
 			like a record in your SESAR account are pointed out too: select the record only if it is the same physical sample.</li>
 			<li><strong>Settle differences.</strong> StraboSpot and SESAR side by side. Select the value that is right, and the
 			other side is updated to match. Where only one side has a value, that one is selected for you. <em>Leave as is</em>

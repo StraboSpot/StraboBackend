@@ -28,10 +28,10 @@
     var box = null, st = null;
     var STEPS = ['Choose samples', 'Link IGSNs', 'Settle differences', 'Review'];
     var WHY = {
-        missing:   'SESAR has no such IGSN. Check it for a typing mistake.',
-        gone:      'Deactivated at SESAR.',
-        'private': 'Not public at SESAR, and not in your SESAR account.',
-        unknown:   'SESAR did not answer for it. Please compare again later.'
+        missing:   'There is no record with this IGSN at SESAR. Check it for a typing mistake.',
+        gone:      'This IGSN was deactivated at SESAR.',
+        'private': 'The record with this IGSN is private, and it is not in your SESAR account.',
+        unknown:   'SESAR did not answer when StraboSpot looked up this IGSN. Please compare again later.'
     };
 
     function pl(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
@@ -208,15 +208,17 @@
                 + more(g.done.map(function (r) { return esc(name(r.sample_id)) + ' ' + igsnLink(r.igsn) + (r.busy ? ' (another SESAR action is not finished, so it is not compared)' : ''); })) + '</div>';
         }
         if (g.clear.length) {
-            h += '<div class="si-panel"><h3>Ready to link (' + g.clear.length + ')</h3><p>Each of these IGSNs is in one of your samples, and SESAR knows it.</p>'
+            h += '<div class="si-panel"><h3>Ready to link (' + g.clear.length + ')</h3><p>These samples already have an IGSN in StraboSpot, and StraboSpot found the record with that IGSN at SESAR. '
+                + 'The two are not linked yet. Once they are, StraboSpot can show you where they differ and help you keep them the same. Deselect any you do not want to link.</p>'
                 + g.clear.map(function (r, i) {
                     return tick('sc-l' + i, 'data-off="' + esc(r.sample_id) + '"', !st.off[r.sample_id], '<strong>' + esc(name(r.sample_id)) + '</strong> <span class="sc-igsn">' + esc(r.igsn) + '</span>'
-                        + (r.at === 'other' ? ' <span class="si-pill requested">Another SESAR account\'s record: read-only</span>' : '') + place(r.sample_id));
+                        + place(r.sample_id) + '<span class="sc-place">SESAR record: ' + (r.sesar_name ? esc(r.sesar_name) : '(no name)') + '</span>'
+                        + (r.at === 'other' ? '<span class="sc-place">This record belongs to another SESAR account. You can link to it and copy values from it, but not change it.</span>' : ''));
                 }).join('') + '</div>';
         }
         if (ask.length) {
             h += '<div class="si-panel"><h3>Which copy is right? (' + ask.length + ')</h3>'
-                + '<p>Several of your samples hold the same IGSN, and SESAR can be linked to only one of them. The other copies stay where they are and will say "Another copy is linked".</p>'
+                + '<p>These IGSNs are each in more than one of your samples, but a SESAR record can be linked to only one sample. Select the one you want to keep using. The others are not changed or deleted; the IGSN list will show them as "Another copy is linked".</p>'
                 + pairsHtml(ask, 'ask') + '</div>';
         }
         if (settled.length) {
@@ -225,7 +227,7 @@
         }
         if (g.likely.length) {
             h += '<div class="si-panel"><h3>Possibly registered already (' + g.likely.length + ')</h3>'
-                + '<p>These samples have no IGSN here, but your SESAR account has a record that looks like them. Select one only if it is the same physical sample.</p>'
+                + '<p>These samples have no IGSN in StraboSpot, but your SESAR account has a record with the same or a similar name, so they may have been registered at SESAR already. Select a record only if it is the same physical sample. Its IGSN is then added to your sample, and the two are linked.</p>'
                 + g.likely.map(function (l, i) {
                     return '<div class="sc-card"><strong>' + esc(name(l.sample_id)) + '</strong>' + place(l.sample_id) + l.options.map(function (o, j) {
                         return tick('sc-a' + i + '-' + j, 'data-add="' + esc(l.sample_id) + '" data-igsn="' + esc(o.igsn) + '"', st.add[l.sample_id] === o.igsn,
@@ -235,7 +237,7 @@
                 }).join('') + '</div>';
         }
         if (g.stuck.length) {
-            h += '<div class="si-note">' + pl(g.stuck.length, 'IGSN') + ' registered from, or busy on, another copy of the sample. That link cannot be moved.'
+            h += '<div class="si-note">' + pl(g.stuck.length, 'IGSN') + ' already linked to another copy of the sample. That link cannot be moved, because the IGSN was registered from that copy or another SESAR action on it is not finished.'
                 + more(g.stuck.map(function (s) { return igsnLink(s.held.igsn) + ': linked to ' + esc(name(s.held.sample_id)) + place(s.held.sample_id); })) + '</div>';
         }
         if (g.bad.length) {
@@ -283,7 +285,7 @@
             return a.length ? '<div class="sc-sum"><b>' + a.length + '</b><div><strong>' + (a.length === 1 ? one : many) + '</strong><div class="si-muted">' + why + '</div>' + more(a) + '</div></div>' : '';
         };
         return head() + '<div class="si-panel"><h3>What will happen</h3>'
-            + line(p.link, 'IGSN linked', 'IGSNs linked', 'Records the connection between the sample and its SESAR record.')
+            + line(p.link, 'IGSN linked', 'IGSNs linked', 'StraboSpot records that the sample and the SESAR record belong together.')
             + line(p.add, 'IGSN added to a sample', 'IGSNs added to samples', 'Already registered at SESAR, but missing here.')
             + line(p.move, 'link moved to another copy', 'links moved to another copy', 'The copy linked until now stays in its project.')
             + line(p.send, 'SESAR record updated', 'SESAR records updated', 'SESAR records are public, so others will see these values.')
