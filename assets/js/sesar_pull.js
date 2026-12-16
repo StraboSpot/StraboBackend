@@ -248,7 +248,7 @@
 
     function bulk(opts) {
         show('bulk', 'Pull from SESAR', opts);
-        st.rows = (st.opts.samples || []).map(function (s) { return { id: s.id, name: s.name, status: null }; });
+        st.rows = (st.opts.samples || []).map(function (s) { return { id: s.id, name: s.name, place: s.place, status: null }; });
         st.phase = 'review';
         st.overwrite = false;
         st.parents = true;
@@ -272,7 +272,7 @@
         }
         h += '<table class="sm-table"><thead><tr><th>Sample</th></tr></thead><tbody>'
             + st.rows.map(function (r) {
-                return '<tr><td><span class="sm-name">' + esc(r.name || r.id) + '</span>'
+                return '<tr><td><span class="sm-name">' + esc(r.name || r.id) + '</span>' + (r.place ? '<div class="sm-sub">' + esc(r.place) + '</div>' : '')
                     + (r.status ? '<div class="sm-status ' + r.status.cls + '">' + r.status.html + '</div>' : '') + '</td></tr>';
             }).join('') + '</tbody></table>';
         body(h);
@@ -322,7 +322,7 @@
                 var h = link(res.landing_url, res.igsn) + ': ' + (parts.length ? 'copied ' + esc(parts.join(', ')) : 'nothing to change')
                     + (res.access === 'readonly' ? ' (read-only link)' : '');
                 if (res.flags.length) {
-                    h += '<div class="sm-note">Differs from StraboField (not changed): ' + res.flags.map(function (f) {
+                    h += '<div class="sm-note">SESAR and StraboField disagree (not changed): ' + res.flags.map(function (f) {
                         return esc(LABEL[f.field] || f.field) + (f.distance_m != null ? ' ' + km(f.distance_m) + ' apart' : '');
                     }).join(', ') + '</div>';
                 }

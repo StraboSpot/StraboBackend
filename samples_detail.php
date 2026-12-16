@@ -506,7 +506,7 @@ if (!$notFound) {
     // pulled (or minted) SESAR record to signed-in viewers.
     $sesarEnv = SesarAccess::environment();
     $sesarReg = $db->get_row_prepared(
-        "SELECT igsn, state, origin, access, snapshot::text AS snapshot, snapshot_at, field_flags::text AS field_flags,
+        "SELECT igsn, state, origin, access, snapshot::text AS snapshot, snapshot_at, related_resource_id,
                 deactivation_reason, deactivation_requested_at, deactivation_declined_at
            FROM strabosamples.sesar_registrations
           WHERE sample_id = $1 AND sample_userpkey = $2 AND environment = $3 AND active AND state <> 'minting'",
@@ -527,7 +527,18 @@ if (!$notFound) {
         if ($g) $sesarGone = array('igsn' => $g->igsn, 'at' => $g->deactivated_at ? date('c', strtotime($g->deactivated_at)) : null);
     }
     $sesarSnap = ($sesarReg && $sesarReg->snapshot !== null) ? json_decode($sesarReg->snapshot, true) : null;
-    $sesarFlags = ($sesarReg && $sesarReg->field_flags !== null) ? json_decode($sesarReg->field_flags, true) : null;
+    // Field vs the SESAR record as last read, worked out now (no SESAR call), so a fix made in StraboField shows at once.
+    $sesarFlags = null;
+    if (is_array($sesarSnap) && !$anonymous && SesarAccess::isConfigured()) {
+        try {
+            $flagClient = new SesarClient();
+            $flagViews = new SesarSampleView($db, $neodb);
+            $flagView = $flagViews->build($sampleId, (int)$ownerPkey, true);
+            if ($flagView !== null) {
+                $sesarFlags = (new SesarPull($db, $flagClient, new SesarConnection($db, $flagClient), $flagViews, $neodb))->fieldFlags($flagView, $sesarSnap, false);
+            }
+        } catch (Throwable $e) { $sesarFlags = null; }   // a hint only; never break the page
+    }
     // Connection state: every SESAR action checks it first and offers "Connect SESAR" (09-28 bug:
     // Register IGSN without a connection stopped on "Checking...").
     $sesarConnSummary = null;
@@ -562,11 +573,12 @@ if (!$notFound) {
         'record_at'   => ($sesarReg && $sesarReg->snapshot_at) ? date('c', strtotime($sesarReg->snapshot_at)) : null,
         'readonly'    => $sesarReg ? $sesarReg->access === 'readonly' : false,
         'differs'     => (!$anonymous && is_array($sesarFlags)) ? $sesarFlags : array(),
+        'link_back'   => $sesarReg && $sesarReg->related_resource_id !== null,   // the SESAR record names this page
         // Owner may unlink a PULLED link (never a minted IGSN) to move it to another sample.
         'can_unlink'  => $sesarPilot && $sesarReg && $sesarReg->origin === 'linked' && $sesarReg->state === 'active',
         'push'        => null,
     );
-    // "Changed since last sent to SESAR" (Phase 6, P1 + P4): owner + canUse,
+    // "Not yet sent to SESAR" (Phase 6, P1 + P4): owner + canUse,
     // managed links only; no SESAR call (sample vs the stored snapshot).
     if ($sesarPilot && $sesarReg && $sesarReg->access === 'managed' && SesarAccess::isConfigured()) {
         try {
@@ -670,6 +682,8 @@ include("includes/mheader.php");
 .sd-sesar-deact .sd-sesar-pending { padding: 0.6em 0.9em; border-radius: 4px; background: rgba(240,180,60,0.12); border: 1px solid rgba(240,180,60,0.4); }
 .sd-sesar-btns { display: flex; flex-wrap: wrap; gap: 0.6em; margin-top: 0.9em; }
 .sd-sesar-btns:empty { display: none; }
+.sd-sesar-retire { margin: 1.4em 0 0; font-size: 0.82em; color: rgba(255,255,255,0.5); }
+.sd-sesar-retire a { color: rgba(255,255,255,0.65); text-decoration: underline; }
 .sd-sesar-unlink { margin-top: 0.9em; font-size: 0.92em; }
 .sd-sesar-unlink p { margin: 0 0 0.6em; }
 .sd-sesar-unlink .sd-sesar-err { color: #ff8a80; margin-top: 0.5em; }
@@ -2186,7 +2200,7 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
             + (s.sandbox ? ' <span class="sd-sesar-test" title="Registered on SESAR\'s test site; not a real IGSN">SESAR test</span>' : '')
             + '</div>';
     }
-    // "Changed since last sent to SESAR" (Phase 6, P4): shown whenever a send
+    // "Not yet sent to SESAR" (Phase 6, P4): shown whenever a send
     // would change something (own edit, collaborator, Field upload, family),
     // re-checked right after an Edit Metadata save. Manual send only.
     // SESAR actions need the owner's SESAR connection: without one, say so and offer to connect.
@@ -2211,8 +2225,8 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
         syncActionRow();
         if (!due) { box.style.display = 'none'; return; }
         box.innerHTML = (p.changed
-                ? '<strong>Changed since last sent to SESAR:</strong> ' + escapeHtml(p.fields.join(', ')) + '.'
-                : '<strong>The SESAR record has no link back to this page yet.</strong>')
+                ? '<strong>Not yet sent to SESAR:</strong> ' + escapeHtml(p.fields.join(', ')) + '.'
+                : '<strong>The SESAR record does not link to this page yet.</strong> Sending adds the link.')
             + ' Nothing is sent until you choose to.<br><a class="sd-action-btn" href="#" id="sd-push-inline">Send to SESAR</a>';
         box.style.display = '';
         document.getElementById('sd-push-inline').addEventListener('click', openSesarPush);
@@ -2256,11 +2270,12 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
         document.getElementById('sd-sesar-dl').innerHTML = dl;
         var card = document.getElementById('sd-sesar-card');
         if (s.differs && s.differs.length) {
-            card.insertAdjacentHTML('beforeend', '<div class="sd-sesar-differs"><strong>Differs from the StraboField spot</strong> (not changed; the Field app owns these): '
+            card.insertAdjacentHTML('beforeend', '<div class="sd-sesar-differs"><strong>SESAR and StraboField disagree.</strong> '
                 + s.differs.map(function(f) {
                     return escapeHtml(f.label) + ': Field ' + escapeHtml(f.current == null ? 'empty' : f.current) + ', SESAR ' + escapeHtml(f.sesar == null ? 'empty' : f.sesar)
                         + (f.distance_m != null ? ' (' + (f.distance_m >= 1000 ? (f.distance_m / 1000).toFixed(1) + ' km' : Math.round(f.distance_m) + ' m') + ' apart)' : '');
-                }).join('; ') + '</div>');
+                }).join('; ') + '.<br>To fix StraboField, change the location in the app, or material and purpose with Edit Metadata here, then download the project to your device again.'
+                + ' To fix SESAR, Send to SESAR updates location and purpose; the material is changed at SESAR.</div>');
         }
         var d = s.deact;
         if (d && window.SesarDeactivate && (d.can_request || d.requested || d.declined_at)) {
@@ -2281,11 +2296,12 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
             }
             card.insertAdjacentHTML('beforeend', dh + '</div>');
         }
-        // Card actions in one row (Request deactivation, Unlink from SESAR), same outline style.
+        // Card action (Unlink from SESAR). Request deactivation is a quiet link of its own at the end of the card:
+        // as a button beside this one it was easy to click by accident (Claire 12-16).
         card.insertAdjacentHTML('beforeend', '<div class="sd-sesar-btns" id="sd-sesar-btns"></div>');
         var btnRow = document.getElementById('sd-sesar-btns');
         if (d && d.can_request && !d.requested && window.SesarDeactivate) {
-            btnRow.insertAdjacentHTML('beforeend', '<a class="sd-action-btn outline" href="#" id="sd-deact-open" title="Ask SESAR to retire this IGSN. A SESAR curator reviews the request; IGSNs are never deleted.">Request deactivation</a>');
+            card.insertAdjacentHTML('beforeend', '<p class="sd-sesar-retire">Should this IGSN not exist? <a href="#" id="sd-deact-open" title="You choose a reason and confirm before anything is sent. A SESAR curator reviews the request; IGSNs are never deleted.">Ask SESAR to retire it</a></p>');
         }
         if (d && window.SesarDeactivate) {
             var dOpen = document.getElementById('sd-deact-open');
@@ -2323,10 +2339,12 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
             });
         }
         if (s.can_unlink && window.SesarPull) {
-            btnRow.insertAdjacentHTML('beforeend', '<a class="sd-action-btn outline" href="#" id="sd-unlink-btn" title="Remove this sample\'s link to its SESAR record, so the IGSN can be linked to another of your samples. Nothing changes at SESAR or in this sample.">Unlink from SESAR</a>');
+            btnRow.insertAdjacentHTML('beforeend', '<a class="sd-action-btn outline" href="#" id="sd-unlink-btn" title="Remove this sample\'s link to its SESAR record, so the IGSN can be linked to another of your samples.">Unlink from SESAR</a>');
             card.insertAdjacentHTML('beforeend', '<div class="sd-sesar-unlink" id="sd-sesar-unlink">'
                 + '<div id="sd-unlink-confirm" style="display:none">'
-                + '<p>Unlink this sample from ' + escapeHtml(s.igsn) + '? Nothing changes at SESAR or in this sample\'s values, '
+                + '<p>Unlink this sample from ' + escapeHtml(s.igsn) + '? '
+                + (s.link_back ? 'The link to this page is taken off the SESAR record; nothing else changes at SESAR or in this sample\'s values, '
+                    : 'Nothing changes at SESAR or in this sample\'s values, ')
                 + 'and the IGSN field keeps its text. The IGSN can then be linked to another of your samples with Pull from SESAR.</p>'
                 + '<a class="sd-action-btn" href="#" id="sd-unlink-yes">Unlink</a> '
                 + '<a class="sd-action-btn outline" href="#" id="sd-unlink-no">Cancel</a>'
@@ -2341,11 +2359,17 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
                 var yes = this;
                 if (yes.dataset.busy) return;
                 yes.dataset.busy = '1'; yes.textContent = 'Unlinking...';
-                SesarPull.unlink(sample.id).then(function(r) {
-                    if (r && r.ok) { window.location.reload(); return; }
-                    delete yes.dataset.busy; yes.textContent = 'Unlink';
-                    document.getElementById('sd-unlink-err').textContent = (r && r.message) || 'Could not unlink. Please try again.';
-                });
+                var reset = function() { delete yes.dataset.busy; yes.textContent = 'Unlink'; };
+                var go = function() {
+                    SesarPull.unlink(sample.id).then(function(r) {
+                        if (r && r.ok) { window.location.reload(); return; }
+                        reset();
+                        document.getElementById('sd-unlink-err').textContent = (r && r.message) || 'Could not unlink. Please try again.';
+                    });
+                };
+                if (!s.link_back) { go(); return; }   // nothing to take off at SESAR: no connection needed
+                reset();
+                withSesarConnection('Unlink from SESAR', 'unlink this sample', function() { yes.dataset.busy = '1'; yes.textContent = 'Unlinking...'; go(); });
             });
         }
         card.style.display = '';
@@ -2405,6 +2429,7 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
     }
 
     // ---- Back-to-MySamples link ----
+    // If the viewer came from the IGSNs page, Back goes there (Claire 12-16).
     // If the viewer came from /my_samples.php (with any query state),
     // point the explicit Back link at that exact URL so filter/sort/
     // search are preserved. Otherwise leave the default. The browser
@@ -2416,8 +2441,12 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
             var ref = document.referrer || '';
             if (ref) {
                 var u = new URL(ref, window.location.origin);
+                var back = document.getElementById('sd-back-link');
                 if (u.origin === window.location.origin && u.pathname === '/my_samples.php') {
-                    document.getElementById('sd-back-link').href = u.pathname + u.search + u.hash;
+                    back.href = u.pathname + u.search + u.hash;
+                } else if (u.origin === window.location.origin && u.pathname === '/samples_igsn.php') {
+                    back.href = '/samples_igsn.php';   // that page keeps its own filters (sessionStorage)
+                    back.textContent = '\u2190 Back to IGSNs';
                 }
             }
         } catch (_) { /* leave default */ }

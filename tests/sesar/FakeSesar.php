@@ -232,14 +232,14 @@ class FakeSesar implements SesarTransport
 		if ($method === 'GET' && $path === 'vocab/material-types/') {
 			return array(200, json_encode(array('data' => array(
 				// Real shape (sandbox 09-26): broad categories are for_registration false.
-				array('id' => 1, 'label' => 'Rock', 'for_registration' => false),
-				array('id' => 2, 'label' => 'Sediment', 'for_registration' => true),
-				array('id' => 3, 'label' => 'Tephra', 'for_registration' => true),
-				array('id' => 4, 'label' => 'Biological material', 'for_registration' => true),
-				array('id' => 5, 'label' => 'Limestone', 'for_registration' => true),
-				array('id' => 6, 'label' => 'Granite', 'for_registration' => true),
+				array('id' => 1, 'label' => 'Rock', 'parent_material_types' => array('Rock or sediment'), 'for_registration' => false),
+				array('id' => 2, 'label' => 'Sediment', 'parent_material_types' => array('Rock or sediment'), 'for_registration' => true),
+				array('id' => 3, 'label' => 'Tephra', 'parent_material_types' => array('Sediment'), 'for_registration' => true),
+				array('id' => 4, 'label' => 'Biological material', 'parent_material_types' => array('Material'), 'for_registration' => true),
+				array('id' => 5, 'label' => 'Limestone', 'parent_material_types' => array('Rock'), 'for_registration' => true),
+				array('id' => 6, 'label' => 'Granite', 'parent_material_types' => array('Igneous rock'), 'for_registration' => true),
 				array('id' => 7, 'label' => 'Dolomite', 'for_registration' => true, 'alt_label' => 'dolostone, pure dolomitic or magnesian carbonate sedimentary rock,'),
-				array('id' => 8, 'label' => 'Igneous rock', 'for_registration' => false),
+				array('id' => 8, 'label' => 'Igneous rock', 'parent_material_types' => array('Rock'), 'for_registration' => false),
 			))), 0);
 		}
 
@@ -317,6 +317,16 @@ class FakeSesar implements SesarTransport
 			$b = json_decode((string)$body, true);
 			if (empty($b['sample_ids'])) return self::err(400, 'sample_ids', 'No samples to process.');
 			foreach ($b['sample_ids'] as $sid) $s['related'][$m[1]]['_samples'][] = (int)$sid;
+			return array(200, json_encode(array('data' => array('processed' => count($b['sample_ids'])))), 0);
+		}
+		if ($method === 'POST' && preg_match('#^related-resources/([0-9]+)/unlink-samples/$#', $path, $m)) {
+			if (!$authed) return self::err(401, 'detail', 'Authentication credentials were not provided.');
+			if (!isset($s['related'][$m[1]])) return self::err(404, 'detail', 'Related resource not found.');
+			if ($s['related'][$m[1]]['_owner'] !== $tok['orcid']) return self::err(403, 'detail', 'Insufficient permission on this resource.');
+			$b = json_decode((string)$body, true);
+			if (empty($b['sample_ids'])) return self::err(400, 'sample_ids', 'No samples to process.');
+			$had = isset($s['related'][$m[1]]['_samples']) ? $s['related'][$m[1]]['_samples'] : array();
+			$s['related'][$m[1]]['_samples'] = array_values(array_diff($had, array_map('intval', $b['sample_ids'])));
 			return array(200, json_encode(array('data' => array('processed' => count($b['sample_ids'])))), 0);
 		}
 		if ($method === 'PATCH' && preg_match('#^related-resources/([0-9]+)/$#', $path, $m)) {

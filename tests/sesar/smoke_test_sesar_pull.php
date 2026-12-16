@@ -226,7 +226,7 @@ check('bulk ignores accept[] (mode decides)', $res['applied'] === array());
 
 // ===========================================================================
 section('Field-linked sample: flags shown, never applied');
-$fake->seedSample('10.58052/IEFAK0003', array_merge($full, array('name' => 'Field one at SESAR', 'external_sample_id' => 'ext-3')));
+$fake->seedSample('10.58052/IEFAK0003', array_merge($full, array('name' => 'Field one at SESAR', 'external_sample_id' => 'ext-3', 'general_material_type' => 'Tephra')));
 mk('sesarpull-field', $A, array('name' => 'Field one', 'igsn' => '10.58052/IEFAK0003', 'type' => 'intact_rock', 'purpose' => 'petrology'));
 linkField('sesarpull-field', $A);
 $p = $pull->preview($A, 'sesarpull-field');
@@ -234,6 +234,9 @@ $fl = array_map(function ($f) { return $f['field']; }, $p['flags']);
 check('location, material, purpose are flags (not rows)', $fl === array('display_sample_purpose', 'display_sample_type', 'location')
 	&& rowOf($p['rows'], 'location') === null && $p['field_linked'] === true, $p);
 check('flag shows labels, not Field choice names', rowOf($p['flags'], 'display_sample_type')['current'] !== 'intact_rock', $p['flags']);
+check('SESAR "Rock" or "Granite" is an intact rock: no difference (the Ashland samples, 12-16)', rowOf($pull->fieldFlags($views->build('sesarpull-field', $A),
+	array('general_material_type' => 'Rock', 'name' => 'x')), 'display_sample_type') === null && rowOf($pull->fieldFlags($views->build('sesarpull-field', $A),
+	array('general_material_type' => 'Granite', 'name' => 'x')), 'display_sample_type') === null);
 $res = $pull->apply($A, 'sesarpull-field', array('mode' => 'overwrite'));
 $s = spine('sesarpull-field', $A);
 check('overwrite on Field-linked: name applied, location/material/purpose untouched', $s->name === 'Field one at SESAR'

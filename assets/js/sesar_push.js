@@ -6,7 +6,7 @@
  *
  *              SesarPush.status(sampleId) -> Promise of {ok, status}
  *                  No SESAR call: would sending change anything? Drives the
- *                  "Changed since last sent to SESAR" notice.
+ *                  "Not yet sent to SESAR" notice.
  *              SesarPush.single({ sampleId, onDone })
  *                  Review: "SESAR now" vs "will send", differing fields
  *                  only. Fields edited at SESAR since StraboSpot last read
@@ -126,14 +126,14 @@
             h += '<div class="sm-msg">SESAR already has this sample\'s values. Nothing to send.</div>';
         }
         if (p.link_back && st.phase === 'review') {
-            h += '<p class="sm-muted" style="margin-top:0.8em">The SESAR record has no link back to this sample\'s StraboSpot page yet; sending adds it.</p>';
+            h += '<p class="sm-muted" style="margin-top:0.8em">Sending also adds a link to this sample\'s StraboSpot page to its SESAR record. People who are not allowed to see the sample are asked to log in there.</p>';
         }
         body(h);
         if (st.phase !== 'review' || p.blocked || (!p.rows.length && !p.link_back)) { closeFoot(); return; }
         var n = p.rows.length;
-        foot('<span class="sm-count">' + (n ? n + ' field' + (n === 1 ? '' : 's') + ' to send' : 'Link back only') + '</span>'
+        foot('<span class="sm-count">' + (n ? n + ' field' + (n === 1 ? '' : 's') + ' to send' : 'StraboSpot link only') + '</span>'
             + '<button type="button" class="sm-btn sm-quiet" data-act="close">Cancel</button>'
-            + '<button type="button" class="sm-btn" data-act="send">' + (n ? 'Send to SESAR' : 'Add link back') + '</button>');
+            + '<button type="button" class="sm-btn" data-act="send">' + (n ? 'Send to SESAR' : 'Add StraboSpot link') + '</button>');
     }
 
     function singleSend() {
@@ -151,7 +151,7 @@
             st.changed = true;
             var r = j.result;
             var h = '<div class="sm-msg ok">' + (r.sent.length ? 'Sent to SESAR: ' + esc(r.sent.join(', ')) + '.' : 'Nothing needed sending.')
-                + (r.link_back_added ? ' The link back to StraboSpot was added.' : '') + '</div>';
+                + (r.link_back_added ? ' The SESAR record now links to this sample\'s StraboSpot page.' : '') + '</div>';
             if (r.notes.length) h += '<div class="sm-msg">' + r.notes.map(esc).join('<br>') + '</div>';
             st.p.rows = [];
             singleRender(h);
@@ -163,7 +163,7 @@
     // ------------------------------------------------------------------
     function bulk(opts) {
         show('bulk', 'Send to SESAR', opts);
-        st.rows = (st.opts.samples || []).map(function (s) { return { id: s.id, name: s.name, status: null }; });
+        st.rows = (st.opts.samples || []).map(function (s) { return { id: s.id, name: s.name, place: s.place, status: null }; });
         st.phase = 'review';
         bulkRender();
     }
@@ -180,7 +180,7 @@
         }
         h += '<table class="sm-table"><thead><tr><th>Sample</th></tr></thead><tbody>'
             + st.rows.map(function (r) {
-                return '<tr><td><span class="sm-name">' + esc(r.name || r.id) + '</span>'
+                return '<tr><td><span class="sm-name">' + esc(r.name || r.id) + '</span>' + (r.place ? '<div class="sm-sub">' + esc(r.place) + '</div>' : '')
                     + (r.status ? '<div class="sm-status ' + r.status.cls + '">' + r.status.html + '</div>' : '') + '</td></tr>';
             }).join('') + '</tbody></table>';
         body(h);
@@ -227,7 +227,7 @@
                 env(res.environment);
                 if (res.sent.length || res.link_back_added) st.changed = true;
                 var h = link(res.landing_url, res.igsn) + ': ' + (res.sent.length ? 'sent ' + esc(res.sent.join(', ')) : 'nothing to send')
-                    + (res.link_back_added ? '; link back added' : '');
+                    + (res.link_back_added ? '; StraboSpot link added' : '');
                 if (res.notes.length) h += '<div class="sm-note">' + res.notes.map(esc).join('<br>') + '</div>';
                 r.status = { cls: 'ok', html: h };
             } else if (j.fields && j.fields.pull_first) {
