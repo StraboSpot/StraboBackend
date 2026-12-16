@@ -17,8 +17,9 @@
  *              - My samples: the user's OWN samples (owner-only, D3) with
  *                their IGSN state. Tick samples, then "Register IGSNs" opens
  *                the mint review (assets/js/sesar_mint.js, sesar_mint.php,
- *                D4) or "Pull from SESAR" fills them from their SESAR records
- *                (assets/js/sesar_pull.js, sesar_pull.php, D5). "Create
+ *                D4). "Compare with SESAR" (assets/js/sesar_compare.js,
+ *                sesar_compare.php, 12-16) links IGSNs and settles the
+ *                differences with their SESAR records, both ways. "Create
  *                samples from IGSNs" takes a pasted list.
  *              - Import from my SESAR account: the account's own SESAR
  *                samples, page by page, each marked when a StraboSamples
@@ -26,8 +27,7 @@
  *              Phase 7: "Deactivation requested" / "Deactivated at SESAR"
  *              pills + filters, and "IGSNs whose sample was deleted" (orphan
  *              rows: Request deactivation or Keep; assets/js/sesar_deactivate.js).
- *              "Send to SESAR" pushes changed managed samples
- *              (assets/js/sesar_push.js, sesar_push.php, Phase 6); the
+ *              The
  *              "Not yet sent to SESAR" pill compares each managed sample with
  *              its stored SESAR snapshot, no SESAR call (P1).
  *
@@ -96,6 +96,10 @@ if ($allowed && $configured) {
 		}
 	} catch (Throwable $e) { $places = array(); }   // the list still works without them
 	$orphans = (new SesarDeactivate($db, $client, $conn))->orphans($userpkey);   // no SESAR call
+	$linkedIgsns = array();
+	foreach ((is_array($res) ? $res : array()) as $r) {
+		if ($r->reg_igsn !== null) $linkedIgsns[strtoupper((string)$r->reg_igsn)] = true;
+	}
 	foreach ((is_array($res) ? $res : array()) as $r) {
 		$pushSt = null;
 		$flags = null;
@@ -117,6 +121,7 @@ if ($allowed && $configured) {
 		$cls = SesarMapper::classifyIgsn($igsn);
 		if ($igsn === '') $state = 'none';
 		elseif ($r->reg_igsn !== null) $state = 'managed';
+		elseif ($cls['normalized'] !== null && isset($linkedIgsns[strtoupper($cls['normalized'])])) $state = 'copy';
 		elseif ($cls['kind'] === 'sesar') $state = 'unmanaged';
 		elseif ($cls['kind'] === 'doi') $state = 'other';
 		else $state = 'invalid';
@@ -173,8 +178,6 @@ include("includes/mheader.php");
 .si-note { margin-top: 1em; padding: 0.75em 1em; border-radius: 4px; background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.8); font-size: 0.95em; }
 .si-note.si-ok { background: rgba(110, 190, 120, 0.14); border: 1px solid rgba(110, 190, 120, 0.35); }
 .si-note.si-err { background: rgba(228, 76, 101, 0.14); border: 1px solid rgba(228, 76, 101, 0.4); }
-#si-ownlink .si-note { margin: 0 0 1em; }
-#si-ownlink ul { margin: 0.4em 0 0 1.2em; }
 .si-form { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8em 1em; margin: 0.5em 0 1em; }
 .si-form label { display: block; font-size: 0.85em; color: rgba(255,255,255,0.65); margin-bottom: 0.25em; }
 .si-form .si-full { grid-column: 1 / -1; }
@@ -233,6 +236,7 @@ include("includes/mheader.php");
 .si-pill.none { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.7); }
 .si-pill.managed { background: rgba(110, 190, 120, 0.2); color: #a8e0b0; }
 .si-pill.unmanaged { background: rgba(120, 170, 230, 0.2); color: #b6d6f4; }
+.si-pill.copy { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.8); }
 .si-pill.other { background: rgba(170, 140, 230, 0.2); color: #d2c2f4; }
 .si-pill.invalid { background: rgba(228, 76, 101, 0.18); color: #f5a3b3; }
 .si-pill.noloc { background: rgba(240, 180, 60, 0.18); color: #f3c97a; }
@@ -287,6 +291,55 @@ body { overflow-x: clip; overflow-y: visible; }
                       box-shadow: 0 6px 14px rgba(0,0,0,0.45); }
 .si-selinfo { flex-basis: 100%; display: flex; align-items: center; gap: 0.75em; min-height: 2.1em; }
 .si-selinfo .si-btn { padding: 0.3em 0.8em; font-size: 0.88em; }
+/* Compare with SESAR (assets/js/sesar_compare.js). */
+.si-cta { display: flex; flex-wrap: wrap; gap: 0.75em 1.5em; align-items: center; }
+.si-cta > div { flex: 1 1 22em; }
+.si-cta p { margin: 0; }
+.sc-steps { justify-content: center; margin-bottom: 1.75em; font-size: 0.95em; }
+.sc-nav { display: flex; justify-content: space-between; gap: 0.75em; margin: 1.5em 0 2em; }
+#si-cmp > .si-note { margin: 0 0 1.25em; }
+.sc-scope { margin: 0 0 0.25em; }
+.si-filters.sc-scope select { flex: 1 1 100%; width: 100%; }
+.si-btn.sc-small { padding: 0.35em 0.85em; font-size: 0.9em; height: auto; white-space: normal; }
+.sc-igsn { font-family: monospace; font-size: 0.95em; white-space: nowrap; }
+a.sc-igsn, .sc-igsn a { color: rgba(255,255,255,0.75); }
+.sc-place { display: block; font-size: 0.85em; color: rgba(255,255,255,0.68); line-height: 1.5; word-break: break-word; }
+.sc-tick { border-top: 1px solid rgba(255,255,255,0.1); padding: 0.7em 0 0.6em; }
+.sc-card .sc-tick:first-of-type { margin-top: 0.6em; }
+.sc-tick input[type="checkbox"] + label { display: block; margin: 0; padding-left: 2.2em; color: #fff; font-size: 1em; line-height: 1.6; }
+.sc-card { border: 1px solid rgba(255,255,255,0.14); border-radius: 6px; background: rgba(255,255,255,0.03); padding: 0.9em 1em; margin-top: 0.9em; }
+.sc-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(12em, 1fr)); gap: 0.6em; margin-top: 0.6em; }
+.sc-diff .sc-pick { grid-template-columns: 1fr 1fr 8em; }
+.sc-pick button { height: auto; min-width: 0; line-height: 1.5; white-space: normal; overflow-wrap: anywhere; text-align: left; font: inherit; font-size: 0.95em; color: #fff;
+                  background: rgba(255,255,255,0.07); border: 2px solid transparent; border-radius: 6px; padding: 0.55em 0.75em; cursor: pointer; box-shadow: none; }
+.sc-pick button:hover { background: rgba(255,255,255,0.14); }
+.sc-pick button[aria-pressed="true"] { border-color: #e44c65; background: rgba(228, 76, 101, 0.16); }
+.sc-pick button[disabled] { cursor: default; background: none; border: 1px dashed rgba(255,255,255,0.22); opacity: 1; }
+.sc-pick small { display: block; font-size: 0.82em; color: rgba(255,255,255,0.65); }
+.sc-pick .sc-leave { color: rgba(255,255,255,0.8); }
+.sc-empty { color: rgba(255,255,255,0.5); font-style: italic; }
+.sc-diff { border-top: 1px solid rgba(255,255,255,0.12); margin-top: 0.8em; padding-top: 0.7em; }
+.si-panel p.sc-fx, .si-panel p.sc-why { margin: 0.4em 0 0; font-size: 0.88em; color: #a8e0b0; }
+.si-panel p.sc-why { color: #f3c97a; }
+.sc-sum { display: grid; grid-template-columns: 2.6em 1fr; gap: 0.75em; border-top: 1px solid rgba(255,255,255,0.12); padding: 0.8em 0; }
+.sc-sum > b { font-size: 1.4em; line-height: 1.2; text-align: right; color: #fff; }
+.sc-more { margin-top: 0.25em; }
+.sc-more summary { cursor: pointer; color: #b6d6f4; font-size: 0.9em; }
+.sc-more ul, .sc-list { margin: 0.4em 0 0 1.2em; padding: 0; font-size: 0.92em; }
+.sc-bar { height: 0.5em; border-radius: 999px; background: rgba(255,255,255,0.12); overflow: hidden; margin: 0.5em 0 1em; }
+.sc-bar i { display: block; height: 100%; background: #e44c65; }
+@media (max-width: 640px) {
+    /* The list as stacked rows: five columns do not fit a phone. */
+    .si-table, .si-table tbody { display: block; }
+    .si-table tr { display: grid; grid-template-columns: 2.4em minmax(0, 1fr); border-bottom: 1px solid rgba(255,255,255,0.12); }
+    .si-table thead { display: block; }
+    .si-table thead tr { display: flex; flex-wrap: wrap; align-items: center; }
+    .si-table td, .si-table th { display: block; border-bottom: 0; padding: 0.25em 0.4em; }
+    .si-table td:not(.si-cb) { grid-column: 2; overflow-wrap: anywhere; }
+    .si-table td.si-cb { grid-row: 1; }
+    .si-table #si-orphan-rows tr { display: block; }
+}
+@media (max-width: 640px) { .sc-pick, .sc-diff .sc-pick { grid-template-columns: 1fr; } .sc-steps { justify-content: flex-start; } }
 @media (max-width: 640px) {
     .si-form { grid-template-columns: 1fr; }
     .si-panel { padding: 1.1em; }
@@ -314,6 +367,8 @@ body { overflow-x: clip; overflow-y: visible; }
             <div class="si-panel" id="si-conn" aria-live="polite"></div>
 
             <p class="si-gate" id="si-gate" hidden>Only want to look? <a href="#" id="si-gate-skip">Show my samples without connecting</a></p>
+
+            <div id="si-cmp" aria-live="polite" hidden></div>
 
             <div id="si-main">
             <div class="si-intro">
@@ -349,9 +404,18 @@ body { overflow-x: clip; overflow-y: visible; }
             </div>
             <p class="si-lead">Every sample you own in StraboSamples, with its IGSN (if any) and how it stands with SESAR.
                Select samples, then choose an action below the filters.</p>
-            <div id="si-ownlink" aria-live="polite"></div>
+            <div class="si-panel si-cta">
+                <div><h3>Compare with SESAR</h3>
+                    <p>Links your samples to their SESAR records, shows every difference side by side, and updates either side the way you choose.
+                       Nothing changes until you have reviewed it.<span id="si-unlinked"></span></p></div>
+                <button type="button" class="si-btn" id="si-compare">Compare with SESAR</button>
+            </div>
             <details class="si-help">
                 <summary>What the buttons and IGSN states mean</summary>
+                <h4>Compare with SESAR</h4>
+                <p class="si-muted">Works on a project, on the samples you selected, or on all of them. It links IGSNs that are in your samples, asks which copy is right
+                    when several samples hold the same IGSN, points out samples that seem to be registered already, and shows every difference with the SESAR records.
+                    For each one you choose StraboSpot, SESAR or neither. It also adds a link to the sample's StraboSpot page to the SESAR records you own.</p>
                 <h4>Actions on selected samples</h4>
                 <dl>
                     <dt>Register IGSNs</dt>
@@ -362,12 +426,7 @@ body { overflow-x: clip; overflow-y: visible; }
                         Afterwards, use <strong>Get IGSNs from my batch upload</strong> to bring back the IGSNs SESAR assigned.</dd>
                     <dt>Get IGSNs from my batch upload</dt>
                     <dd>Only for samples you uploaded to SESAR with a batch file made here. It does not look for matching IGSNs or names:
-                        a sample that already has its IGSN needs Pull from SESAR instead.</dd>
-                    <dt>Send to SESAR</dt>
-                    <dd>Updates SESAR records with edits you made here since they were last sent (only for samples linked to SESAR), and adds a link to the sample's StraboSpot page to its SESAR record.</dd>
-                    <dt>Pull from SESAR</dt>
-                    <dd>Copies details from the SESAR record into the sample (fills empty fields; overwriting is your choice) and links the IGSN,
-                        so an IGSN typed in by hand becomes linked (read-only, if another SESAR account owns it).</dd>
+                        a sample that already has its IGSN needs Compare with SESAR instead.</dd>
                 </dl>
                 <h4>Other buttons</h4>
                 <dl>
@@ -379,14 +438,16 @@ body { overflow-x: clip; overflow-y: visible; }
                     <dt>No IGSN</dt><dd>Nothing registered yet. Use Register IGSNs or a SESAR batch file.</dd>
                     <dt>Linked to SESAR</dt><dd>The sample and its SESAR record are connected; edits can be sent to SESAR.</dd>
                     <dt>Has an IGSN, not linked</dt><dd>The sample has a SESAR IGSN that is not linked yet (for example, typed in by hand, or registered in StraboField).
-                        If it is in your own SESAR account, this page links it by itself while you are connected; otherwise Pull from SESAR links it.</dd>
-                    <dt>read-only</dt><dd>Linked to a record another SESAR account owns: you can pull from it but not send changes.</dd>
+                        Compare with SESAR links it.</dd>
+                    <dt>Another copy is linked</dt><dd>Another of your samples holds the same IGSN and is the one linked to SESAR. Nothing needs to be done;
+                        Compare with SESAR can move the link to this copy.</dd>
+                    <dt>read-only</dt><dd>Linked to a record another SESAR account owns: you can copy values from it but not change it.</dd>
                     <dt>Not yet sent to SESAR</dt><dd>The sample has values its SESAR record does not have: edited here, or different from the start.
-                        Use Send to SESAR to put yours at SESAR, or Pull from SESAR to take SESAR's.</dd>
-                    <dt>No StraboSpot link at SESAR</dt><dd>The SESAR record does not name the sample's StraboSpot page yet. Send to SESAR adds it.</dd>
+                        Compare with SESAR shows them and lets you choose a side.</dd>
+                    <dt>No StraboSpot link at SESAR</dt><dd>The SESAR record does not name the sample's StraboSpot page yet. Compare with SESAR adds it.</dd>
                     <dt>SESAR and Field disagree</dt><dd>The sample comes from StraboField and its SESAR record says something else about its location,
                         material or purpose. To fix StraboField: change the location in the app; change material or purpose with Edit on the sample's page,
-                        then download the project to your device again. To fix SESAR: Send to SESAR updates location and purpose; change the material at SESAR.</dd>
+                        then download the project to your device again. To fix SESAR: Compare with SESAR updates location and purpose; change the material at SESAR.</dd>
                     <dt>Deactivation requested / Deactivated at SESAR</dt><dd>You asked SESAR to retire the IGSN (SESAR never deletes one) and a
                         curator is reviewing it, or has done so. Request it from the sample's page.</dd>
                     <dt>Other DOI prefix / Not a valid IGSN</dt><dd>The IGSN field holds an ID from another registry, or text that is not an IGSN.</dd>
@@ -403,6 +464,7 @@ body { overflow-x: clip; overflow-y: visible; }
                     <option value="none">No IGSN yet</option>
                     <option value="managed">Linked to SESAR</option>
                     <option value="unmanaged">Has an IGSN, not linked</option>
+                    <option value="copy">Another copy is linked</option>
                     <option value="other">Other DOI prefix</option>
                     <option value="invalid">Not a valid IGSN</option>
                     <option value="differs">SESAR and Field disagree</option>
@@ -423,8 +485,6 @@ body { overflow-x: clip; overflow-y: visible; }
                     <span class="si-selcount" id="si-selcount"></span>
                     <button type="button" class="si-btn si-quiet" id="si-selclear" hidden>Clear selection</button>
                 </div>
-                <button type="button" class="si-btn si-quiet" id="si-pull" disabled>Pull from SESAR</button>
-                <button type="button" class="si-btn si-quiet" id="si-push" disabled>Send to SESAR</button>
                 <button type="button" class="si-btn si-quiet" id="si-batch" disabled title="Write the selected samples into a SESAR batch template, to upload at SESAR yourself">SESAR batch file</button>
                 <button type="button" class="si-btn si-quiet" id="si-findbatch" hidden title="Only for samples you uploaded to SESAR with a batch file made here: brings back the IGSNs SESAR gave them">Get IGSNs from my batch upload</button>
                 <button type="button" class="si-btn" id="si-register" disabled>Register IGSNs</button>
@@ -822,8 +882,8 @@ body { overflow-x: clip; overflow-y: visible; }
     var selected = {};   // sample id -> true
     var MAX_RUN = 100;
     var selAll = document.getElementById('si-all'), selCount = document.getElementById('si-selcount');
-    var selClear = document.getElementById('si-selclear'), regBtn = document.getElementById('si-register'), pullBtn = document.getElementById('si-pull');
-    var pushBtn = document.getElementById('si-push'), batchBtn = document.getElementById('si-batch');
+    var selClear = document.getElementById('si-selclear'), regBtn = document.getElementById('si-register');
+    var batchBtn = document.getElementById('si-batch');
     var selBar = document.getElementById('si-selbar');
     // Pin offset = height of whichever fixed site menu is showing (desktop #header, narrow #titleBar).
     function stickTop() {
@@ -839,19 +899,14 @@ body { overflow-x: clip; overflow-y: visible; }
     var BY_ID = {};
     ROWS.forEach(function (r) { BY_ID[r.id] = r; });
     var APP = { field: 'Field', micro: 'Micro', experimental: 'Experimental' };
-    /** "Field: project › dataset; Micro: project" as plain text, so the dialogs can tell copies apart too. */
-    function placeOf(r) {
-        return r ? r.places.map(function (p) { return APP[p.app] + ': ' + (p.project || '(no name)') + (p.dataset ? ' \u203a ' + p.dataset : ''); }).join('; ') : '';
-    }
-    function placeText(id) { var t = placeOf(BY_ID[id]); return t ? ' (' + esc(t) + ')' : ''; }
     function selectable() { return true; }
     function mintable(r) { return r.state === 'none' || r.state === 'invalid' || r.gone; }   // the mint review decides the rest
-    function pullable(r) { return !r.gone && (r.state === 'managed' || r.state === 'unmanaged' || r.state === 'other'); }
     function pushable(r) { return r.pushable && (r.changed.length > 0 || r.linkBack); }   // manual send, only when it would do something
     function selectedRows(test) { return Object.keys(selected).map(function (id) { return BY_ID[id]; }).filter(function (r) { return r && test(r); }); }
-    var STATE_TEXT = { none: 'No IGSN', managed: 'Linked to SESAR', unmanaged: 'Has an IGSN, not linked',
+    var STATE_TEXT = { none: 'No IGSN', managed: 'Linked to SESAR', unmanaged: 'Has an IGSN, not linked', copy: 'Another copy is linked',
                        other: 'Other DOI prefix', invalid: 'Not a valid IGSN' };
-    var STATE_TIP = { invalid: 'The IGSN field holds text that is not an IGSN. It is never sent to SESAR.',
+    var STATE_TIP = { copy: 'Another of your samples holds the same IGSN and is the one linked to SESAR.',
+                      invalid: 'The IGSN field holds text that is not an IGSN. It is never sent to SESAR.',
                       other: 'A DOI under a prefix other than SESAR\'s 10.58052. Some SESAR teams use their own prefix; SESAR is asked before any action.' };
 
     // Column sort. Default (key null) = server order, newest changes first. Empty IGSNs stay last either way.
@@ -947,11 +1002,11 @@ body { overflow-x: clip; overflow-y: visible; }
                 + r.places.map(function (p) { return '<div class="si-place"><b>' + APP[p.app] + '</b>' + esc(p.project || '(no name)') + (p.dataset ? ' &rsaquo; ' + esc(p.dataset) : '') + '</div>'; }).join('') + '</td>'
                 + '<td class="si-igsn">' + (r.igsn ? esc(r.igsn) : '<span class="si-muted">none</span>') + '</td>'
                 + '<td><span class="si-pill ' + r.state + '"' + (STATE_TIP[r.state] ? ' title="' + esc(STATE_TIP[r.state]) + '"' : '') + '>' + STATE_TEXT[r.state] + '</span>'
-                + (r.readonly ? '<span class="si-pill ro" title="Linked to another SESAR account\'s record: you can pull from it, not send changes.">read-only</span>' : '')
+                + (r.readonly ? '<span class="si-pill ro" title="Linked to another SESAR account\'s record: you can copy values from it, not change it.">read-only</span>' : '')
                 + (r.requested ? '<span class="si-pill requested" title="A SESAR curator is reviewing the deactivation request.">Deactivation requested</span>' : '')
                 + (r.gone ? '<span class="si-pill gone" title="SESAR deactivated this IGSN. It stays in the sample until you clear it or register a new IGSN.">Deactivated at SESAR</span>' : '')
                 + (pushable(r) ? '<span class="si-pill ' + (r.changed.length ? 'changed' : 'ro') + '" title="' + esc(r.changed.length ? 'Different from the SESAR record as last read: ' + r.changed.join(', ').toLowerCase()
-                    : 'The SESAR record does not name this sample\'s StraboSpot page yet. Send to SESAR adds it.') + '">' + (r.changed.length ? 'Not yet sent to SESAR' : 'No StraboSpot link at SESAR') + '</span>' : '')
+                    : 'The SESAR record does not name this sample\'s StraboSpot page yet. Compare with SESAR adds it.') + '">' + (r.changed.length ? 'Not yet sent to SESAR' : 'No StraboSpot link at SESAR') + '</span>' : '')
                 + (r.differs.length ? '<span class="si-pill differs" title="' + esc('SESAR (as last read) and StraboField disagree on: ' + r.differs.join(', ').toLowerCase()) + '">SESAR and Field disagree: ' + esc(r.differs.join(', ').toLowerCase()) + '</span>' : '')
                 + '</td>'
                 + '<td class="si-col-loc">' + (r.hasLoc ? '<span class="si-coord" title="Latitude, longitude">' + esc(r.loc) + '</span>' : '<span class="si-pill noloc">Missing</span>') + '</td></tr>';
@@ -963,21 +1018,16 @@ body { overflow-x: clip; overflow-y: visible; }
     }
 
     function renderSel() {
-        var n = Object.keys(selected).length, m = selectedRows(mintable).length, p = selectedRows(pullable).length, u = selectedRows(pushable).length;
-        selCount.textContent = n === 0 ? 'Select samples to register IGSNs, pull their SESAR records, or send their changes to SESAR.'
-            : n + ' sample' + (n === 1 ? '' : 's') + ' selected' + (Math.max(m, p, u) > MAX_RUN ? ' (at most ' + MAX_RUN + ' per run)' : '');
+        var n = Object.keys(selected).length, m = selectedRows(mintable).length;
+        selCount.textContent = n === 0 ? 'Select samples to register IGSNs, or to compare only those with SESAR.'
+            : n + ' sample' + (n === 1 ? '' : 's') + ' selected' + (m > MAX_RUN ? ' (at most ' + MAX_RUN + ' IGSNs per run)' : '');
         selClear.hidden = n === 0;
         if (n > 0) stickTop();   // the narrow title bar is built after load, so measure when pinning
         selBar.classList.toggle('si-stuck', n > 0);
         regBtn.disabled = m === 0 || m > MAX_RUN;
         regBtn.textContent = 'Register IGSN' + (m > 1 ? 's (' + m + ')' : '');
         regBtn.title = n && !m ? 'None of the selected samples needs an IGSN.' : '';
-        pullBtn.disabled = p === 0 || p > MAX_RUN;
-        pullBtn.textContent = 'Pull from SESAR' + (p > 1 ? ' (' + p + ')' : '');
-        pullBtn.title = n && !p ? 'None of the selected samples has a SESAR IGSN.' : '';
-        pushBtn.disabled = u === 0 || u > MAX_RUN;
-        pushBtn.textContent = 'Send to SESAR' + (u > 1 ? ' (' + u + ')' : '');
-        pushBtn.title = n && !u ? 'None of the selected samples has changes to send to SESAR.' : '';
+        cmpBtn.textContent = n ? 'Compare ' + n + ' selected' : 'Compare with SESAR';
         batchBtn.disabled = m === 0;
         batchBtn.textContent = 'SESAR batch file' + (m > 1 ? ' (' + m + ')' : '');
         batchBtn.title = n && !m ? 'None of the selected samples needs an IGSN.'
@@ -1019,21 +1069,27 @@ body { overflow-x: clip; overflow-y: visible; }
                              onDone: function (minted) { if (minted) window.location.reload(); } });
         });
     });
-    pullBtn.addEventListener('click', function () {
-        withConnection('Pull from SESAR', 'pull from SESAR', function () {
-            SesarPull.bulk({ samples: selectedRows(pullable).map(function (r) { return { id: r.id, name: r.name, place: placeOf(r) }; }),
-                             onDone: function (changed) { if (changed) window.location.reload(); } });
+    var cmpBtn = document.getElementById('si-compare'), unlinked = ROWS.filter(function (r) { return r.state === 'unmanaged' && !r.gone; }).length;
+    if (unlinked) document.getElementById('si-unlinked').innerHTML = ' <strong>' + unlinked + (unlinked === 1 ? ' sample has an IGSN that is' : ' samples have an IGSN that is') + ' not linked yet.</strong>';
+    cmpBtn.addEventListener('click', function () {
+        withConnection('Compare with SESAR', 'compare with SESAR', function () {
+            var hide = ['si-main', 'si-conn'], title = document.querySelector('#main header.major h2'), old = title.textContent, y = window.scrollY;
+            hide.forEach(function (id) { document.getElementById(id).hidden = true; });
+            document.getElementById('si-cmp').hidden = false;
+            title.textContent = 'Compare with SESAR';
+            SesarCompare.open({ rows: ROWS, selected: Object.keys(selected), project: fProj.value === NO_PROJECT ? '' : fProj.value, apps: APP, landingBase: STATUS.links.landing_base,
+                onClose: function (changed) {
+                    if (changed) { window.location.reload(); return; }
+                    document.getElementById('si-cmp').hidden = true;
+                    hide.forEach(function (id) { document.getElementById(id).hidden = false; });
+                    title.textContent = old;
+                    window.scrollTo(0, y);
+                } });
         });
     });
     batchBtn.addEventListener('click', function () {
         SesarBatch.open({ samples: selectedRows(mintable).map(function (r) { return { id: r.id, name: r.name }; }),
                           appBase: STATUS.links.sesar, connected: STATUS.step === 'connected' });
-    });
-    pushBtn.addEventListener('click', function () {
-        withConnection('Send to SESAR', 'send changes to SESAR', function () {
-            SesarPush.bulk({ samples: selectedRows(pushable).map(function (r) { return { id: r.id, name: r.name, place: placeOf(r) }; }),
-                             onDone: function (changed) { if (changed) window.location.reload(); } });
-        });
     });
     // ------------------------------------------------------------------
     // IGSNs whose sample was deleted (Phase 7, Q2)
@@ -1102,50 +1158,6 @@ body { overflow-x: clip; overflow-y: visible; }
                 : '<div class="si-note si-err">' + esc(j.message || 'The report could not be made.') + '</div>';
         });
     });
-    // IGSNs already in samples that come from the user's own SESAR account (mostly registered in
-    // StraboField) are linked on their own once the account is connected (Claire 10-26). One SESAR
-    // list read, only when some sample shows "Has an IGSN, not linked"; one own_link call per sample.
-    // Runs on DOMContentLoaded: sesar_ui.js (SesarUi) loads after this inline script.
-    document.addEventListener('DOMContentLoaded', function ownLink() {
-        if (STATUS.step !== 'connected' || !ROWS.some(function (r) { return r.state === 'unmanaged' && !r.gone; })) return;
-        var box = document.getElementById('si-ownlink');
-        var note = function (cls, html) { box.innerHTML = '<div class="si-note ' + cls + '">' + html + '</div>'; };
-        var refresh = function (n) { return ' <a href="#" data-act="si-reload">Refresh the list</a> to see ' + (n === 1 ? 'its' : 'their') + ' full status.'; };
-        box.addEventListener('click', function (e) {
-            if (e.target.getAttribute('data-act') === 'si-reload') { e.preventDefault(); window.location.reload(); }
-        });
-        SesarUi.post('/sesar_pull.php', { action: 'own_matches' }).then(function (j) {
-            if (!j.ok) return;   // quiet: the user can still Pull from SESAR by hand
-            var todo = j.matches.rows, skipped = j.matches.skipped, done = 0, failed = [];
-            var skipNote = skipped.length ? '<ul>' + skipped.map(function (k) { return '<li>' + esc(k.name || k.sample_id) + placeText(k.sample_id) + ': ' + esc(k.reason) + '</li>'; }).join('') + '</ul>' : '';
-            if (!todo.length) { if (skipNote) note('', 'Some IGSNs from your SESAR account could not be linked on their own:' + skipNote); return; }
-            (function next() {
-                if (!todo.length) {
-                    var h = done ? 'Linked ' + done + ' IGSN' + (done === 1 ? '' : 's') + ' that ' + (done === 1 ? 'was' : 'were')
-                        + ' already in your samples and in your SESAR account (for example, registered in StraboField). '
-                        + (done === 1 ? 'It is' : 'They are') + ' now linked to SESAR.' + refresh(done) : '';
-                    if (failed.length) h += (h ? '<br>' : '') + 'Not linked:<ul>' + failed.map(function (k) { return '<li>' + esc(k.name) + ': ' + esc(k.message) + '</li>'; }).join('') + '</ul>';
-                    note(failed.length || skipped.length ? (done ? '' : 'si-err') : 'si-ok', h + skipNote);
-                    renderRows();
-                    return;
-                }
-                var m = todo.shift();
-                note('', 'Linking IGSNs from your SESAR account: ' + (done + failed.length + 1) + ' of ' + (done + failed.length + todo.length + 1) + '...');
-                SesarUi.post('/sesar_pull.php', { action: 'own_link', sample_id: m.sample_id }).then(function (k) {
-                    if (k.ok) {
-                        done++;
-                        ROWS.forEach(function (r) {
-                            if (r.id === m.sample_id) { r.state = 'managed'; r.readonly = k.result.access === 'readonly'; }
-                        });
-                    } else {
-                        failed.push({ name: m.name || m.sample_id, message: k.message || 'Not linked.' });
-                    }
-                    next();
-                });
-            })();
-        });
-    });
-
     var findBtn = document.getElementById('si-findbatch');
     findBtn.hidden = STATUS.step !== 'connected';
     findBtn.addEventListener('click', function () {
@@ -1326,7 +1338,7 @@ body { overflow-x: clip; overflow-y: visible; }
 <script src="/assets/js/sesar_ui.js?v=<?php echo @filemtime(__DIR__ . '/assets/js/sesar_ui.js'); ?>"></script>
 <script src="/assets/js/sesar_mint.js?v=<?php echo @filemtime(__DIR__ . '/assets/js/sesar_mint.js'); ?>"></script>
 <script src="/assets/js/sesar_pull.js?v=<?php echo @filemtime(__DIR__ . '/assets/js/sesar_pull.js'); ?>"></script>
-<script src="/assets/js/sesar_push.js?v=<?php echo @filemtime(__DIR__ . '/assets/js/sesar_push.js'); ?>"></script>
+<script src="/assets/js/sesar_compare.js?v=<?php echo @filemtime(__DIR__ . '/assets/js/sesar_compare.js'); ?>"></script>
 <script src="/assets/js/sesar_reports.js?v=<?php echo @filemtime(__DIR__ . '/assets/js/sesar_reports.js'); ?>"></script>
 <script src="/assets/js/sesar_batch.js?v=<?php echo @filemtime(__DIR__ . '/assets/js/sesar_batch.js'); ?>"></script>
 <script src="/assets/js/sesar_deactivate.js?v=<?php echo @filemtime(__DIR__ . '/assets/js/sesar_deactivate.js'); ?>"></script>

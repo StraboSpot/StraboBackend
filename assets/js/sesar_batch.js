@@ -109,7 +109,7 @@
 
     function renderFind() {
         var h = '<p>For samples you uploaded to SESAR with a <strong>SESAR batch file made on this page</strong>: this brings back the IGSNs SESAR gave them. '
-            + 'It does not compare IGSNs or names. If a sample already has its IGSN, close this and use <strong>Pull from SESAR</strong> instead.</p>'
+            + 'It does not compare IGSNs or names. If a sample already has its IGSN, close this and use <strong>Compare with SESAR</strong> instead.</p>'
             + (st.rows && st.rows.length ? '<p>Select the ones to link: each IGSN is added to its sample and linked, and nothing else in the sample changes.</p>' : '');
         if (st.error) h += '<div class="sm-msg err">' + esc(st.error) + '</div>';
         if (st.busy === 'load') h += '<p class="sm-muted">Reading your SESAR account...</p>';

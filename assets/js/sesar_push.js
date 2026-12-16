@@ -11,9 +11,6 @@
  *                  Review: "SESAR now" vs "will send", differing fields
  *                  only. Fields edited at SESAR since StraboSpot last read
  *                  them block the send until the user pulls.
- *              SesarPush.bulk({ samples: [{id, name}], onDone })
- *                  One server call per sample; rows changed at SESAR are
- *                  skipped with "pull first".
  *
  *              The server re-reads SESAR for every send and refuses values
  *              that moved since the review; onDone(changed) is called on
@@ -42,7 +39,6 @@
         + '  .su-cmp td.su-f { font-weight: 600; color: #fff; }'
         + '}';
 
-    var CAP = 100;
     var st = null;
 
     function val(v) { return (v == null || v === '') ? '<span class="su-empty">empty</span>' : esc(v); }
@@ -56,7 +52,7 @@
     function post(b) { return ui.post('/sesar_push.php', b); }
 
     function show(kind, title, opts) {
-        st = { kind: kind, opts: opts || {}, phase: 'loading', changed: false, stop: false };
+        st = { kind: kind, opts: opts || {}, phase: 'loading', changed: false };
         dlg.show(title);
     }
 
@@ -67,11 +63,7 @@
 
     function close() {
         if (!st) return;
-        if (st.phase === 'running') {
-            if (!window.confirm('Stop after the current sample?')) return;
-            st.stop = true;
-            return;
-        }
+        if (st.phase === 'running') return;
         var changed = st.changed, cb = st.opts.onDone;
         st = null;
         dlg.hide();
@@ -83,9 +75,7 @@
         if (!t || !st) return;
         var act = t.getAttribute('data-act');
         if (act === 'close') return close();
-        if (act === 'stop') { st.stop = true; t.disabled = true; t.textContent = 'Stopping…'; return; }
         if (st.kind === 'single' && act === 'send') return singleSend();
-        if (st.kind === 'bulk' && act === 'start') return bulkStart();
     }
 
     // ------------------------------------------------------------------
@@ -158,89 +148,7 @@
         });
     }
 
-    // ------------------------------------------------------------------
-    // Bulk (IGSN page selection)
-    // ------------------------------------------------------------------
-    function bulk(opts) {
-        show('bulk', 'Send to SESAR', opts);
-        st.rows = (st.opts.samples || []).map(function (s) { return { id: s.id, name: s.name, place: s.place, status: null }; });
-        st.phase = 'review';
-        bulkRender();
-    }
-
-    function bulkRender() {
-        var h = '';
-        if (st.phase === 'review') {
-            h += '<p>For each sample, StraboSpot reads its record at SESAR and sends only the fields that differ. '
-                + 'A sample whose record was changed at SESAR since StraboSpot last read it is skipped: pull it first.</p>';
-        } else {
-            var done = st.rows.filter(function (r) { return r.status && r.status.cls !== 'run'; }).length;
-            h += '<p>' + (st.phase === 'running' ? 'Sending ' + Math.min(done + 1, st.rows.length) + ' of ' + st.rows.length + '… Please keep this window open.'
-                : bulkSummary()) + '</p><div class="sm-bar"><div style="width:' + Math.round(100 * done / Math.max(1, st.rows.length)) + '%"></div></div>';
-        }
-        h += '<table class="sm-table"><thead><tr><th>Sample</th></tr></thead><tbody>'
-            + st.rows.map(function (r) {
-                return '<tr><td><span class="sm-name">' + esc(r.name || r.id) + '</span>' + (r.place ? '<div class="sm-sub">' + esc(r.place) + '</div>' : '')
-                    + (r.status ? '<div class="sm-status ' + r.status.cls + '">' + r.status.html + '</div>' : '') + '</td></tr>';
-            }).join('') + '</tbody></table>';
-        body(h);
-        if (st.phase === 'review') {
-            var n = st.rows.length;
-            foot('<span class="sm-count">' + n + ' sample' + (n === 1 ? '' : 's') + (n > CAP ? ' (at most ' + CAP + ' per run)' : '') + '</span>'
-                + '<button type="button" class="sm-btn sm-quiet" data-act="close">Cancel</button>'
-                + '<button type="button" class="sm-btn" data-act="start"' + (n === 0 || n > CAP ? ' disabled' : '') + '>Send ' + n + ' to SESAR</button>');
-        } else if (st.phase === 'running') {
-            foot('<span class="sm-count">Working…</span><button type="button" class="sm-btn sm-quiet" data-act="stop">Stop</button>');
-        } else {
-            closeFoot();
-        }
-    }
-
-    function bulkSummary() {
-        var ok = 0, err = 0, skip = 0;
-        st.rows.forEach(function (r) {
-            if (!r.status) skip++; else if (r.status.cls === 'ok') ok++; else if (r.status.cls === 'err') err++; else skip++;
-        });
-        var parts = [ok + ' sent'];
-        if (skip) parts.push(skip + ' skipped');
-        if (err) parts.push(err + ' failed');
-        return (st.stop ? 'Stopped. ' : 'Done. ') + parts.join(', ') + '.';
-    }
-
-    function bulkStart() {
-        st.phase = 'running';
-        st.pos = 0;
-        bulkRender();
-        bulkNext();
-    }
-
-    function bulkNext() {
-        if (!st) return;
-        if (st.stop || st.pos >= st.rows.length) { st.phase = 'done'; bulkRender(); return; }
-        var r = st.rows[st.pos];
-        r.status = { cls: 'run', html: 'Sending…' };
-        bulkRender();
-        post({ action: 'apply', sample_id: r.id, mode: 'bulk' }).then(function (j) {
-            if (!st) return;
-            if (j.ok) {
-                var res = j.result;
-                env(res.environment);
-                if (res.sent.length || res.link_back_added) st.changed = true;
-                var h = link(res.landing_url, res.igsn) + ': ' + (res.sent.length ? 'sent ' + esc(res.sent.join(', ')) : 'nothing to send')
-                    + (res.link_back_added ? '; StraboSpot link added' : '');
-                if (res.notes.length) h += '<div class="sm-note">' + res.notes.map(esc).join('<br>') + '</div>';
-                r.status = { cls: 'ok', html: h };
-            } else if (j.fields && j.fields.pull_first) {
-                r.status = { cls: 'skip', html: esc(j.message) };
-            } else {
-                r.status = { cls: 'err', html: esc(j.message || 'Failed.') };
-            }
-            st.pos++;
-            bulkNext();
-        });
-    }
-
     function status(sampleId) { return post({ action: 'status', sample_id: sampleId }); }
 
-    window.SesarPush = { status: status, single: single, bulk: bulk };
+    window.SesarPush = { status: status, single: single };
 })();
