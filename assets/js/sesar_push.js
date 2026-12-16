@@ -6,7 +6,7 @@
  *
  *              SesarPush.status(sampleId) -> Promise of {ok, status}
  *                  No SESAR call: would sending change anything? Drives the
- *                  "Not yet sent to SESAR" notice.
+ *                  "Differs from the SESAR record" notice.
  *              SesarPush.single({ sampleId, onDone })
  *                  Review: "SESAR now" vs "will send", differing fields
  *                  only. Fields edited at SESAR since StraboSpot last read

@@ -27,9 +27,9 @@
  *              Phase 7: "Deactivation requested" / "Deactivated at SESAR"
  *              pills + filters, and "IGSNs whose sample was deleted" (orphan
  *              rows: Request deactivation or Keep; assets/js/sesar_deactivate.js).
- *              The
- *              "Not yet sent to SESAR" pill compares each managed sample with
- *              its stored SESAR snapshot, no SESAR call (P1).
+ *              The "Differs from SESAR" pill names the fields in which a
+ *              linked sample and its stored SESAR snapshot differ, by the
+ *              rules of Compare with SESAR, no SESAR call.
  *
  * @package    StraboSpot Web Site
  * @author     Jason Ash <jasonash@ku.edu>
@@ -43,6 +43,7 @@ include("prepare_connections.php");
 require_once __DIR__ . "/includes/sesar/SesarOnboarding.php";
 require_once __DIR__ . "/includes/sesar/SesarMapper.php";
 require_once __DIR__ . "/includes/sesar/SesarPush.php";
+require_once __DIR__ . "/includes/sesar/SesarCompare.php";
 require_once __DIR__ . "/includes/sesar/SesarDeactivate.php";
 require_once __DIR__ . "/samplesdb/services/StraboSamplesService.php";
 
@@ -76,8 +77,9 @@ if ($allowed && $configured) {
 	$conn = new SesarConnection($db, $client);
 	$views = new SesarSampleView($db, $neodb);
 	$pull = new SesarPull($db, $client, $conn, $views, $neodb);
-	$push = new SesarPush($db, $client, $conn, $views,
-		new SesarMint($db, $client, $conn, new SesarVocab($db, $client), $views, null), $pull);
+	$mint = new SesarMint($db, $client, $conn, new SesarVocab($db, $client), $views, null);
+	$push = new SesarPush($db, $client, $conn, $views, $mint, $pull);
+	$compare = new SesarCompare($db, $client, $conn, $views, $mint, $pull, $push);
 	// Where each sample is used, so copies with one name can be told apart (Claire 12-16).
 	$places = array();
 	try {
@@ -102,12 +104,12 @@ if ($allowed && $configured) {
 	}
 	foreach ((is_array($res) ? $res : array()) as $r) {
 		$pushSt = null;
-		$flags = null;
+		$differs = array();
 		if ($r->reg_igsn !== null) {
 			$v = $views->build((string)$r->id, (int)$r->userpkey, true);   // status check only
 			$snap = $r->reg_snapshot !== null ? json_decode($r->reg_snapshot, true) : null;
 			if ($v !== null && is_array($snap)) {
-				try { $flags = $pull->fieldFlags($v, $snap, false); } catch (Throwable $e) { $flags = null; }
+				try { $differs = $compare->storedDiffs($userpkey, $v, $snap, $r->reg_access === 'managed'); } catch (Throwable $e) { $differs = array(); }
 			}
 			if ($v !== null && $r->reg_access === 'managed') {
 				try {
@@ -134,13 +136,11 @@ if ($allowed && $configured) {
 			'reg'    => $r->reg_state,
 			'readonly' => $r->reg_access === 'readonly',
 			'places' => isset($places[(string)$r->id]) ? $places[(string)$r->id] : array(),
-			// The sample now vs the SESAR record as last read (D5): labels only.
-			'differs'  => is_array($flags) ? array_values(array_map(function ($f) { return (string)$f['label']; }, $flags)) : array(),
+			// The sample now vs the SESAR record as last read: labels only, the fields Compare with SESAR would list.
+			'differs'  => $differs,
 			'hasLoc' => is_numeric($r->latitude) && is_numeric($r->longitude),
 			'loc'    => (is_numeric($r->latitude) && is_numeric($r->longitude)) ? sprintf('%.4f, %.4f', $r->latitude, $r->longitude) : '',
-			// Phase 6: would a send change anything at SESAR (labels), or add the missing link back.
-			'pushable' => $pushSt !== null && $pushSt['pushable'],
-			'changed'  => ($pushSt !== null && $pushSt['pushable']) ? $pushSt['fields'] : array(),
+			// The SESAR record does not name the sample's StraboSpot page yet.
 			'linkBack' => $pushSt !== null && $pushSt['pushable'] && $pushSt['link_back'],
 			// Phase 7: pending request; IGSN in the field deactivated at SESAR (kept until the owner acts).
 			'requested' => $r->reg_state === 'deactivation_requested',
@@ -248,7 +248,6 @@ include("includes/mheader.php");
 @media (max-width: 640px) { .si-orphans td.si-oact { text-align: left; white-space: normal; } .si-orphans tr { display: grid; } }
 .si-pill.requested { background: rgba(240, 180, 60, 0.18); color: #f3c97a; margin-left: 0.3em; }
 .si-pill.gone { background: rgba(228, 76, 101, 0.18); color: #f5a3b3; margin-left: 0.3em; }
-.si-pill.changed { background: rgba(228, 76, 101, 0.18); color: #f5a3b3; margin-left: 0.3em; }
 .si-pill.differs { background: rgba(240, 180, 60, 0.18); color: #f3c97a; margin-left: 0.3em; }
 .si-pill.ro { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.7); margin-left: 0.3em; }
 .si-tabs { display: flex; gap: 0.25em; margin: 0 0 1.25em; border-bottom: 1px solid rgba(255,255,255,0.15); }
@@ -443,12 +442,9 @@ a.sc-igsn, .sc-igsn a { color: rgba(255,255,255,0.75); }
                     <dt>Another copy is linked</dt><dd>Another of your samples holds the same IGSN and is the one linked to SESAR. Nothing needs to be done;
                         Compare with SESAR can move the link to this copy.</dd>
                     <dt>read-only</dt><dd>Linked to a record another SESAR account owns: you can copy values from it but not change it.</dd>
-                    <dt>Not yet sent to SESAR</dt><dd>The sample has values its SESAR record does not have: edited here, or different from the start.
-                        Compare with SESAR shows them and lets you choose a side.</dd>
+                    <dt>Differs from SESAR</dt><dd>The sample is linked, but the sample and its SESAR record say different things in the fields named. This can
+                        be on purpose. Compare with SESAR shows both values and lets you change either side.</dd>
                     <dt>No StraboSpot link at SESAR</dt><dd>The SESAR record does not name the sample's StraboSpot page yet. Compare with SESAR adds it.</dd>
-                    <dt>SESAR and Field disagree</dt><dd>The sample comes from StraboField and its SESAR record says something else about its location,
-                        material or purpose. To fix StraboField: change the location in the app; change material or purpose with Edit on the sample's page,
-                        then download the project to your device again. To fix SESAR: Compare with SESAR updates location and purpose; change the material at SESAR.</dd>
                     <dt>Deactivation requested / Deactivated at SESAR</dt><dd>You asked SESAR to retire the IGSN (SESAR never deletes one) and a
                         curator is reviewing it, or has done so. Request it from the sample's page.</dd>
                     <dt>Other DOI prefix / Not a valid IGSN</dt><dd>The IGSN field holds an ID from another registry, or text that is not an IGSN.</dd>
@@ -468,8 +464,8 @@ a.sc-igsn, .sc-igsn a { color: rgba(255,255,255,0.75); }
                     <option value="copy">Another copy is linked</option>
                     <option value="other">Other DOI prefix</option>
                     <option value="invalid">Not a valid IGSN</option>
-                    <option value="differs">SESAR and Field disagree</option>
-                    <option value="changed">Not yet sent to SESAR</option>
+                    <option value="differs">Differs from SESAR</option>
+                    <option value="nolink">No StraboSpot link at SESAR</option>
                     <option value="requested">Deactivation requested</option>
                     <option value="gone">Deactivated at SESAR</option>
                 </select></div>
@@ -902,7 +898,6 @@ a.sc-igsn, .sc-igsn a { color: rgba(255,255,255,0.75); }
     var APP = { field: 'Field', micro: 'Micro', experimental: 'Experimental' };
     function selectable() { return true; }
     function mintable(r) { return r.state === 'none' || r.state === 'invalid' || r.gone; }   // the mint review decides the rest
-    function pushable(r) { return r.pushable && (r.changed.length > 0 || r.linkBack); }   // manual send, only when it would do something
     function selectedRows(test) { return Object.keys(selected).map(function (id) { return BY_ID[id]; }).filter(function (r) { return r && test(r); }); }
     var STATE_TEXT = { none: 'No IGSN', managed: 'Linked to SESAR', unmanaged: 'Has an IGSN, not linked', copy: 'Another copy is linked',
                        other: 'Other DOI prefix', invalid: 'Not a valid IGSN' };
@@ -965,7 +960,7 @@ a.sc-igsn, .sc-igsn a { color: rgba(255,255,255,0.75); }
         var term = q.value.trim().toLowerCase(), st = fState.value, loc = fLoc.value;
         return sorted(ROWS.filter(function (r) {
             if (st === 'differs') { if (!r.differs.length) return false; }
-            else if (st === 'changed') { if (!pushable(r)) return false; }
+            else if (st === 'nolink') { if (!r.linkBack) return false; }
             else if (st === 'requested') { if (!r.requested) return false; }
             else if (st === 'gone') { if (!r.gone) return false; }
             else if (st && r.state !== st) return false;
@@ -1006,9 +1001,9 @@ a.sc-igsn, .sc-igsn a { color: rgba(255,255,255,0.75); }
                 + (r.readonly ? '<span class="si-pill ro" title="Linked to another SESAR account\'s record: you can copy values from it, not change it.">read-only</span>' : '')
                 + (r.requested ? '<span class="si-pill requested" title="A SESAR curator is reviewing the deactivation request.">Deactivation requested</span>' : '')
                 + (r.gone ? '<span class="si-pill gone" title="SESAR deactivated this IGSN. It stays in the sample until you clear it or register a new IGSN.">Deactivated at SESAR</span>' : '')
-                + (pushable(r) ? '<span class="si-pill ' + (r.changed.length ? 'changed' : 'ro') + '" title="' + esc(r.changed.length ? 'Different from the SESAR record as last read: ' + r.changed.join(', ').toLowerCase()
-                    : 'The SESAR record does not name this sample\'s StraboSpot page yet. Compare with SESAR adds it.') + '">' + (r.changed.length ? 'Not yet sent to SESAR' : 'No StraboSpot link at SESAR') + '</span>' : '')
-                + (r.differs.length ? '<span class="si-pill differs" title="' + esc('SESAR (as last read) and StraboField disagree on: ' + r.differs.join(', ').toLowerCase()) + '">SESAR and Field disagree: ' + esc(r.differs.join(', ').toLowerCase()) + '</span>' : '')
+                + (r.differs.length ? '<span class="si-pill differs" title="The sample and its SESAR record (as last read) say different things here. Compare with SESAR shows both values.">Differs from SESAR: '
+                    + esc(r.differs.join(', ').toLowerCase()) + '</span>' : '')
+                + (r.linkBack ? '<span class="si-pill ro" title="The SESAR record does not name this sample\'s StraboSpot page yet. Compare with SESAR adds it.">No StraboSpot link at SESAR</span>' : '')
                 + '</td>'
                 + '<td class="si-col-loc">' + (r.hasLoc ? '<span class="si-coord" title="Latitude, longitude">' + esc(r.loc) + '</span>' : '<span class="si-pill noloc">Missing</span>') + '</td></tr>';
         }).join('') || '<tr><td colspan="5" class="si-muted">No samples match.</td></tr>';

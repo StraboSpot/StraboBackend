@@ -192,7 +192,7 @@ function ih_fig($file, $w, $alt, $caption) {
 			<li><strong>Project</strong> and <strong>Dataset</strong> show only the samples used there. Each sample lists its
 			projects under its name, so two copies of one sample can be told apart before you link either of them.</li>
 			<li><strong>IGSN state</strong> narrows the list to one state, such as <em>No IGSN yet</em> or
-			<em>Not yet sent to SESAR</em>.</li>
+			<em>Differs from SESAR</em>.</li>
 			<li><strong>Location</strong> shows only samples that have, or are missing, a location.</li>
 			<li><strong>Ready for an IGSN</strong> is a shortcut for "no IGSN yet and has a location": the
 			samples you can register right now.</li>
@@ -327,10 +327,10 @@ function ih_fig($file, $w, $alt, $caption) {
 		collection date or parent), SESAR does not change by itself. StraboSpot notices the difference and
 		tells you. <strong>Nothing is sent until you choose to.</strong></p>
 
-		<?php ih_fig('send_notice', 1045, 'Not yet sent to SESAR notice', 'On the sample\'s page, a notice lists what changed.'); ?>
+		<?php ih_fig('send_notice', 1045, 'Differs from the SESAR record notice', 'On the sample\'s page, a notice lists what changed.'); ?>
 
-		<p>Click <strong>Send to SESAR</strong> on the sample's page. On the IGSNs page, changed samples carry a
-		<span class="ih-pill bad">Not yet sent to SESAR</span> tag, and <a href="#compare">Compare with SESAR</a> settles many at once.
+		<p>Click <strong>Send to SESAR</strong> on the sample's page. On the IGSNs page, these samples say
+		<span class="ih-pill warn">Differs from SESAR</span> and which values, and <a href="#compare">Compare with SESAR</a> settles many at once.
 		The review shows exactly which fields will change at SESAR; everything else stays as it is.</p>
 
 		<?php ih_fig('send_dialog', 980, 'The Send to SESAR review', 'Only the fields listed under Changes to send change at SESAR.'); ?>
@@ -375,7 +375,7 @@ function ih_fig($file, $w, $alt, $caption) {
 
 		<p><strong>Samples from StraboField:</strong> the StraboField app is in charge of their location,
 		material and purpose, so a pull never changes those. A real difference is listed
-		instead, and the sample shows <span class="ih-pill warn">SESAR and Field disagree</span> on the IGSNs page. A broad
+		instead, and the sample shows <span class="ih-pill warn">Differs from SESAR</span> on the IGSNs page. A broad
 		StraboField material that fits SESAR's exact one ("intact rock" and "Granite") is not a difference.</p>
 
 		<p><strong>To correct StraboField:</strong> change the location in the app; change the material or purpose with
@@ -508,9 +508,10 @@ function ih_fig($file, $w, $alt, $caption) {
 				<tr><td><span class="ih-pill">No IGSN</span></td><td>Nothing registered yet.</td>
 					<td>Register IGSNs, or use a SESAR batch file.</td></tr>
 				<tr><td><span class="ih-pill ok">Linked to SESAR</span></td><td>Linked to its SESAR record; StraboSpot can keep
-					that record up to date.</td><td>Nothing, unless it also shows <em>Not yet sent to SESAR</em>.</td></tr>
-				<tr><td><span class="ih-pill bad">Not yet sent to SESAR</span></td><td>Edited in StraboSamples since the
-					last send.</td><td>Compare with SESAR, or Send to SESAR on the sample's page, when you are ready.</td></tr>
+					that record up to date.</td><td>Nothing, unless it also shows <em>Differs from SESAR</em>.</td></tr>
+				<tr><td><span class="ih-pill warn">Differs from SESAR</span></td><td>The sample is linked, but the sample and its
+					SESAR record say different things in the fields named.</td><td>Compare with SESAR shows both values and lets you
+					change either side. Nothing, if the difference is on purpose.</td></tr>
 				<tr><td><span class="ih-pill">No StraboSpot link at SESAR</span></td><td>The SESAR record does not link to the
 					sample's StraboSpot page yet.</td><td>Compare with SESAR adds it.</td></tr>
 				<tr><td><span class="ih-pill">Has an IGSN, not linked</span></td><td>The IGSN field holds a SESAR IGSN that
@@ -519,9 +520,6 @@ function ih_fig($file, $w, $alt, $caption) {
 					and is the one linked to SESAR.</td><td>Nothing. Compare with SESAR can move the link to this copy.</td></tr>
 				<tr><td><span class="ih-pill">read-only</span></td><td>Linked to a record another SESAR account
 					owns.</td><td>You can copy values from it; changes go through its owner.</td></tr>
-				<tr><td><span class="ih-pill warn">SESAR and Field disagree</span></td><td>The sample comes from StraboField and
-					its SESAR record says something else about its location, material or purpose.</td><td>Correct the side that is
-					wrong (<a href="#pull">section 8</a>).</td></tr>
 				<tr><td><span class="ih-pill warn">Deactivation requested</span></td><td>A SESAR curator is reviewing your
 					request.</td><td>Wait for SESAR's email, or Check with SESAR now.</td></tr>
 				<tr><td><span class="ih-pill bad">Deactivated at SESAR</span></td><td>SESAR retired this IGSN.</td>

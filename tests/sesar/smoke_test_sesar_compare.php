@@ -208,6 +208,9 @@ try {
 	$s2 = $scan(array('sesarcmp-diff'));
 	check('compared again: linked, only the purpose is left', $s2['by']['sesarcmp-diff']['linked'] && array_column($s2['by']['sesarcmp-diff']['diffs'], 'field') === array('purpose') && $s2['by']['sesarcmp-diff']['link_back'], $s2['rows']);
 	$from = count($fake->calls(''));
+	$snap = json_decode(reg('sesarcmp-diff', $A)->snapshot, true);
+	check('the list names the same difference from the stored record, without SESAR', $cmp->storedDiffs($A, $views->build('sesarcmp-diff', $A, true), $snap, true) === array('Purpose')
+		&& count($fake->calls('')) === $from);
 	$r = $cmp->apply($A, 'sesarcmp-diff', array('igsn' => '10.58052/IEFAK0D02', 'choices' => array()));
 	check('again without choices: nothing changes at SESAR', !$r['linked'] && $r['sent'] === array() && !$r['link_back_added'] && $writes($from) === array(), $r);
 

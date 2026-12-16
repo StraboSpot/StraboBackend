@@ -578,7 +578,7 @@ if (!$notFound) {
         'can_unlink'  => $sesarPilot && $sesarReg && $sesarReg->origin === 'linked' && $sesarReg->state === 'active',
         'push'        => null,
     );
-    // "Not yet sent to SESAR" (Phase 6, P1 + P4): owner + canUse,
+    // "Differs from the SESAR record" (Phase 6, P1 + P4): owner + canUse,
     // managed links only; no SESAR call (sample vs the stored snapshot).
     if ($sesarPilot && $sesarReg && $sesarReg->access === 'managed' && SesarAccess::isConfigured()) {
         try {
@@ -2200,7 +2200,7 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
             + (s.sandbox ? ' <span class="sd-sesar-test" title="Registered on SESAR\'s test site; not a real IGSN">SESAR test</span>' : '')
             + '</div>';
     }
-    // "Not yet sent to SESAR" (Phase 6, P4): shown whenever a send
+    // "Differs from the SESAR record" (Phase 6, P4): shown whenever a send
     // would change something (own edit, collaborator, Field upload, family),
     // re-checked right after an Edit Metadata save. Manual send only.
     // SESAR actions need the owner's SESAR connection: without one, say so and offer to connect.
@@ -2225,7 +2225,7 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
         syncActionRow();
         if (!due) { box.style.display = 'none'; return; }
         box.innerHTML = (p.changed
-                ? '<strong>Not yet sent to SESAR:</strong> ' + escapeHtml(p.fields.join(', ')) + '.'
+                ? '<strong>Differs from the SESAR record:</strong> ' + escapeHtml(p.fields.join(', ')) + '. Sending changes the SESAR record to match this sample.'
                 : '<strong>The SESAR record does not link to this page yet.</strong> Sending adds the link.')
             + ' Nothing is sent until you choose to.<br><a class="sd-action-btn" href="#" id="sd-push-inline">Send to SESAR</a>';
         box.style.display = '';

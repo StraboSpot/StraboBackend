@@ -75,6 +75,7 @@ class SesarCompare
 	private $pull;
 	private $push;
 	private $vocab;
+	private $holders = null;     // storedDiffs(): one user per request
 	private $materials = null;   // SESAR's material tree, read once per request
 	private $env;
 
@@ -177,6 +178,19 @@ class SesarCompare
 			'rows'        => $rows,
 			'likely'      => $likely,
 		);
+	}
+
+	/**
+	 * Labels of what differs between a linked sample and its SESAR record as
+	 * last read (the list's "Differs from SESAR"). The same rules as scan(),
+	 * so both name the same fields. Never calls SESAR.
+	 * @param array $v SesarSampleView::build()  @param array $snapshot the stored record
+	 */
+	public function storedDiffs($userpkey, array $v, array $snapshot, $canEdit)
+	{
+		if ($this->materials === null) $this->materials = $this->vocab->materialChildren(false);
+		if ($this->holders === null) $this->holders = $this->pull->holdersFor((int)$userpkey);
+		return array_column($this->diffs((int)$userpkey, $v, $snapshot, $canEdit, $this->holders), 'label');
 	}
 
 	/** The user's samples with the IGSN that counts: their link's, else the one in the IGSN field. */
