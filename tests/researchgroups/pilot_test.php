@@ -78,7 +78,7 @@ cleanup();
 
 try {
 	$project = function ($owner, $name) use ($db, $PREFIX, $run) {
-		$uuid = "zzpilot-$owner-$run";
+		$uuid = sprintf("%s-0000-4000-8000-%012x", $run, $owner);
 		$db->prepare_query("INSERT INTO straboexp.project (userpkey, uuid, name, created_timestamp, modified_timestamp) VALUES ($1, $2, $3, now(), now())", array($owner, $uuid, "$PREFIX$name $run"));
 		return $uuid;
 	};
@@ -132,7 +132,7 @@ try {
 		page('POST', '/experimental_collaborators_action', $S['guest'], array('project' => $mine, 'csrf' => $c, 'action' => 'accept', 'token' => $t));
 		$b = page('GET', '/my_experimental_data', $S['guest'])['body'];
 		check('the project is listed, with its Collaborators page', strpos($b, "mine $run") !== false && strpos($b, 'value="collaborators"') !== false
-			&& page('GET', "/experimental_collaborators?p=$mine", $S['guest'])['code'] === 200);
+			&& page('GET', "/experimental_collaborators?p=$mine", $S['guest'])['code'] === 200, 'listed ' . var_export(strpos($b, "mine $run") !== false, true) . ', option ' . var_export(strpos($b, 'value="collaborators"') !== false, true) . ', page ' . json_encode(array_diff_key(page('GET', "/experimental_collaborators?p=$mine", $S['guest']), array('body' => 1))));
 		page('POST', '/research_group_action', $S['guest'], array('gid' => 0, 'csrf' => $c, 'action' => 'create', 'name' => "{$PREFIX}Sneak $run"));
 		check('they cannot start a group with a hand-made request', (int)$db->get_var_prepared("SELECT count(*) FROM strabogroups.groups WHERE name = $1", array("{$PREFIX}Sneak $run")) === 0);
 	}
