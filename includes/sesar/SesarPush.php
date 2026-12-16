@@ -17,7 +17,7 @@
  *              apply()    PATCH of those fields only. Review mode sends the
  *                         values the user saw, and anything that moved since
  *                         refuses the push; bulk mode skips pull-first rows.
- *                         A minted IGSN without its link back gets one
+ *                         A managed IGSN without its link back gets one
  *                         (link-samples, never PATCH related_resources, which
  *                         replaces a record's links).
  *
@@ -192,7 +192,7 @@ class SesarPush
 				}
 			}
 
-			$flags = SesarPull::fieldFlags($x['view'], $rec);
+			$flags = $this->pull->fieldFlags($x['view'], $rec);
 			$rrId = null;
 			if ($x['link_back']) {
 				$rrId = $this->addLinkBack($userpkey, $sampleId, $x['reg'], $rec, $notes);
@@ -316,9 +316,10 @@ class SesarPush
 		return $ours;
 	}
 
+	/** Registered here or linked later (Claire 12-16): the SESAR record should name its StraboSpot page. */
 	private function needsLinkBack($reg)
 	{
-		return SesarMint::LINK_BACK && $reg->origin === 'minted' && $reg->related_resource_id === null;
+		return SesarMint::LINK_BACK && $reg->related_resource_id === null;
 	}
 
 	/** Best effort: a failure is a note, never a failed push. @return int|null resource id */

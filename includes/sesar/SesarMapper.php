@@ -63,6 +63,25 @@ class SesarMapper
 		'carbon_or_animal' => array('Organic biological material', 'Biological material'),
 	);
 
+	/**
+	 * Field material_type choice name -> the SESAR materials it can stand
+	 * for. Field's choices are broad ("intact rock") and SESAR's are exact
+	 * ("Granite"), so the two are compared by whether they can describe the
+	 * same specimen (materialsFit), never as text. Field has no choice for
+	 * a mineral or an ore, so those count as rock.
+	 */
+	const FIELD_MATERIAL_MEANS = array(
+		'intact_rock'      => array('Rock', 'Mineral', 'Ore'),
+		'fragmented_roc'   => array('Rock', 'Mineral', 'Ore'),
+		'sediment'         => array('Sediment'),
+		'tephra'           => array('Tephra'),
+		'carbon_or_animal' => array('Biological material'),
+		'soil'             => array('Soil'),
+	);
+
+	/** SESAR materials that say nothing a Field choice could contradict. */
+	const MATERIAL_SAYS_NOTHING = array('notapplicable', 'other material', 'material', 'mixed soil, sediment, or rock');
+
 	/** Object type fallback when nothing better is known (D2 step 3). */
 	const DEFAULT_OBJECT_TYPE = 'Individual sample';
 
@@ -311,7 +330,7 @@ class SesarMapper
 	 *         flag (Field-linked: shown, never applied).
 	 * Only spine fields; everything else lives in the snapshot.
 	 */
-	public static function pullProposals(array $s, array $record)
+	public static function pullProposals(array $s, array $record, array $materials = array())
 	{
 		$fieldLinked = !empty($s['field_linked']);
 		$pairs = array(
@@ -325,7 +344,14 @@ class SesarMapper
 		$out = array();
 		foreach ($pairs as $p) {
 			list($field, $cur, $theirs, $flagOnly) = $p;
-			$out[] = self::proposal($field, $cur, $theirs, $flagOnly);
+			$p = self::proposal($field, $cur, $theirs, $flagOnly);
+			// Field-linked: an empty Field value contradicts nothing, and a broad
+			// material that fits SESAR's exact one is not a difference.
+			if ($p['action'] === 'flag' && (trim((string)$cur) === ''
+				|| ($field === 'display_sample_type' && self::materialsFit($s['display_sample_type'], $theirs, $materials)))) {
+				$p['action'] = 'agree';
+			}
+			$out[] = $p;
 		}
 
 		// Location travels as a pair; Field-linked samples keep the spot's location.
@@ -413,6 +439,48 @@ class SesarMapper
 	// =======================================================================
 	// Helpers
 	// =======================================================================
+
+	/**
+	 * Can a StraboField material and a SESAR material describe the same
+	 * specimen? True when some SESAR material falls under both ("intact
+	 * rock" and "Granite", "sediment" and "Tephra"). Also true when it
+	 * cannot be told: free text, a material missing from SESAR's list, or no
+	 * list at hand. A difference is only reported when there surely is one.
+	 *
+	 * @param string $field     display_sample_type (a Field choice name or free text)
+	 * @param string $sesar     SESAR general_material_type label
+	 * @param array  $materials SesarVocab::materialChildren()
+	 */
+	public static function materialsFit($field, $sesar, array $materials)
+	{
+		$f = trim((string)$field);
+		$theirs = mb_strtolower(trim((string)$sesar));
+		if ($f === 'other' || in_array($theirs, self::MATERIAL_SAYS_NOTHING, true)) return true;
+		if (!isset($materials[$theirs])) return true;
+		$under = self::materialsUnder($theirs, $materials);
+		$known = false;
+		foreach ((isset(self::FIELD_MATERIAL_MEANS[$f]) ? self::FIELD_MATERIAL_MEANS[$f] : array($f)) as $m) {
+			$m = mb_strtolower($m);
+			if (!isset($materials[$m])) continue;
+			$known = true;
+			if (array_intersect_key($under, self::materialsUnder($m, $materials))) return true;
+		}
+		return !$known;
+	}
+
+	/** A material and everything below it, as a set. */
+	private static function materialsUnder($label, array $materials)
+	{
+		$set = array($label => true);
+		$todo = array($label);
+		while ($todo) {
+			$cur = array_pop($todo);
+			foreach ((isset($materials[$cur]) ? $materials[$cur] : array()) as $c) {
+				if (!isset($set[$c])) { $set[$c] = true; $todo[] = $c; }
+			}
+		}
+		return $set;
+	}
 
 	private static function proposal($field, $cur, $theirs, $flagOnly)
 	{
