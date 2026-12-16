@@ -168,15 +168,18 @@
         });
         var list = Object.keys(seen).sort(function (a, b) { return seen[a].localeCompare(seen[b], undefined, { numeric: true, sensitivity: 'base' }); });
         var opt = function (v, t) { return '<option value="' + esc(v) + '"' + (st.scope === v ? ' selected' : '') + '>' + esc(t) + '</option>'; };
-        return head() + '<div class="si-panel"><h3>Which samples?</h3>'
-            + '<p>If you have copies of the same samples in several projects, choose the project whose copies you want linked to SESAR.</p>'
+        return head() + '<div class="si-panel"><h3>Which samples do you want to compare?</h3>'
+            + '<p>StraboSpot looks up the samples you choose in your SESAR account. The next steps show which ones can be linked to a SESAR record, '
+            + 'and where StraboSpot and SESAR say different things. You decide what to do about each one, and nothing changes until you apply it at the end.</p>'
             + '<div class="si-filters sc-scope"><select id="sc-scope" aria-label="Samples to compare">'
-            + (st.scope ? '' : '<option value="" selected>Choose a project</option>')
-            + (st.o.selected.length ? opt('sel', 'The ' + pl(st.o.selected.length, 'sample') + ' I selected') : '')
+            + opt('all', 'All my samples (' + st.o.rows.length + ')')
+            + (st.o.selected.length ? opt('sel', 'The ' + pl(st.o.selected.length, 'sample') + ' I selected in the list') : '')
             + list.map(function (k) { return opt('p:' + k, seen[k] + ', ' + pl(n[k], 'sample')); }).join('')
-            + opt('all', 'All my samples (' + st.o.rows.length + ')') + '</select></div>'
+            + '</select></div>'
+            + (list.length ? '<p class="si-muted">You can also choose one project, to work through fewer samples at a time.'
+                + (list.length > 1 ? ' If the same samples are in several projects, choose the project you want to keep using: its copies are then suggested for linking.' : '') + '</p>' : '')
             + (st.error ? '<div class="si-note si-err">' + esc(st.error) + '</div>' : '') + '</div>'
-            + '<p class="si-muted">StraboSpot reads your SESAR account next. Nothing is changed.</p>' + nav('Cancel', 'Next', null, !st.scope);
+            + nav('Cancel', 'Next');
     }
 
     /** One card per IGSN that several samples hold, with the project buttons that answer them all. */
@@ -449,7 +452,7 @@
             box.addEventListener('change', onChange);
             box.addEventListener('toggle', function (e) { if (st && e.target.getAttribute('data-d') === 'settled') st.unfolded = e.target.open; }, true);
         }
-        st = { o: o, by: {}, step: 1, seq: 0, scope: o.selected.length ? 'sel' : (o.project ? 'p:' + o.project : ''), scan: null, run: null, changed: false };
+        st = { o: o, by: {}, step: 1, seq: 0, scope: o.selected.length ? 'sel' : (o.project ? 'p:' + o.project : 'all'), scan: null, run: null, changed: false };
         o.rows.forEach(function (r) { st.by[r.id] = r; });
         go(1);
     }

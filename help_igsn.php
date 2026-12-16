@@ -301,8 +301,8 @@ function ih_fig($file, $w, $alt, $caption) {
 		for a whole project at once. Use it when samples have IGSNs that are not linked yet, when you have copies of
 		the same samples in several projects, or when values were changed on either side.</p>
 		<ol>
-			<li><strong>Choose samples.</strong> A project, the samples you selected in the list, or all of them. If you
-			have copies in several projects, choose the project whose copies you want linked.</li>
+			<li><strong>Choose samples.</strong> All of them, one project, or the samples you selected in the list. If the
+			same samples are in several projects, choose the project you want to keep using: its copies are then suggested for linking.</li>
 			<li><strong>Link IGSNs.</strong> IGSNs that SESAR knows are ready to link. Where several of your samples hold
 			the same IGSN, select the copy that is right; SESAR can be linked to only one. Samples with no IGSN that look
 			like a record in your SESAR account are pointed out too: select the record only if it is the same physical sample.</li>
