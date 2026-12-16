@@ -589,8 +589,11 @@ body { overflow-x: clip; overflow-y: visible; }
     var STEP_LABEL = { orcid: 'Sign in with ORCID', account: 'SESAR account', access: 'API access', code: 'SESAR code', ready: 'Ready' };
     var STEP_AT = { not_connected: 'orcid', reconnect: 'orcid', no_account: 'account', no_permission: 'access', no_code: 'code', connected: 'ready' };
 
+    /** SESAR says "no account" for an ORCID iD that was connected here before: the account exists, SESAR refuses it. */
+    function refusedNow() { return STATUS.step === 'no_account' && !!STATUS.connected_before; }
+
     function stepper() {
-        var at = STEP_ORDER.indexOf(STEP_AT[STATUS.step] || 'orcid');
+        var at = STEP_ORDER.indexOf(refusedNow() ? 'access' : (STEP_AT[STATUS.step] || 'orcid'));
         return '<ol class="si-steps">' + STEP_ORDER.map(function (k, i) {
             var cls = (STATUS.step === 'connected' || i < at) ? 'done' : (i === at ? 'now' : '');
             return '<li class="' + cls + '">' + STEP_LABEL[k] + '</li>';
@@ -622,6 +625,20 @@ body { overflow-x: clip; overflow-y: visible; }
                + '<div class="si-actions"><button type="button" class="si-btn" data-act="connect">Reconnect with ORCID</button></div>';
             break;
         case 'no_account':
+            if (refusedNow()) {
+                h += '<h3>SESAR no longer accepts your connection</h3>'
+                   + '<p>You were connected before, so you already have a SESAR account. SESAR does not tell us why it refuses the connection now. '
+                   + 'The most likely reason is that your account no longer has API access:</p>'
+                   + '<ol class="si-howto">'
+                   + '<li>Open ' + ext(L.developer_settings, 'SESAR Developer Settings') + ' and log in with <strong>the same ORCID iD</strong>.</li>'
+                   + '<li>If it says <strong>API access required</strong>, click <strong>Request API access</strong> and send the form. SESAR staff approve requests by hand, so this can take a day or more.</li>'
+                   + '<li>Come back to this tab. We check again automatically, or click <strong>Check again</strong>.</li>'
+                   + '</ol>'
+                   + '<p>You do not need to generate a token there. Your samples and their IGSNs are not affected.</p>' + orcidLine()
+                   + '<div class="si-actions">' + checkButton() + '</div>'
+                   + '<p class="si-muted" style="margin-top:1em">Still refused although your account has API access? Write to ' + ext('mailto:info@geosamples.org', 'info@geosamples.org') + '.</p>';
+                break;
+            }
             h += '<h3>Create your SESAR account (one-time)</h3>'
                + '<p>SESAR does not have an account for your ORCID iD yet. Creating one takes a minute:</p>'
                + '<ol class="si-howto">'

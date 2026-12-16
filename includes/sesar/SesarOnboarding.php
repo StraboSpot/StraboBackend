@@ -212,6 +212,9 @@ class SesarOnboarding
 	/**
 	 * Everything the page needs, never a token.
 	 *   step: not_connected | reconnect | no_account | no_permission | no_code | connected
+	 *   connected_before: this ORCID iD was connected here once, so it HAS a SESAR account. SESAR gives
+	 *              one answer for "no account" and "token refused" (12-16: Jason's sandbox account had
+	 *              lost its API access), so the page must not tell this user to create an account.
 	 *   can_check: "Check again" can ask SESAR without a new ORCID popup
 	 */
 	public function status($userpkey)
@@ -240,11 +243,14 @@ class SesarOnboarding
 		$sesarUser = isset($c['sesar_user']['user']) && is_array($c['sesar_user']['user']) ? $c['sesar_user']['user'] : null;
 		$app = SesarAccess::appBase($this->env);
 
+		$orcid = $row !== null && $row->orcid !== null ? $row->orcid : (isset($c['orcid']) ? $c['orcid'] : null);
+
 		return array(
 			'environment'          => $this->env,
 			'step'                 => $step,
+			'connected_before'     => $orcid !== null && $c['connected_at'] !== null && $c['orcid'] === $orcid,
 			'can_check'            => $c['connected'] || $hasToken,
-			'orcid'                => $row !== null && $row->orcid !== null ? $row->orcid : (isset($c['orcid']) ? $c['orcid'] : null),
+			'orcid'                => $orcid,
 			'orcid_valid_until'    => $hasToken ? self::iso($row->id_token_expires_at) : null,
 			'checked_at'           => $row !== null ? self::iso($row->checked_at) : null,
 			'last_error'           => $row !== null ? $row->last_error : null,
