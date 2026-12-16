@@ -134,6 +134,7 @@ check('links point at the sandbox app', $s['links']['developer_settings'] === 'h
 
 $s = $ob->acceptOrcid($A, $ident('tok-A', '0000-0000-0000-00A1'));
 check('ORCID unknown to SESAR -> no_account, can check again', $s['step'] === 'no_account' && $s['can_check'] === true && $s['orcid'] === '0000-0000-0000-00A1', $s);
+check('... never connected before: the page asks to create the account', $s['connected_before'] === false, $s);
 $row = $db->get_row_prepared("SELECT * FROM strabosamples.sesar_onboarding WHERE userpkey = $1", array($A));
 check('ORCID id_token stored encrypted', strpos($row->id_token_enc, 'v1:') === 0 && strpos($row->id_token_enc, 'tok-A') === false);
 check('request_access refused before SESAR says permission is missing',
@@ -255,6 +256,14 @@ check('...and the message says how to move it', $e !== null && strpos($e->getMes
 $s = $ob->acceptOrcid($D, $ident('tok-D', '0000-0000-0000-00D1'));
 check('the disconnected holder itself can connect again', $s['step'] === 'connected', $s);
 check('ORCID sign-in always asks to sign in (prompt=login)', strpos(SesarOrcid::authorizeUrl('s'), 'prompt=login') !== false);
+
+// SESAR stops accepting an account that was connected (12-16: Jason's sandbox account lost its API access).
+$db->prepare_query("INSERT INTO strabosamples.sesar_connections (userpkey, environment, connection_name, orcid, status) VALUES ($1, $2, 'x', '0000-0000-0000-0LST', 'disconnected')
+	ON CONFLICT (userpkey, environment) DO UPDATE SET orcid = EXCLUDED.orcid, status = 'disconnected', refresh_token_enc = NULL", array($A, $client->environment()));
+$s = $ob->acceptOrcid($A, $ident('tok-refused', '0000-0000-0000-0LST'));
+check('refused, but connected before: connected_before says so', $s['step'] === 'no_account' && $s['connected_before'] === true, $s);
+$s = $ob->acceptOrcid($A, $ident('tok-refused2', '0000-0000-0000-0NEW'));
+check('another ORCID iD that was never connected: not connected_before', $s['step'] === 'no_account' && $s['connected_before'] === false, $s);
 
 // ===========================================================================
 section('HTTP: pages + endpoint (forged sessions, no SESAR/ORCID calls)');

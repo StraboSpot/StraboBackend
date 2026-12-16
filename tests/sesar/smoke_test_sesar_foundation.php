@@ -352,12 +352,24 @@ check('standalone: purpose + material fill', $pp['display_sample_purpose']['acti
 check('standalone: missing location = fill', $pp['location']['action'] === 'fill');
 $linked = array('name' => 'Field name', 'description' => 'from field', 'display_sample_purpose' => 'petrology', 'display_sample_type' => 'intact_rock',
 	'latitude' => 38.95, 'longitude' => -95.2552, 'field_linked' => true);
-$pl = $byField(SesarMapper::pullProposals($linked, $sesarRec));
+$tree = array('rock or sediment' => array('rock', 'sediment'), 'rock' => array('igneous rock'), 'igneous rock' => array('granite'), 'granite' => array(),
+	'sediment' => array('tephra'), 'tephra' => array(), 'biological material' => array());
+$pl = $byField(SesarMapper::pullProposals($linked, $sesarRec, $tree));
 check('Field-linked: name/description still offered (overwrite)', $pl['name']['action'] === 'overwrite' && $pl['description']['action'] === 'overwrite');
 check('Field-linked: purpose + material FLAGGED, never applied', $pl['display_sample_purpose']['action'] === 'flag' && $pl['display_sample_type']['action'] === 'flag');
 check('Field-linked: material compared as the Field LABEL', $pl['display_sample_type']['current'] === 'intact rock');
 check('Field-linked: location FLAGGED with distance (~2.2 km)', $pl['location']['action'] === 'flag'
 	&& $pl['location']['distance_m'] > 2000 && $pl['location']['distance_m'] < 2400, $pl['location']);
+$fit = function ($field, $sesar) use ($tree) { return SesarMapper::materialsFit($field, $sesar, $tree); };
+check('a broad Field material fits the exact SESAR one (intact rock / Granite, sediment / Tephra)', $fit('intact_rock', 'Granite') && $fit('fragmented_roc', 'Igneous rock') && $fit('sediment', 'Tephra'));
+check('a broader SESAR material fits too', $fit('intact_rock', 'Rock or sediment') && $fit('tephra', 'Sediment'));
+check('materials that cannot both be true do not fit', !$fit('intact_rock', 'Tephra') && !$fit('sediment', 'Granite') && !$fit('carbon_or_animal', 'Granite'));
+check('what cannot be told is never called a difference', $fit('float', 'Granite') && $fit('intact_rock', 'Unheard of') && $fit('other', 'Granite')
+	&& $fit('sediment', 'NotApplicable') && SesarMapper::materialsFit('sediment', 'Granite', array()));
+$ok = $byField(SesarMapper::pullProposals($linked, array_merge($sesarRec, array('general_material_type' => 'Granite')), $tree));
+check('Field-linked: fitting material is neither offered nor flagged', $ok['display_sample_type']['action'] === 'agree');
+$blank = $byField(SesarMapper::pullProposals(array_merge($linked, array('display_sample_type' => null, 'display_sample_purpose' => '')), $sesarRec, $tree));
+check('Field-linked: an empty Field value is not a difference', $blank['display_sample_type']['action'] === 'agree' && $blank['display_sample_purpose']['action'] === 'agree');
 $near = $byField(SesarMapper::pullProposals(array_merge($linked, array('latitude' => 38.97003)), $sesarRec));
 check('within 10 m = same place', $near['location']['action'] === 'same', $near['location']);
 check('leaf() of a hierarchical path', SesarMapper::leaf('Analytical preparations > Sectioned specimen > Thin section') === 'Thin section');

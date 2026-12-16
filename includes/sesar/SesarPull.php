@@ -45,6 +45,7 @@ require_once __DIR__ . '/SesarClient.php';
 require_once __DIR__ . '/SesarConnection.php';
 require_once __DIR__ . '/SesarMapper.php';
 require_once __DIR__ . '/SesarSampleView.php';
+require_once __DIR__ . '/SesarVocab.php';
 require_once __DIR__ . '/SesarMint.php';
 require_once __DIR__ . '/SesarDeactivate.php';
 
@@ -76,6 +77,8 @@ class SesarPull
 	private $conn;
 	private $views;
 	private $env;
+	private $vocab;
+	private $materials = array();   // asked (0|1) => SesarVocab::materialChildren()
 
 	public function __construct($db, SesarClient $client, SesarConnection $conn, SesarSampleView $views, $neodb = null)
 	{
@@ -85,6 +88,7 @@ class SesarPull
 		$this->conn = $conn;
 		$this->views = $views;
 		$this->env = $client->environment();
+		$this->vocab = new SesarVocab($db, $client);
 	}
 
 	// =======================================================================
@@ -660,7 +664,11 @@ class SesarPull
 	 * Removes this sample's pulled SESAR link. Only 'linked' rows in state
 	 * 'active': a minted IGSN was made from this sample (its SESAR record
 	 * links back here), so it is never moved; the row stays as history.
-	 * @return array {ok, igsn}
+	 * A link to this sample's StraboSpot page that a send added at SESAR is
+	 * taken off the record first, or SESAR would keep naming this sample
+	 * after the IGSN moved to another. When SESAR cannot do that, nothing is
+	 * unlinked here either.
+	 * @return array {ok, igsn, link_back_removed}
 	 */
 	public function unlink($userpkey, $sampleId)
 	{
@@ -676,13 +684,30 @@ class SesarPull
 			if ($reg->origin !== 'linked' || $reg->state !== 'active') {
 				throw new SesarError(409, 'Only a link made by Pull from SESAR can be unlinked. This IGSN was registered from this sample through StraboSpot.');
 			}
+			$removed = false;
+			if ($reg->related_resource_id !== null && $reg->sesar_sample_id !== null) {
+				$client = $this->client;
+				$rr = (int)$reg->related_resource_id;
+				$sid = (int)$reg->sesar_sample_id;
+				try {
+					$this->conn->withAccess($userpkey, function ($access) use ($client, $rr, $sid) {
+						return $client->unlinkSamplesFromResource($access, $rr, array($sid));
+					});
+					$removed = true;
+				} catch (SesarError $e) {
+					if ($e->kind !== 'not_found') {   // not_found: the link is gone at SESAR already
+						throw new SesarError($e->status, 'The link to this StraboSpot sample could not be removed from the SESAR record ('
+							. $e->getMessage() . '), so the sample was not unlinked. Please try again.', $e->errors);
+					}
+				}
+			}
 			$this->db->prepare_query(
 				"UPDATE strabosamples.sesar_registrations
 				    SET state = 'unlinked', active = FALSE, unlinked_at = now(), updated_at = now()
 				  WHERE pkey = $1 AND active",
 				array((int)$reg->pkey)
 			);
-			return array('ok' => true, 'igsn' => (string)$reg->igsn);
+			return array('ok' => true, 'igsn' => (string)$reg->igsn, 'link_back_removed' => $removed);
 		} finally {
 			SesarDb::unlock($this->db, $userpkey, $sampleId);
 		}
@@ -732,24 +757,32 @@ class SesarPull
 			'reg'       => $reg,
 			'record'    => $rec,
 			'can_edit'  => $f['can_edit'],
-			'proposals' => SesarMapper::pullProposals($v, $rec),
+			'proposals' => SesarMapper::pullProposals($v, $rec, $this->materials(true)),
 			'parent'    => $this->parentProposal($userpkey, $v, $rec),
 		);
 	}
 
 	/**
 	 * Field-vs-SESAR differences for a Field-linked sample view against a
-	 * SESAR record (stored as field_flags); null when not Field-linked.
-	 * Push refreshes them after sending.
+	 * SESAR record; null when not Field-linked. Pull and push store them as
+	 * field_flags; the pages work them out again from the stored SESAR record
+	 * ($ask false: no SESAR call), so a fix made in StraboField shows at once.
 	 */
-	public static function fieldFlags(array $v, array $rec)
+	public function fieldFlags(array $v, array $rec, $ask = true)
 	{
 		if (empty($v['field_linked'])) return null;
 		$out = array();
-		foreach (SesarMapper::pullProposals($v, $rec) as $p) {
+		foreach (SesarMapper::pullProposals($v, $rec, $this->materials($ask)) as $p) {
 			if ($p['action'] === 'flag') $out[] = self::proposalRow($p);
 		}
 		return $out;
+	}
+
+	private function materials($ask)
+	{
+		$k = $ask ? 1 : 0;
+		if (!isset($this->materials[$k])) $this->materials[$k] = $this->vocab->materialChildren($ask);
+		return $this->materials[$k];
 	}
 
 	private static function proposalRow(array $p)
@@ -771,6 +804,7 @@ class SesarPull
 		$rows = array();
 		$flags = array();
 		foreach ($x['proposals'] as $p) {
+			if ($p['action'] === 'agree') continue;
 			$row = self::proposalRow($p);
 			if ($p['action'] === 'flag') $flags[] = $row;
 			else $rows[] = $row;
@@ -947,7 +981,7 @@ class SesarPull
 	private function activeRegistration($sampleId, $userpkey)
 	{
 		return $this->db->get_row_prepared(
-			"SELECT pkey, igsn, state, origin FROM strabosamples.sesar_registrations
+			"SELECT pkey, igsn, state, origin, related_resource_id, sesar_sample_id FROM strabosamples.sesar_registrations
 			  WHERE sample_id = $1 AND sample_userpkey = $2 AND environment = $3 AND active",
 			array((string)$sampleId, (int)$userpkey, $this->env)
 		);
