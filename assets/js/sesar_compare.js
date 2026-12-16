@@ -110,12 +110,15 @@
     }
 
     function key(x, d) { return x.row.sample_id + '|' + d.field; }
-    /** The chosen side: o (StraboSpot), t (SESAR), l (leave) or '' (not decided). One side empty = the other, unless changed. */
+    /** Which section a difference belongs to: fill (one side is empty), both (two values) or info (cannot be changed from here). */
+    function kind(d) {
+        if (!d.can) return 'info';
+        return (d.theirs === null && d.can === 'o') || (d.ours === null && d.can === 't') ? 'fill' : 'both';
+    }
+    /** The choice: o (use StraboSpot's value), t (use SESAR's) or l (change neither). An empty side is filled, unless changed. */
     function choice(x, d) {
-        if (has(st.ch, key(x, d))) return st.ch[key(x, d)];
-        if (d.theirs === null && d.can === 'o') return 'o';
-        if (d.ours === null && d.can === 't') return 't';
-        return '';
+        if (!d.can) return 'l';
+        return has(st.ch, key(x, d)) ? st.ch[key(x, d)] : (kind(d) === 'fill' ? d.can : 'l');
     }
 
     function plan() {
@@ -194,7 +197,7 @@
                     + p.rows.map(function (r) {
                         return '<button type="button" data-c="pick" data-k="' + esc(p.key) + '" data-v="' + esc(r.sample_id) + '" aria-pressed="' + (k === r.sample_id) + '"><strong>'
                             + esc(name(r.sample_id)) + '</strong>' + place(r.sample_id) + (r.linked ? '<span class="si-pill managed">Linked now</span>' : '') + '</button>';
-                    }).join('') + (p.settled ? '' : '<button type="button" class="sc-leave" data-c="pick" data-k="' + esc(p.key) + '" data-v="" aria-pressed="' + !k + '">' + (p.held ? 'Leave as is' : 'Decide later') + '</button>') + '</div>'
+                    }).join('') + (p.settled ? '' : '<button type="button" class="sc-leave" data-c="pick" data-k="' + esc(p.key) + '" data-v="" aria-pressed="' + !k + '">' + (p.held ? 'Do not move the link' : 'Decide later') + '</button>') + '</div>'
                     + (p.held && k && k !== p.held.sample_id ? '<p class="sc-fx">The link moves from the other copy to this one.</p>' : '') + '</div>';
             }).join('');
     }
@@ -251,32 +254,53 @@
         return h + (open ? '<p class="si-muted">' + open + ' still to decide. You can go on; ' + (open === 1 ? 'it stays' : 'those stay') + ' as ' + (open === 1 ? 'it is' : 'they are') + '.</p>' : '') + nav('Back', 'Next');
     }
 
+    function diffHtml(x, d) {
+        var c = choice(x, d), k = esc(key(x, d)), fill = kind(d) === 'fill';
+        var side = function (v, who, text) {
+            return '<button type="button" data-c="side" data-k="' + k + '" data-v="' + v + '" aria-pressed="' + (c === v) + '"' + (d.can.indexOf(v) < 0 ? ' disabled' : '') + '><small>' + who + '</small>'
+                + (text === null ? '<span class="sc-empty">empty</span>' : esc(text)) + '</button>';
+        };
+        var says = c === 'o' ? (fill ? 'StraboSpot\'s value will be added to the SESAR record.' : 'The SESAR record will be changed to match StraboSpot.')
+            : (c === 't' ? (fill ? 'SESAR\'s value will be added to the sample in StraboSpot.' : 'The sample in StraboSpot will be changed to match SESAR.')
+                : (fill ? 'Nothing changes. One side stays empty.' : 'Nothing changes. The two stay different.'));
+        return '<div class="sc-diff"><strong>' + esc(d.label) + '</strong><div class="sc-pick">' + side('o', 'StraboSpot', d.ours) + side('t', 'SESAR', d.theirs)
+            + (d.can ? '<button type="button" class="sc-leave" data-c="side" data-k="' + k + '" data-v="l" aria-pressed="' + (c === 'l') + '">Change neither</button>' : '') + '</div>'
+            + (d.can ? '<p class="' + (c === 'l' ? 'sc-stay' : 'sc-fx') + '">' + says + '</p>' : '')
+            + (d.note ? '<p class="sc-why">' + esc(d.note) + '</p>' : '') + '</div>';
+    }
+
     function stepDiffs() {
-        var L = links().filter(function (x) { return x.row.diffs.length; }), open = 0;
-        if (!L.length) {
-            return head() + '<div class="si-note si-ok">' + (links().length ? 'No differences. These samples and their SESAR records say the same.' : 'Nothing is linked, so there is nothing to compare.') + '</div>' + nav('Back', 'Next');
+        var L = links(), h = head(), n = { both: 0, fill: 0, info: 0 }, cards = { both: '', fill: '', info: '' }, stay = 0;
+        L.forEach(function (x) {
+            ['both', 'fill', 'info'].forEach(function (g) {
+                var list = x.row.diffs.filter(function (d) { return kind(d) === g; });
+                if (!list.length) return;
+                n[g] += list.length;
+                if (g === 'both') stay += list.filter(function (d) { return choice(x, d) === 'l'; }).length;
+                cards[g] += '<div class="sc-card"><strong>' + esc(name(x.row.sample_id)) + '</strong> ' + igsnLink(x.row.igsn) + place(x.row.sample_id)
+                    + list.map(function (d) { return diffHtml(x, d); }).join('') + '</div>';
+            });
+        });
+        var all = function (g, v, t) { return '<button type="button" class="si-btn si-quiet sc-small" data-c="all" data-k="' + g + '" data-v="' + v + '">' + t + '</button>'; };
+        if (!n.both && !n.fill && !n.info) {
+            return h + '<div class="si-note si-ok">' + (L.length ? 'No differences. These samples and their SESAR records say the same.' : 'No sample is linked, so there is nothing to compare.') + '</div>' + nav('Back', 'Next');
         }
-        var cards = L.map(function (x) {
-            return '<div class="sc-card"><strong>' + esc(name(x.row.sample_id)) + '</strong> ' + igsnLink(x.row.igsn) + (x.row.at === 'other' ? ' <span class="si-pill requested">read-only</span>' : '') + place(x.row.sample_id)
-                + x.row.diffs.map(function (d) {
-                    var c = choice(x, d), k = esc(key(x, d));
-                    if (d.can && !c) open++;
-                    var side = function (s, who, v) {
-                        return '<button type="button" data-c="side" data-k="' + k + '" data-v="' + s + '" aria-pressed="' + (c === s) + '"' + (d.can.indexOf(s) < 0 ? ' disabled' : '') + '><small>' + who + '</small>'
-                            + (v === null ? '<span class="sc-empty">empty</span>' : esc(v)) + '</button>';
-                    };
-                    return '<div class="sc-diff"><strong>' + esc(d.label) + '</strong><div class="sc-pick">' + side('o', 'StraboSpot', d.ours) + side('t', 'SESAR', d.theirs)
-                        + (d.can ? '<button type="button" class="sc-leave" data-c="side" data-k="' + k + '" data-v="l" aria-pressed="' + (c === 'l') + '">Leave as is</button>' : '') + '</div>'
-                        + (c === 'o' ? '<p class="sc-fx">The SESAR record will be updated.</p>' : (c === 't' ? '<p class="sc-fx">The sample in StraboSpot will be updated.</p>' : ''))
-                        + (d.note ? '<p class="sc-why">' + esc(d.note) + '</p>' : '') + '</div>';
-                }).join('') + '</div>';
-        }).join('');
-        return head() + '<div class="si-panel"><h3>' + pl(L.length, 'sample') + ' with differences</h3>'
-            + '<p>Select the value that is right. The other side is updated to match. Where only one side has a value, that one is already selected.</p>'
-            + '<div class="si-actions"><button type="button" class="si-btn si-quiet sc-small" data-c="all" data-v="o">StraboSpot is right for all</button>'
-            + '<button type="button" class="si-btn si-quiet sc-small" data-c="all" data-v="t">SESAR is right for all</button>'
-            + '<button type="button" class="si-btn si-quiet sc-small" data-c="all" data-v="l">Leave all as they are</button></div>' + cards + '</div>'
-            + (open ? '<p class="si-muted">' + open + ' still to decide. You can go on; what you skip stays as it is.</p>' : '') + nav('Back', 'Next');
+        h += '<p>Your samples in StraboSpot and their records at SESAR should normally say the same. Here is everything where they do not.</p>';
+        if (n.both) {
+            h += '<div class="si-panel"><h3>The two sides say different things (' + n.both + ')</h3>'
+                + '<p>Select the value that is right, and it replaces the one on the other side. StraboSpot cannot tell which is right, so nothing changes until you choose. '
+                + 'You can also keep a difference on purpose: select "Change neither".</p>'
+                + '<div class="si-actions">' + all('both', 'o', 'Use StraboSpot for all') + all('both', 't', 'Use SESAR for all') + all('both', 'l', 'Change neither for all') + '</div>' + cards.both + '</div>';
+        }
+        if (n.fill) {
+            h += '<div class="si-panel"><h3>Only one side has a value (' + n.fill + ')</h3>'
+                + '<p>The value will be copied to the side that is empty. If you do not want that, for example because SESAR records are public, select "Change neither".</p>'
+                + '<div class="si-actions">' + all('fill', 'copy', 'Copy all') + all('fill', 'l', 'Change neither for all') + '</div>' + cards.fill + '</div>';
+        }
+        if (n.info) {
+            h += '<div class="si-panel"><h3>Cannot be changed from here (' + n.info + ')</h3><p>These are different too. The reason is given under each one.</p>' + cards.info + '</div>';
+        }
+        return h + (stay ? '<p class="si-muted">' + pl(stay, 'difference stays as it is', 'differences stay as they are') + ', because "Change neither" is selected. You can go on and compare again at any time.</p>' : '') + nav('Back', 'Next');
     }
 
     function stepReview() {
@@ -291,7 +315,7 @@
             + line(p.send, 'SESAR record updated', 'SESAR records updated', 'SESAR records are public, so others will see these values.')
             + line(p.back, 'SESAR record gets a link to StraboSpot', 'SESAR records get a link to StraboSpot', 'It opens the sample\'s StraboSpot page. People who may not see the sample are asked to log in there.')
             + line(p.copy, 'sample updated in StraboSpot', 'samples updated in StraboSpot', 'The old values stay in each sample\'s history.')
-            + line(p.left, 'difference left as is', 'differences left as is', 'You can compare again at any time.')
+            + line(p.left, 'difference stays', 'differences stay', 'StraboSpot and SESAR keep their own values. You can compare again at any time.')
             + (p.jobs.length ? '' : '<p>Nothing to change.</p>') + '</div>'
             + (p.jobs.length ? '<p class="si-muted">Nothing has been changed yet.</p>' : '')
             + (p.jobs.length ? nav('Back', 'Apply these changes', 'apply') : nav('Back', 'Back to IGSNs', 'close'));
@@ -428,7 +452,8 @@
         if (c === 'side') st.ch[k] = v;
         if (c === 'all') {
             links().forEach(function (x) { x.row.diffs.forEach(function (d) {
-                if (d.can && (v === 'l' || (d.can.indexOf(v) >= 0 && (v === 'o' ? d.ours : d.theirs) !== null))) st.ch[key(x, d)] = v;
+                var to = v === 'copy' ? d.can : v;
+                if (kind(d) === k && (to === 'l' || (d.can.indexOf(to) >= 0 && (to === 'o' ? d.ours : d.theirs) !== null))) st.ch[key(x, d)] = to;
             }); });
         }
         draw();

@@ -321,6 +321,7 @@ a.sc-igsn, .sc-igsn a { color: rgba(255,255,255,0.75); }
 .sc-diff { border-top: 1px solid rgba(255,255,255,0.12); margin-top: 0.8em; padding-top: 0.7em; }
 .si-panel p.sc-fx, .si-panel p.sc-why { margin: 0.4em 0 0; font-size: 0.88em; color: #a8e0b0; }
 .si-panel p.sc-why { color: #f3c97a; }
+.si-panel p.sc-stay { margin: 0.4em 0 0; font-size: 0.88em; color: rgba(255,255,255,0.68); }
 .sc-sum { display: grid; grid-template-columns: 2.6em 1fr; gap: 0.75em; border-top: 1px solid rgba(255,255,255,0.12); padding: 0.8em 0; }
 .sc-sum > b { font-size: 1.4em; line-height: 1.2; text-align: right; color: #fff; }
 .sc-more { margin-top: 0.25em; }

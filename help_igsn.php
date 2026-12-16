@@ -307,9 +307,9 @@ function ih_fig($file, $w, $alt, $caption) {
 			link. Where several of your samples have the same IGSN, select the one you want to keep using; a SESAR record can be linked
 			to only one sample. Samples with no IGSN that look
 			like a record in your SESAR account are pointed out too: select the record only if it is the same physical sample.</li>
-			<li><strong>Settle differences.</strong> StraboSpot and SESAR side by side. Select the value that is right, and the
-			other side is updated to match. Where only one side has a value, that one is selected for you. <em>Leave as is</em>
-			changes neither.</li>
+			<li><strong>Settle differences.</strong> The two sides should normally say the same. Where both have a value,
+			select the one that is right, and it replaces the other. Where only one side has a value, it is copied to the empty
+			side. <em>Change neither</em> keeps a difference, for example when you do not want a value on SESAR's public page.</li>
 			<li><strong>Review.</strong> A list of everything that will happen. Nothing changes, here or at SESAR, until you
 			click <strong>Apply these changes</strong>.</li>
 		</ol>
