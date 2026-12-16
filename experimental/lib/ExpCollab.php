@@ -147,6 +147,9 @@ class ExpCollab {
 	 * someone who declined, left or was removed is invited again.
 	 */
 	public static function invite($db, $me, $uuid, $email, $role) {
+		if (!RgPilot::canStart($me)) {
+			throw new RgError('forbidden', RgPilot::REFUSAL);
+		}
 		self::needLevel($role);
 		$email = trim((string)$email);
 		if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {

@@ -336,7 +336,7 @@ if(empty($experimentalrows)){
 <?php if(!$shared){ ?>
 													<option value="edit">Edit Project</option>
 <?php } ?>
-<?php if(!$shared || $er->rg_group_id === null){ ?>
+<?php if($shared ? $er->rg_group_id === null : RgPilot::canStart($userpkey)){ ?>
 													<option value="collaborators">Collaborators</option>
 <?php } ?>
 													<option value="download">Download Project</option>

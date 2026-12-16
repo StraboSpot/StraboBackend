@@ -26,6 +26,9 @@ $me = (int)$userpkey;
 $result = isset($_SESSION['exp_collab_result']) ? $_SESSION['exp_collab_result'] : null;
 try {
 	$p = ExpCollab::project($rgdb, isset($_GET['p']) && is_string($_GET['p']) ? $_GET['p'] : '', $me);
+	if ($p['role'] === 'owner' && !RgPilot::canStart($me)) {
+		throw new RgError('forbidden', RgPilot::REFUSAL);
+	}
 } catch (RgError $e) {
 	$_SESSION['exp_collab_result'] = array('ok' => false, 'text' => $e->getMessage(), 'project' => '');
 	header('Location: /my_experimental_data');

@@ -23,6 +23,12 @@ $invites = RgGroups::myInvitations($rgdb, $me);
 $groups = RgGroups::myGroups($rgdb, $me);
 $csrf = rg_token();
 $result = rg_take_result(0);
+$canStart = RgPilot::canStart($me);
+// Not launched for this person, and nobody invited them: there is nothing here
+if (!$canStart && count($invites) + count($groups) === 0 && $result === null) {
+	header('Location: /my_experimental_data');
+	exit();
+}
 
 include 'includes/mheader.php';
 ?>
@@ -109,10 +115,11 @@ include 'includes/mheader.php';
 <?php } ?>
 				</div>
 <?php } else { ?>
-				<p>You are not in a research group yet. Start one below, or ask the owner of an existing group to invite you.</p>
+				<p>You are not in a research group yet. <?php echo $canStart ? 'Start one below, or ask' : 'Ask'?> the owner of an existing group to invite you.</p>
 <?php } ?>
 			</div>
 
+<?php if ($canStart) { ?>
 			<div class="rgBlock">
 				<h3>Start a research group</h3>
 				<form method="post" action="/research_group_action">
@@ -126,6 +133,7 @@ include 'includes/mheader.php';
 					<p class="rgHelp">You become the group's owner. Next you invite people and choose what each of them can do.</p>
 				</form>
 			</div>
+<?php } ?>
 		</section>
 
 	<div class="bottomSpacer"></div>

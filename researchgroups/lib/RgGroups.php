@@ -25,6 +25,7 @@
  */
 
 require_once __DIR__ . '/../../microsync/lib/MsDb.php';
+require_once __DIR__ . '/RgPilot.php';
 
 class RgError extends Exception {
 	public $errorCode;
@@ -62,6 +63,9 @@ class RgGroups {
 
 	/** Make a group owned by $me; answers its id. */
 	public static function create($db, $me, $name, $description = '') {
+		if (!RgPilot::canStart($me)) {
+			throw new RgError('forbidden', RgPilot::REFUSAL);
+		}
 		list($name, $description) = self::cleanText($name, $description);
 		$db->begin();
 		try {

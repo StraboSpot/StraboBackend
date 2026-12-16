@@ -212,7 +212,14 @@ if($userpkey == "adsf"){
 									<li><a href="/my_micro_data">My StraboMicro Data</a></li>
 									<li><a href="/my_experimental_data">My StraboExperimental Data</a></li>
 									<li><a href="/my_samples">My Samples</a></li>
+<?php
+require_once(__DIR__ . '/../researchgroups/lib/RgPilot.php');
+if(RgPilot::canStart($_SESSION['userpkey'] ?? 0)){
+?>
 									<li><a href="/my_research_groups">My Research Groups</a></li>
+<?php
+}
+?>
 									<li><a href="/export_builder">Export Builder</a></li>
 									<li><a href="/my_exports">My Exports</a></li>
 <?php
