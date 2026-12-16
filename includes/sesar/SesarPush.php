@@ -135,6 +135,8 @@ class SesarPush
 	/**
 	 * @param array $in mode: 'review' (seen{field: value we showed as "will
 	 *                  send"} must match what would be sent now) | 'bulk'
+	 *                  only (optional): send just these fields (Compare with
+	 *                  SESAR; [] = the link back alone)
 	 * @return array {ok, igsn, landing_url, environment, sent[], link_back_added, notes[]}
 	 */
 	public function apply($userpkey, $sampleId, array $in)
@@ -149,6 +151,10 @@ class SesarPush
 		}
 		try {
 			$x = $this->inspect($userpkey, $sampleId);
+			if (isset($in['only']) && is_array($in['only'])) {
+				$x['patch'] = array_intersect_key($x['patch'], array_flip($in['only']));
+				$x['conflicts'] = array_values(array_intersect($x['conflicts'], $in['only']));
+			}
 			if (!empty($x['conflicts'])) {
 				throw new SesarError(409, 'Changed at SESAR since StraboSpot last read it (' . implode(', ', array_map(function ($f) { return self::LABELS[$f]; }, $x['conflicts']))
 					. '). Use Pull from SESAR first, so those edits are not overwritten.', array('pull_first' => $x['conflicts']));

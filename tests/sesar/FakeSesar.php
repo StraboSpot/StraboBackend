@@ -260,7 +260,9 @@ class FakeSesar implements SesarTransport
 			$rec = $s['samples'][$igsn];
 			if (!empty($rec['_deactivated'])) return array(410, json_encode(array('igsn' => $igsn, 'name' => $rec['name'], 'archive_date' => '2026-01-01')), 0);
 			if (!empty($rec['_private'])) return self::err(403, 'detail', 'This sample is private.');
-			return array(200, json_encode(array('data' => self::publicView($rec))), 0);
+			$out = self::publicView($rec);   // the landing answer wraps the material (real SESAR 12-16)
+			if (!empty($out['general_material_type'])) $out['general_material_type'] = array('id' => 27, 'label' => $out['general_material_type']);
+			return array(200, json_encode(array('data' => $out)), 0);
 		}
 
 		// -- everything else needs a valid access token ------------------------
