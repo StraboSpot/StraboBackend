@@ -2442,9 +2442,9 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
             if (ref) {
                 var u = new URL(ref, window.location.origin);
                 var back = document.getElementById('sd-back-link');
-                if (u.origin === window.location.origin && u.pathname === '/my_samples.php') {
+                if (u.origin === window.location.origin && /^\/my_samples(\.php)?$/.test(u.pathname)) {   // both addresses open the page
                     back.href = u.pathname + u.search + u.hash;
-                } else if (u.origin === window.location.origin && u.pathname === '/samples_igsn.php') {
+                } else if (u.origin === window.location.origin && /^\/samples_igsn(\.php)?$/.test(u.pathname)) {
                     back.href = '/samples_igsn.php';   // that page keeps its own filters (sessionStorage)
                     back.textContent = '\u2190 Back to IGSNs';
                 }
