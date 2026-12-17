@@ -12,7 +12,7 @@
  *              refused), importPage, then sesar_pull.php refusals over HTTP.
  *
  *              Unit part talks ONLY to FakeSesar; the HTTP part makes no
- *              SESAR call. Fixture users 94740-94742, samples "sesarpull-*".
+ *              SESAR call. Fixture users 94840-94842, samples "sesarpull-*".
  *
  *              Run inside the container:
  *                docker exec strabo-php php /srv/app/www/tests/sesar/smoke_test_sesar_pull.php
@@ -30,7 +30,7 @@ require_once 'includes/sesar/SesarPull.php';
 require_once 'searchdb/sync/StraboSearchSync.php';
 require_once __DIR__ . '/FakeSesar.php';
 
-$U = array(94740, 94741, 94742);
+$U = array(94840, 94841, 94842);
 $STATE = '/tmp/fake_sesar_pull.json';
 $KEY = random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
 $sessionFiles = array();

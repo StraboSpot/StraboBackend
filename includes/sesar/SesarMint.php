@@ -600,18 +600,18 @@ class SesarMint
 		$n = $cls['normalized'];
 		$st = isset($looked[$n]) ? $looked[$n]['status'] : 'error';
 		if ($st === 'found' || $st === 'private') {
-			return array('group' => 'blocked', 'text' => 'Its IGSN field holds ' . $n . ', which is registered at SESAR. Use Pull from SESAR to link it instead.');
+			return array('group' => 'blocked', 'text' => 'Its IGSN field holds ' . $n . ', which is registered at SESAR. Use Compare with SESAR to link it instead.');
 		}
 		if ($st === 'error') {
 			return array('group' => 'blocked', 'text' => 'Could not check its current IGSN (' . $n . ') with SESAR just now. Please try again.');
 		}
 		if ($cls['kind'] === 'doi') {
-			return array('group' => 'blocked', 'text' => 'Its IGSN field holds ' . $n . ', a DOI that SESAR does not know. It is probably an IGSN from another registry, so registering it again would make a duplicate.');
+			return array('group' => 'blocked', 'text' => 'Its IGSN field holds ' . $n . ', a DOI that has no record at SESAR. It is probably an IGSN from another registry, so registering it again would make a duplicate.');
 		}
 		if ($st === 'gone') {
 			return array('group' => 'replace', 'text' => 'Its IGSN field holds ' . $n . ', which was deactivated at SESAR. Select it to register a new IGSN.');
 		}
-		return array('group' => 'replace', 'text' => 'Its IGSN field holds ' . $n . ', which SESAR does not know. Select it to register a real IGSN in its place.');
+		return array('group' => 'replace', 'text' => 'Its IGSN field holds ' . $n . ', which has no record at SESAR. Select it to register a real IGSN in its place.');
 	}
 
 	private function validChoices($userpkey, array $in)

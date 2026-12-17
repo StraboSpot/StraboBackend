@@ -234,7 +234,7 @@ class SesarConnection
 		if ($held) {
 			throw new SesarError(409, 'The ORCID iD you signed in with (' . $orcidId . ') is already connected to SESAR from another '
 				. 'StraboSpot account. Each ORCID iD can be connected to one StraboSpot account. If this is not your ORCID iD, '
-				. 'sign out at orcid.org (or use a private browser window) and connect again with your own. If it is yours, '
+				. 'sign out at ' . preg_replace('#^https://#', '', SesarAccess::orcidBase($this->env)) . ' (or use a private browser window) and connect again with your own. If it is yours, '
 				. 'please contact StraboSpot to move it to this account.',
 				array('orcid' => array('in_use')));
 		}

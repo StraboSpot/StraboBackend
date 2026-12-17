@@ -17,6 +17,8 @@
  *                $sesar_env                  'sandbox' | 'production'
  *                $sesar_orcid_client_id      ORCID Public API client (web only)
  *                $sesar_orcid_client_secret
+ *                $sesar_orcid_sandbox_client_id      the same, registered at sandbox.orcid.org:
+ *                $sesar_orcid_sandbox_client_secret  used when $sesar_env is 'sandbox' (dev only)
  *                $sesar_token_key            base64 32-byte secretbox key
  *                $sesar_dev_paste_code       true on DEV only: ORCID refuses a
  *                                            localhost redirect, so dev pastes
@@ -50,6 +52,16 @@ class SesarAccess
 	const APP_BASES = array(
 		'sandbox'    => 'https://app-sandbox.geosamples.org/',
 		'production' => 'https://app.geosamples.org/',
+	);
+
+	/**
+	 * Each SESAR signs people in at its own ORCID (seen 12-17: the sandbox moved to ORCID's
+	 * test site, where people have other accounts and other iDs). A token of the other ORCID
+	 * is refused with the same answer as "no account".
+	 */
+	const ORCID_BASES = array(
+		'sandbox'    => 'https://sandbox.orcid.org',
+		'production' => 'https://orcid.org',
 	);
 
 	/** Test hook: tests pin the environment without touching config.inc.php. */
@@ -88,14 +100,22 @@ class SesarAccess
 		return self::appBase($env) . 'sample/igsn/' . $igsn;
 	}
 
+	/** ORCID site of this SESAR, no trailing slash; also the issuer of its id_tokens. */
+	public static function orcidBase($env = null)
+	{
+		return self::ORCID_BASES[$env === null ? self::environment() : $env];
+	}
+
 	public static function orcidClientId()
 	{
-		return isset($GLOBALS['sesar_orcid_client_id']) ? (string)$GLOBALS['sesar_orcid_client_id'] : '';
+		$k = self::environment() === 'production' ? 'sesar_orcid_client_id' : 'sesar_orcid_sandbox_client_id';
+		return isset($GLOBALS[$k]) ? (string)$GLOBALS[$k] : '';
 	}
 
 	public static function orcidClientSecret()
 	{
-		return isset($GLOBALS['sesar_orcid_client_secret']) ? (string)$GLOBALS['sesar_orcid_client_secret'] : '';
+		$k = self::environment() === 'production' ? 'sesar_orcid_client_secret' : 'sesar_orcid_sandbox_client_secret';
+		return isset($GLOBALS[$k]) ? (string)$GLOBALS[$k] : '';
 	}
 
 	/** Raw 32-byte key, or null when unset / malformed (callers refuse to store tokens). */

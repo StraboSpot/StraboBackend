@@ -93,6 +93,7 @@ function ih_fig($file, $w, $alt, $caption) {
 				<li><a href="#page">The IGSNs page</a></li>
 				<li><a href="#register">Register IGSNs</a></li>
 				<li><a href="#after">After registering</a></li>
+				<li><a href="#compare">Compare with SESAR</a></li>
 				<li><a href="#send">Send your edits to SESAR</a></li>
 				<li><a href="#pull">Pull from SESAR</a></li>
 				<li><a href="#import">Import samples from SESAR</a></li>
@@ -177,7 +178,7 @@ function ih_fig($file, $w, $alt, $caption) {
 		<p>The IGSNs page has two tabs:</p>
 		<ul>
 			<li><strong>My samples</strong>: every sample you own in StraboSamples, with its IGSN (if any) and
-			how it stands with SESAR. This is where you register, send and pull.</li>
+			how it stands with SESAR. This is where you register IGSNs and compare with SESAR.</li>
 			<li><strong>Import from SESAR</strong>: samples that exist at SESAR but not yet in StraboSamples.
 			See <a href="#import">Import samples from SESAR</a>.</li>
 		</ul>
@@ -191,7 +192,7 @@ function ih_fig($file, $w, $alt, $caption) {
 			<li><strong>Project</strong> and <strong>Dataset</strong> show only the samples used there. Each sample lists its
 			projects under its name, so two copies of one sample can be told apart before you link either of them.</li>
 			<li><strong>IGSN state</strong> narrows the list to one state, such as <em>No IGSN yet</em> or
-			<em>Not yet sent to SESAR</em>.</li>
+			<em>Differs from SESAR</em>.</li>
 			<li><strong>Location</strong> shows only samples that have, or are missing, a location.</li>
 			<li><strong>Ready for an IGSN</strong> is a shortcut for "no IGSN yet and has a location": the
 			samples you can register right now.</li>
@@ -250,7 +251,7 @@ function ih_fig($file, $w, $alt, $caption) {
 			Select one to register a real IGSN in its place; the old value is kept in the sample's history.</li>
 			<li><strong>Cannot be registered</strong>, with the reason. The usual ones: the sample has no
 			<strong>location</strong> (SESAR requires a latitude and longitude) or no name, or it already has a
-			SESAR IGSN (use <a href="#pull">Pull from SESAR</a> to link that one instead).</li>
+			SESAR IGSN (use <a href="#compare">Compare with SESAR</a> to link that one instead).</li>
 		</ul>
 
 		<h3>Parents and children</h3>
@@ -284,7 +285,7 @@ function ih_fig($file, $w, $alt, $caption) {
 		<p>A <strong>SESAR record</strong> card also appears on the sample's page. It shows the record as
 		SESAR had it the last time StraboSpot read it, with an <strong>Open at SESAR</strong> link.</p>
 
-		<?php ih_fig('sesar_record_card', 1093, 'The SESAR record card on a sample page', 'The SESAR record card. Retiring an IGSN is covered in section 11.'); ?>
+		<?php ih_fig('sesar_record_card', 1093, 'The SESAR record card on a sample page', 'The SESAR record card. Retiring an IGSN is covered in section 12.'); ?>
 
 		<p>On the IGSNs page, the sample's state is now <span class="ih-pill ok">Linked to SESAR</span>: StraboSpot
 		can keep its SESAR record up to date. My Samples also shows the IGSN on the sample's card.</p>
@@ -294,16 +295,52 @@ function ih_fig($file, $w, $alt, $caption) {
 		<p class="ih-top"><a href="#main">Back to top</a></p>
 
 		<!-- ================================================================ -->
-		<h2 id="send">6. Send your edits to SESAR</h2>
+		<h2 id="compare">6. Compare with SESAR</h2>
+
+		<p><strong>Compare with SESAR</strong>, on the IGSNs page, brings your samples and your SESAR account in line,
+		for a whole project at once. Use it when samples have IGSNs that are not linked yet, when you have copies of
+		the same samples in several projects, or when values were changed on either side.</p>
+
+		<?php ih_fig('compare_button', 924, 'The Compare with SESAR button on the IGSNs page', 'Compare with SESAR is at the top of My samples.'); ?>
+
+		<ol>
+			<li><strong>Choose samples.</strong> All of them, one project, or the samples you selected in the list. If the
+			same samples are in several projects, choose the project you want to keep using: its copies are then suggested for linking.</li>
+			<li><strong>Link IGSNs.</strong> Samples that already have an IGSN, and whose record StraboSpot found at SESAR, are ready to
+			link. Where several of your samples have the same IGSN, select the one you want to keep using; a SESAR record can be linked
+			to only one sample. Samples with no IGSN that look
+			like a record in your SESAR account are pointed out too: select the record only if it is the same physical sample.</li>
+			<li><strong>Settle differences.</strong> The two sides should normally say the same. Where both have a value,
+			select the one that is right, and it replaces the other. Where only one side has a value, it is copied to the empty
+			side. <em>Change neither</em> keeps a difference, for example when you do not want a value on SESAR's public page.</li>
+			<li><strong>Review.</strong> A list of everything that will happen. Nothing changes, here or at SESAR, until you
+			click <strong>Apply these changes</strong>.</li>
+		</ol>
+
+		<?php ih_fig('compare_link', 900, 'Two IGSNs that are each in two samples, with one copy selected for each', 'Link IGSNs: each of these IGSNs is in two projects. The copy to keep using is selected; the second one takes the link over from the old copy.'); ?>
+
+		<?php ih_fig('compare_differences', 900, 'A different name and a different location, side by side', 'Settle differences: this name will be corrected at SESAR, and the two locations stay as they are.'); ?>
+
+		<?php ih_fig('compare_review', 924, 'The review, with a count for each kind of change', 'Review: Show them lists the samples behind each number.'); ?>
+
+		<p>A value that someone changed while you were deciding is left alone, and you are told. If something fails
+		halfway, the rest is still done, and <strong>Try again</strong> repeats only what is left.</p>
+		<p>SESAR records you own also get a link to the sample's StraboSpot page. People who may not see the sample are
+		asked to log in there.</p>
+
+		<p class="ih-top"><a href="#main">Back to top</a></p>
+
+		<!-- ================================================================ -->
+		<h2 id="send">7. Send your edits to SESAR</h2>
 
 		<p>When you edit a registered sample in StraboSamples (its name, description, location, purpose,
 		collection date or parent), SESAR does not change by itself. StraboSpot notices the difference and
 		tells you. <strong>Nothing is sent until you choose to.</strong></p>
 
-		<?php ih_fig('send_notice', 1045, 'Not yet sent to SESAR notice', 'On the sample\'s page, a notice lists what changed.'); ?>
+		<?php ih_fig('send_notice', 1045, 'Differs from the SESAR record notice', 'On the sample\'s page, a notice lists what changed.'); ?>
 
-		<p>Click <strong>Send to SESAR</strong> (on the sample's page, or for many samples at once on the
-		IGSNs page, where changed samples carry a <span class="ih-pill bad">Not yet sent to SESAR</span> tag).
+		<p>Click <strong>Send to SESAR</strong> on the sample's page. On the IGSNs page, these samples say
+		<span class="ih-pill warn">Differs from SESAR</span> and which values, and <a href="#compare">Compare with SESAR</a> settles many at once.
 		The review shows exactly which fields will change at SESAR; everything else stays as it is.</p>
 
 		<?php ih_fig('send_dialog', 980, 'The Send to SESAR review', 'Only the fields listed under Changes to send change at SESAR.'); ?>
@@ -317,16 +354,16 @@ function ih_fig($file, $w, $alt, $caption) {
 		<ul>
 			<li>Empty fields. A value you cleared in StraboSamples is never cleared at SESAR.</li>
 			<li>The object type, material, SESAR code and collectors. Change those at SESAR if needed.</li>
-			<li>Anything, automatically. Sending only ever happens when you click Send.</li>
+			<li>Anything, automatically. Nothing is sent until you click Send, or Apply these changes in Compare with SESAR.</li>
 		</ul>
 
 		<p class="ih-top"><a href="#main">Back to top</a></p>
 
 		<!-- ================================================================ -->
-		<h2 id="pull">7. Pull from SESAR</h2>
+		<h2 id="pull">8. Pull from SESAR</h2>
 
-		<p><strong>Pull from SESAR</strong> copies values from a sample's SESAR record into the sample. Use it
-		when:</p>
+		<p><strong>Pull from SESAR</strong>, on a sample's page, copies values from its SESAR record into the sample. (For
+		many samples at once, use <a href="#compare">Compare with SESAR</a>.) Use it when:</p>
 		<ul>
 			<li>you (or a colleague) edited the record at SESAR, or</li>
 			<li>a sample's IGSN was typed in by hand, or came from elsewhere. Pulling <strong>links</strong> the
@@ -348,16 +385,13 @@ function ih_fig($file, $w, $alt, $caption) {
 
 		<p><strong>Samples from StraboField:</strong> the StraboField app is in charge of their location,
 		material and purpose, so a pull never changes those. A real difference is listed
-		instead, and the sample shows <span class="ih-pill warn">SESAR and Field disagree</span> on the IGSNs page. A broad
+		instead, and the sample shows <span class="ih-pill warn">Differs from SESAR</span> on the IGSNs page. A broad
 		StraboField material that fits SESAR's exact one ("intact rock" and "Granite") is not a difference.</p>
 
 		<p><strong>To correct StraboField:</strong> change the location in the app; change the material or purpose with
 		<strong>Edit Metadata</strong> on the sample's page, which also updates the StraboField project, and then download the
 		project to your device again. <strong>To correct SESAR:</strong> <a href="#send">Send to SESAR</a> updates the location
 		and purpose; change the material at SESAR.</p>
-
-		<p>On the IGSNs page, <strong>Pull from SESAR</strong> works on many samples at once: it fills empty
-		fields only, unless you select <em>Also replace values that differ from SESAR</em>.</p>
 
 		<h3>Records owned by another SESAR account</h3>
 		<p>You can link a colleague's public IGSN to your sample. It is linked
@@ -374,7 +408,7 @@ function ih_fig($file, $w, $alt, $caption) {
 		<p class="ih-top"><a href="#main">Back to top</a></p>
 
 		<!-- ================================================================ -->
-		<h2 id="import">8. Import samples from SESAR</h2>
+		<h2 id="import">9. Import samples from SESAR</h2>
 
 		<p>If you already have samples at SESAR (registered at SESAR directly, or long ago), the
 		<strong>Import from SESAR</strong> tab brings them into StraboSamples. Each one becomes a new sample,
@@ -399,7 +433,7 @@ function ih_fig($file, $w, $alt, $caption) {
 		<p class="ih-top"><a href="#main">Back to top</a></p>
 
 		<!-- ================================================================ -->
-		<h2 id="batch">9. SESAR batch file</h2>
+		<h2 id="batch">10. SESAR batch file</h2>
 
 		<p>Some labs register through SESAR's own batch upload. <strong>SESAR batch file</strong> fills your
 		samples into a SESAR spreadsheet template for you, so you do not retype them.</p>
@@ -426,7 +460,7 @@ function ih_fig($file, $w, $alt, $caption) {
 		<p class="ih-top"><a href="#main">Back to top</a></p>
 
 		<!-- ================================================================ -->
-		<h2 id="reports">10. Reports</h2>
+		<h2 id="reports">11. Reports</h2>
 
 		<ul>
 			<li><strong>Download report</strong> (My samples tab): an Excel or CSV file with one row per
@@ -443,7 +477,7 @@ function ih_fig($file, $w, $alt, $caption) {
 		<p class="ih-top"><a href="#main">Back to top</a></p>
 
 		<!-- ================================================================ -->
-		<h2 id="deactivate">11. Retire an IGSN (deactivation)</h2>
+		<h2 id="deactivate">12. Retire an IGSN (deactivation)</h2>
 
 		<p>An IGSN is never deleted. If one should not exist (a test, a duplicate, a sample that does not
 		exist), you can ask SESAR to <strong>deactivate</strong> it. A deactivated IGSN still resolves, to a
@@ -474,9 +508,9 @@ function ih_fig($file, $w, $alt, $caption) {
 		<p class="ih-top"><a href="#main">Back to top</a></p>
 
 		<!-- ================================================================ -->
-		<h2 id="states">12. What the IGSN states mean</h2>
+		<h2 id="states">13. What the IGSN states mean</h2>
 
-		<?php ih_fig('list_states', 924, 'The My samples list showing several states', 'Registered samples are linked to SESAR; the others have no IGSN yet.'); ?>
+		<?php ih_fig('list_states', 924, 'The My samples list showing several states', 'The common states. Ridge_0726_08 is in two projects with the same IGSN, so only one copy is linked.'); ?>
 
 		<table class="ih-table">
 			<thead><tr><th>State</th><th>Meaning</th><th>What to do</th></tr></thead>
@@ -484,20 +518,18 @@ function ih_fig($file, $w, $alt, $caption) {
 				<tr><td><span class="ih-pill">No IGSN</span></td><td>Nothing registered yet.</td>
 					<td>Register IGSNs, or use a SESAR batch file.</td></tr>
 				<tr><td><span class="ih-pill ok">Linked to SESAR</span></td><td>Linked to its SESAR record; StraboSpot can keep
-					that record up to date.</td><td>Nothing, unless it also shows <em>Not yet sent to SESAR</em>.</td></tr>
-				<tr><td><span class="ih-pill bad">Not yet sent to SESAR</span></td><td>Edited in StraboSamples since the
-					last send.</td><td>Send to SESAR when you are ready.</td></tr>
+					that record up to date.</td><td>Nothing, unless it also shows <em>Differs from SESAR</em>.</td></tr>
+				<tr><td><span class="ih-pill warn">Differs from SESAR</span></td><td>The sample is linked, but the sample and its
+					SESAR record say different things in the fields named.</td><td>Compare with SESAR shows both values and lets you
+					change either side. Nothing, if the difference is on purpose.</td></tr>
 				<tr><td><span class="ih-pill">No StraboSpot link at SESAR</span></td><td>The SESAR record does not link to the
-					sample's StraboSpot page yet.</td><td>Send to SESAR adds it.</td></tr>
+					sample's StraboSpot page yet.</td><td>Compare with SESAR adds it.</td></tr>
 				<tr><td><span class="ih-pill">Has an IGSN, not linked</span></td><td>The IGSN field holds a SESAR IGSN that
-					is not linked yet (typed in by hand, or registered in StraboField, for example).</td><td>If the IGSN is in
-					your own SESAR account, the IGSNs page links it by itself once your account is connected. Otherwise
-					Pull from SESAR links it.</td></tr>
+					is not linked yet (typed in by hand, or registered in StraboField, for example).</td><td>Compare with SESAR links it.</td></tr>
+				<tr><td><span class="ih-pill">Another copy is linked</span></td><td>Another of your samples holds the same IGSN
+					and is the one linked to SESAR.</td><td>Nothing. Compare with SESAR can move the link to this copy.</td></tr>
 				<tr><td><span class="ih-pill">read-only</span></td><td>Linked to a record another SESAR account
-					owns.</td><td>You can pull from it; changes go through its owner.</td></tr>
-				<tr><td><span class="ih-pill warn">SESAR and Field disagree</span></td><td>The sample comes from StraboField and
-					its SESAR record says something else about its location, material or purpose.</td><td>Correct the side that is
-					wrong (<a href="#pull">section 7</a>).</td></tr>
+					owns.</td><td>You can copy values from it; changes go through its owner.</td></tr>
 				<tr><td><span class="ih-pill warn">Deactivation requested</span></td><td>A SESAR curator is reviewing your
 					request.</td><td>Wait for SESAR's email, or Check with SESAR now.</td></tr>
 				<tr><td><span class="ih-pill bad">Deactivated at SESAR</span></td><td>SESAR retired this IGSN.</td>
@@ -515,7 +547,7 @@ function ih_fig($file, $w, $alt, $caption) {
 		<p class="ih-top"><a href="#main">Back to top</a></p>
 
 		<!-- ================================================================ -->
-		<h2 id="public">13. Who can see a registered sample</h2>
+		<h2 id="public">14. Who can see a registered sample</h2>
 
 		<p>SESAR's record for an IGSN is public, and it links back to the sample's page in StraboSpot. So that
 		link works for everyone, <strong>a sample you register through StraboSpot gets a public page</strong>
@@ -534,7 +566,7 @@ function ih_fig($file, $w, $alt, $caption) {
 		<p class="ih-top"><a href="#main">Back to top</a></p>
 
 		<!-- ================================================================ -->
-		<h2 id="best">14. Best practices</h2>
+		<h2 id="best">15. Best practices</h2>
 
 		<ul>
 			<li><strong>Register real, finished samples.</strong> An IGSN is permanent and public. Register
@@ -553,10 +585,10 @@ function ih_fig($file, $w, $alt, $caption) {
 			<li><strong>Choose the object type carefully.</strong> A hand sample, a thin section cut from it
 			and a mineral separate are different objects: give each its own sample, its own object type and
 			its own IGSN, linked as parent and children.</li>
-			<li><strong>Edit in one place.</strong> Make changes in StraboSamples and use Send to SESAR. If you
-			must edit at SESAR, Pull afterwards so both sides agree.</li>
-			<li><strong>Do not type IGSNs by hand</strong> when you can avoid it. Pull, Import and Get IGSNs from my batch upload link the IGSN properly; a hand-typed one only shows as <em>Has an IGSN, not linked</em> until
-			you pull it.</li>
+			<li><strong>Edit in one place.</strong> Make changes in StraboSamples and send them to SESAR. If you
+			must edit at SESAR, use Compare with SESAR afterwards so both sides agree.</li>
+			<li><strong>Do not type IGSNs by hand</strong> when you can avoid it. Import and Get IGSNs from my batch upload link the IGSN properly; a hand-typed one only shows as <em>Has an IGSN, not linked</em> until
+			you compare it with SESAR.</li>
 			<li><strong>For StraboField samples,</strong> correct the location, material or purpose in the
 			StraboField app. StraboSpot never overwrites those from SESAR.</li>
 			<li><strong>Download a report now and then.</strong> It is an easy way to spot samples that
@@ -568,7 +600,7 @@ function ih_fig($file, $w, $alt, $caption) {
 		<p class="ih-top"><a href="#main">Back to top</a></p>
 
 		<!-- ================================================================ -->
-		<h2 id="faq">15. Troubleshooting and questions</h2>
+		<h2 id="faq">16. Troubleshooting and questions</h2>
 
 		<dl class="ih-faq">
 			<dt>A sample is under "Cannot be registered: It has no location."</dt>
@@ -591,14 +623,15 @@ function ih_fig($file, $w, $alt, $caption) {
 			send.</dd>
 
 			<dt>"An IGSN can be linked to only one sample."</dt>
-			<dd>The IGSN is already linked to another of your samples. Open that one, click Unlink from SESAR on
-			its SESAR record card, then pull on the right sample.</dd>
+			<dd>The IGSN is already linked to another of your samples. Use Compare with SESAR on the
+			IGSNs page: it shows the copies side by side and moves the link to the one you choose. The one exception is
+			an IGSN you registered from StraboSpot, which stays with the sample it was registered for.</dd>
 
 			<dt>A registration stopped halfway or SESAR did not answer.</dt>
 			<dd>Run it again. StraboSpot checks SESAR first, so nothing is registered twice.</dd>
 
 			<dt>I registered something by mistake.</dt>
-			<dd>Ask SESAR to retire it, on the sample's SESAR record card (section 11).</dd>
+			<dd>Ask SESAR to retire it, on the sample's SESAR record card (section 12).</dd>
 
 			<dt>Can I change the object type or material after registering?</dt>
 			<dd>Yes, at SESAR. Open the record with Open at SESAR and edit it there, then Pull from SESAR to
