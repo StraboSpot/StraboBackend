@@ -44,6 +44,14 @@
  * this server records as "types"; a client sends a spot delete only when
  * "spot" is among them (a server from before 2026-11-27 answers 400 to one).
  *
+ * Templates (2026-12-17): {"type": "template", "id": "<template id>",
+ * "deleted_at": ms}. A project upload adds back every template it leaves out
+ * too. A recorded delete takes the template out of its list and out of the
+ * switched-on ("active") copies beside it, of any kind, and keeps it out.
+ * Only the project's owner can delete one. "restored" with type template
+ * forgets the delete. A client sends one only when "template" is among the
+ * "types" GET names.
+ *
  * Spot delete marks (sql/spot_delete_marks.sql, 2026-11-24), for clients with
  * nearby sharing: "spotMarks": [{"id": <spot id>, "mark": "<marker>",
  * "deleted_at": ms}] says which versions a spot delete stands on (a deleted
@@ -83,7 +91,7 @@ class ProjectDeletionsController extends MyController
 			$marks[] = ['id' => (string)$id, 'mark' => $mark];
 		}
 		// ("types": what this server records, so a client knows before it sends.)
-		return ['deletions' => $out, 'spotMarks' => $marks, 'types' => ['report', 'tag', 'tag_spot', 'spot']];
+		return ['deletions' => $out, 'spotMarks' => $marks, 'types' => ['report', 'tag', 'tag_spot', 'spot', 'template']];
 	}
 
 	public function postAction($request) {
@@ -126,7 +134,7 @@ class ProjectDeletionsController extends MyController
 				$item = $this->cleanItem($d, $now);
 				if($item === null){
 					header("Bad Request", true, 400);
-					return ["Error" => "Each item needs a type (report, tag, tag_spot or spot) and an id (tag_spot: \"<tag id>/<spot id>\"; spot: its number)."];
+					return ["Error" => "Each item needs a type (report, tag, tag_spot, spot or template) and an id (tag_spot: \"<tag id>/<spot id>\"; spot: its number)."];
 				}
 				if($isDelete) $items[] = $item;
 				else $restored[] = $item;
@@ -173,6 +181,11 @@ class ProjectDeletionsController extends MyController
 					continue;
 				}
 			}
+			// Templates are part of the project itself, which is its owner's.
+			if($item['type'] === 'template' && !$context->isOwner()){
+				$refused[] = ['type' => 'template', 'id' => $item['id'], 'reason' => 'Only the project\'s owner can delete a template.'];
+				continue;
+			}
 			$accepted[] = $item;
 		}
 
@@ -184,7 +197,7 @@ class ProjectDeletionsController extends MyController
 		// so the website and the next download no longer show them.
 		$removed = 0;
 		if(count($accepted) > 0 && isset($project->id)){
-			$ids = ['report' => [], 'tag' => [], 'tag_spot' => []];
+			$ids = ['report' => [], 'tag' => [], 'tag_spot' => [], 'spot' => [], 'template' => []];
 			foreach($accepted as $a) $ids[$a['type']][$a['id']] = true;
 			foreach(['reports' => 'report', 'tags' => 'tag'] as $key => $type){
 				foreach((isset($project->$key) && is_array($project->$key) ? $project->$key : []) as $x){
@@ -197,6 +210,7 @@ class ProjectDeletionsController extends MyController
 					}
 				}
 			}
+			$removed += $this->strabo->dropDeletedTemplates($project, $ids['template']);
 			if($removed > 0){
 				$isCollaborativeEdit = ($context->permissionLevel === 'edit' && !$context->isOwner());
 				if ($ownerPkey !== $uploaderPkey) $this->strabo->setuserpkey($ownerPkey);
@@ -238,7 +252,7 @@ class ProjectDeletionsController extends MyController
 		if(is_float($raw)) $id = sprintf('%.0f', $raw);
 		else if(is_string($raw) || is_int($raw)) $id = (string)$raw;
 		else $id = '';
-		if(!in_array($type, ['report', 'tag', 'tag_spot', 'spot'], true) || $id === '' || strlen($id) > 64) return null;
+		if(!in_array($type, ['report', 'tag', 'tag_spot', 'spot', 'template'], true) || $id === '' || strlen($id) > 64) return null;
 		if($type === 'spot' && !preg_match('/^[0-9]{1,18}$/', $id)) return null;
 		if($type === 'tag_spot' && !preg_match('#^[^/]+/[^/]+$#', $id)) return null;
 		$at = isset($d['deleted_at']) && is_numeric($d['deleted_at']) ? (int)$d['deleted_at'] : 0;

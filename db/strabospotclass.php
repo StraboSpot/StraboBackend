@@ -4513,7 +4513,7 @@ public function getSpotName($id){
 	// (DatasetSpotsController): an older copy of the spot is not taken again.
 	// Without the table there are no known deletes (the query only warns).
 	public function getFieldDeletions($project_id, $owner_pkey){
-		$out = ['report' => [], 'tag' => [], 'tag_spot' => [], 'spot' => []];
+		$out = ['report' => [], 'tag' => [], 'tag_spot' => [], 'spot' => [], 'template' => []];
 		$rows = $this->db->get_results_prepared(
 			"SELECT item_type, item_id, deleted_at FROM field_deletions WHERE strabo_project_id = $1 AND project_owner_user_pkey = $2",
 			array((string)$project_id, (int)$owner_pkey));
@@ -4598,6 +4598,41 @@ public function getSpotName($id){
 		return $count;
 	}
 
+	// Takes deleted templates out of a project (an object, changed in place):
+	// out of the list of their kind and the switched-on copies beside it
+	// (measurements keep theirs as two flat lists, every other kind as
+	// {templates, active, isInUse}). $deleted: [template id => anything].
+	// Returns how many were taken from the lists.
+	public function dropDeletedTemplates($project, $deleted){
+		if(empty($deleted) || !isset($project->templates) || !is_object($project->templates)) return 0;
+		$removed = 0;
+		$left = function($list) use ($deleted){
+			$kept = [];
+			foreach($list as $t){
+				if(isset($t->id) && isset($deleted[(string)$t->id])) continue;
+				$kept[] = $t;
+			}
+			return $kept;
+		};
+		$box = $project->templates;
+		foreach(get_object_vars($box) as $key => $value){
+			if($key === 'measurementTemplates' || $key === 'activeMeasurementTemplates'){
+				if(!is_array($value)) continue;
+				$kept = $left($value);
+				if($key === 'measurementTemplates') $removed += count($value) - count($kept);
+				$box->$key = $kept;
+			}else if(is_object($value)){
+				foreach(['templates', 'active'] as $part){
+					if(!isset($value->$part) || !is_array($value->$part)) continue;
+					$kept = $left($value->$part);
+					if($part === 'templates') $removed += count($value->$part) - count($kept);
+					$value->$part = $kept;
+				}
+			}
+		}
+		return $removed;
+	}
+
 	// Takes deleted memos and tags out of a merged project (an object, changed
 	// in place). A memo whose copy was edited after its delete (newer
 	// modified_timestamp) stays, and its delete record is dropped: someone
@@ -4605,6 +4640,7 @@ public function getSpotName($id){
 	public function dropDeletedItems($project, $owner_pkey){
 		if(!isset($project->id)) return;
 		$del = $this->getFieldDeletions($project->id, $owner_pkey);
+		$this->dropDeletedTemplates($project, $del['template']);
 		if(empty($del['report']) && empty($del['tag']) && empty($del['tag_spot'])) return;
 
 		if(!empty($del['report']) && isset($project->reports) && is_array($project->reports)){
