@@ -22,10 +22,6 @@ require_once __DIR__ . '/SesarClient.php';
 
 class SesarOrcid
 {
-	const AUTHORIZE_URL = 'https://orcid.org/oauth/authorize';
-	const TOKEN_URL = 'https://orcid.org/oauth/token';
-	const ISSUER = 'https://orcid.org';
-
 	/** Session key holding the popup's one-time state nonce. */
 	const STATE_KEY = 'sesar_orcid_state';
 	/** A popup left open longer than this must start over. */
@@ -40,7 +36,7 @@ class SesarOrcid
 
 	public static function authorizeUrl($state)
 	{
-		return self::AUTHORIZE_URL . '?' . http_build_query(array(
+		return SesarAccess::orcidBase() . '/oauth/authorize' . '?' . http_build_query(array(
 			'client_id'     => SesarAccess::orcidClientId(),
 			'response_type' => 'code',
 			'scope'         => 'openid',
@@ -81,7 +77,7 @@ class SesarOrcid
 		if ($code === '' || !preg_match('/^[A-Za-z0-9_-]{1,64}$/', $code)) {
 			throw new SesarError(401, 'That ORCID sign-in code is not valid.');
 		}
-		list($status, $raw) = $this->transport->send('POST', self::TOKEN_URL,
+		list($status, $raw) = $this->transport->send('POST', SesarAccess::orcidBase() . '/oauth/token',
 			array('Accept: application/json', 'Content-Type: application/x-www-form-urlencoded'),
 			http_build_query(array(
 				'client_id'     => SesarAccess::orcidClientId(),
@@ -99,7 +95,7 @@ class SesarOrcid
 		$claims = self::claims($j['id_token']);
 		if ($claims === null
 			|| !isset($claims['iss'], $claims['aud'], $claims['sub'], $claims['exp'])
-			|| $claims['iss'] !== self::ISSUER
+			|| $claims['iss'] !== SesarAccess::orcidBase()
 			|| !self::audienceMatches($claims['aud'])
 			|| (int)$claims['exp'] <= time()
 			|| (isset($j['orcid']) && $j['orcid'] !== $claims['sub'])) {

@@ -9,10 +9,6 @@
  *                  fill are ticked, values that differ are not. Field-linked
  *                  samples show location / material / purpose differences
  *                  that are never applied (the Field app owns them).
- *              SesarPull.bulk({ samples: [{id, name}], onDone })
- *                  Fill empty fields for each sample; "also overwrite" and
- *                  "set missing parent links" are explicit choices. One
- *                  server call per sample.
  *              SesarPull.create({ igsns, onDone })
  *                  "Create samples from IGSNs": paste a list (or pass the
  *                  ticked import rows), review, then one call per IGSN,
@@ -40,9 +36,6 @@
         + '  background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.7); }'
         + '.sp-tag.fill { background: rgba(110,190,120,0.2); color: #a8e0b0; }'
         + '.sp-tag.overwrite { background: rgba(240,180,60,0.18); color: #f3c97a; }'
-        + '.sp-opts { margin: 0 0 1em; }'
-        + '.sp-opts div { margin: 0.35em 0; }'
-        + '.sp-opts input[type="checkbox"] + label { color: rgba(255,255,255,0.85); }'
         + '.sp-modal textarea { width: 100%; box-sizing: border-box; min-height: 9em; background: rgba(255,255,255,0.08); color: #fff;'
         + '  border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; padding: 0.55em 0.75em; font-family: monospace; font-size: 0.92em; }'
         + '.sp-rec { margin: 1em 0 0.5em; }'
@@ -108,7 +101,6 @@
         if (act === 'close') return close();
         if (act === 'stop') { st.stop = true; t.disabled = true; t.textContent = 'Stopping…'; return; }
         if (st.kind === 'single' && act === 'apply') return singleApply();
-        if (st.kind === 'bulk' && act === 'start') return bulkStart();
         if (st.kind === 'create' && act === 'check') return createCheck();
         if (st.kind === 'create' && act === 'start') return createStart();
         if (st.kind === 'create' && act === 'back') return createAsk();
@@ -239,101 +231,6 @@
                     singleRender(h);
                 });
             });
-    }
-
-    // ------------------------------------------------------------------
-    // Bulk pull (IGSN page selection)
-    // ------------------------------------------------------------------
-    var CAP = 100;
-
-    function bulk(opts) {
-        show('bulk', 'Pull from SESAR', opts);
-        st.rows = (st.opts.samples || []).map(function (s) { return { id: s.id, name: s.name, status: null }; });
-        st.phase = 'review';
-        st.overwrite = false;
-        st.parents = true;
-        bulkRender();
-    }
-
-    function bulkRender() {
-        var h = '', running = st.phase !== 'review';
-        if (!running) {
-            h += '<p>For each sample, StraboSpot reads its record at SESAR, fills the fields that are <strong>empty</strong> here, '
-                + 'and saves the SESAR record with the sample. Samples linked to StraboField never get their location, material or purpose changed; '
-                + 'differences are listed instead.</p>'
-                + '<div class="sp-opts">'
-                + '<div><input type="checkbox" id="sp-ow"' + (st.overwrite ? ' checked' : '') + '><label for="sp-ow">Also replace values that differ from SESAR</label></div>'
-                + '<div><input type="checkbox" id="sp-par"' + (st.parents ? ' checked' : '') + '><label for="sp-par">Set a missing parent link when SESAR names another of your samples as the parent</label></div>'
-                + '</div>';
-        } else {
-            var done = st.rows.filter(function (r) { return r.status && r.status.cls !== 'run'; }).length;
-            h += '<p>' + (st.phase === 'running' ? 'Pulling ' + Math.min(done + 1, st.rows.length) + ' of ' + st.rows.length + '… Please keep this window open.'
-                : bulkSummary()) + '</p><div class="sm-bar"><div style="width:' + Math.round(100 * done / Math.max(1, st.rows.length)) + '%"></div></div>';
-        }
-        h += '<table class="sm-table"><thead><tr><th>Sample</th></tr></thead><tbody>'
-            + st.rows.map(function (r) {
-                return '<tr><td><span class="sm-name">' + esc(r.name || r.id) + '</span>'
-                    + (r.status ? '<div class="sm-status ' + r.status.cls + '">' + r.status.html + '</div>' : '') + '</td></tr>';
-            }).join('') + '</tbody></table>';
-        body(h);
-        if (st.phase === 'review') {
-            var n = st.rows.length;
-            foot('<span class="sm-count">' + n + ' sample' + (n === 1 ? '' : 's') + (n > CAP ? ' (at most ' + CAP + ' per run)' : '') + '</span>'
-                + '<button type="button" class="sm-btn sm-quiet" data-act="close">Cancel</button>'
-                + '<button type="button" class="sm-btn" data-act="start"' + (n === 0 || n > CAP ? ' disabled' : '') + '>Pull ' + n + ' from SESAR</button>');
-        } else if (st.phase === 'running') {
-            foot('<span class="sm-count">Working…</span><button type="button" class="sm-btn sm-quiet" data-act="stop">Stop</button>');
-        } else {
-            foot('<span class="sm-count"></span><button type="button" class="sm-btn" data-act="close">Close</button>');
-        }
-    }
-
-    function bulkSummary() {
-        var ok = 0, err = 0, skip = 0;
-        st.rows.forEach(function (r) { if (!r.status) skip++; else if (r.status.cls === 'ok') ok++; else if (r.status.cls === 'err') err++; else skip++; });
-        var parts = [ok + ' pulled'];
-        if (err) parts.push(err + ' failed');
-        if (skip) parts.push(skip + ' not done');
-        return (st.stop ? 'Stopped. ' : 'Done. ') + parts.join(', ') + '.';
-    }
-
-    function bulkStart() {
-        st.overwrite = document.getElementById('sp-ow').checked;
-        st.parents = document.getElementById('sp-par').checked;
-        st.phase = 'running';
-        st.pos = 0;
-        bulkRender();
-        bulkNext();
-    }
-
-    function bulkNext() {
-        if (!st) return;
-        if (st.stop || st.pos >= st.rows.length) { st.phase = 'done'; bulkRender(); return; }
-        var r = st.rows[st.pos];
-        r.status = { cls: 'run', html: 'Pulling…' };
-        bulkRender();
-        post({ action: 'apply', sample_id: r.id, mode: st.overwrite ? 'overwrite' : 'fill', parent: st.parents }).then(function (j) {
-            if (!st) return;
-            if (j.ok) {
-                st.changed = true;
-                var res = j.result, parts = res.applied.map(function (f) { return LABEL[f] || f; });
-                env(res.environment);
-                if (res.parent_set) parts.push('parent');
-                var h = link(res.landing_url, res.igsn) + ': ' + (parts.length ? 'copied ' + esc(parts.join(', ')) : 'nothing to change')
-                    + (res.access === 'readonly' ? ' (read-only link)' : '');
-                if (res.flags.length) {
-                    h += '<div class="sm-note">Differs from StraboField (not changed): ' + res.flags.map(function (f) {
-                        return esc(LABEL[f.field] || f.field) + (f.distance_m != null ? ' ' + km(f.distance_m) + ' apart' : '');
-                    }).join(', ') + '</div>';
-                }
-                if (res.notes.length) h += '<div class="sm-note">' + res.notes.map(esc).join('<br>') + '</div>';
-                r.status = { cls: 'ok', html: h };
-            } else {
-                r.status = { cls: 'err', html: esc(j.message || 'Failed.') };
-            }
-            st.pos++;
-            bulkNext();
-        });
     }
 
     // ------------------------------------------------------------------
@@ -488,5 +385,5 @@
     // Removes this sample's pulled link (the SESAR record card on Sample Overview).
     function unlink(sampleId) { return post({ action: 'unlink', sample_id: sampleId }); }
 
-    window.SesarPull = { single: single, bulk: bulk, create: create, unlink: unlink };
+    window.SesarPull = { single: single, create: create, unlink: unlink };
 })();

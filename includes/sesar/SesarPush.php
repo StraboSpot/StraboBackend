@@ -17,7 +17,7 @@
  *              apply()    PATCH of those fields only. Review mode sends the
  *                         values the user saw, and anything that moved since
  *                         refuses the push; bulk mode skips pull-first rows.
- *                         A minted IGSN without its link back gets one
+ *                         A managed IGSN without its link back gets one
  *                         (link-samples, never PATCH related_resources, which
  *                         replaces a record's links).
  *
@@ -135,6 +135,8 @@ class SesarPush
 	/**
 	 * @param array $in mode: 'review' (seen{field: value we showed as "will
 	 *                  send"} must match what would be sent now) | 'bulk'
+	 *                  only (optional): send just these fields (Compare with
+	 *                  SESAR; [] = the link back alone)
 	 * @return array {ok, igsn, landing_url, environment, sent[], link_back_added, notes[]}
 	 */
 	public function apply($userpkey, $sampleId, array $in)
@@ -149,6 +151,10 @@ class SesarPush
 		}
 		try {
 			$x = $this->inspect($userpkey, $sampleId);
+			if (isset($in['only']) && is_array($in['only'])) {
+				$x['patch'] = array_intersect_key($x['patch'], array_flip($in['only']));
+				$x['conflicts'] = array_values(array_intersect($x['conflicts'], $in['only']));
+			}
 			if (!empty($x['conflicts'])) {
 				throw new SesarError(409, 'Changed at SESAR since StraboSpot last read it (' . implode(', ', array_map(function ($f) { return self::LABELS[$f]; }, $x['conflicts']))
 					. '). Use Pull from SESAR first, so those edits are not overwritten.', array('pull_first' => $x['conflicts']));
@@ -192,7 +198,7 @@ class SesarPush
 				}
 			}
 
-			$flags = SesarPull::fieldFlags($x['view'], $rec);
+			$flags = $this->pull->fieldFlags($x['view'], $rec);
 			$rrId = null;
 			if ($x['link_back']) {
 				$rrId = $this->addLinkBack($userpkey, $sampleId, $x['reg'], $rec, $notes);
@@ -316,9 +322,10 @@ class SesarPush
 		return $ours;
 	}
 
+	/** Registered here or linked later (Claire 12-16): the SESAR record should name its StraboSpot page. */
 	private function needsLinkBack($reg)
 	{
-		return SesarMint::LINK_BACK && $reg->origin === 'minted' && $reg->related_resource_id === null;
+		return SesarMint::LINK_BACK && $reg->related_resource_id === null;
 	}
 
 	/** Best effort: a failure is a note, never a failed push. @return int|null resource id */

@@ -48,34 +48,25 @@ $is_admin = in_array($userpkey, $admin_pkeys);
 // Query experiment - must be owned by user, parent project is public, or user is admin.
 // e.userpkey is selected for the spine-overlay lookup at render time
 // (samples-app edits flow back via strabosamples.* spine, keyed on owner).
-if ($is_admin) {
-    $row = $db->get_row_prepared("
-        SELECT
-            e.pkey,
-            e.project_pkey,
-            e.userpkey,
-            e.id as experiment_id,
-            e.uuid,
-            e.json,
-            p.name as project_name
-        FROM straboexp.experiment e
-        LEFT JOIN straboexp.project p ON e.project_pkey = p.pkey
-        WHERE e.pkey = $1
-    ", array($experiment_pkey));
-} else {
-    $row = $db->get_row_prepared("
-        SELECT
-            e.pkey,
-            e.project_pkey,
-            e.userpkey,
-            e.id as experiment_id,
-            e.uuid,
-            e.json,
-            p.name as project_name
-        FROM straboexp.experiment e
-        LEFT JOIN straboexp.project p ON e.project_pkey = p.pkey
-        WHERE e.pkey = $1 AND (e.userpkey = $2 OR p.ispublic = true)
-    ", array($experiment_pkey, $userpkey));
+$row = $db->get_row_prepared("
+    SELECT
+        e.pkey,
+        e.project_pkey,
+        e.userpkey,
+        e.id as experiment_id,
+        e.uuid,
+        e.json,
+        p.name as project_name
+    FROM straboexp.experiment e
+    LEFT JOIN straboexp.project p ON e.project_pkey = p.pkey
+    WHERE e.pkey = $1
+", array($experiment_pkey));
+
+// Readable by the project's owner, its collaborators, the members of its research group, site
+// admins, and anyone when the project is public (experimental/lib/exp_access.php)
+require_once(__DIR__ . '/../lib/exp_access.php');
+if (!empty($row->pkey) && !exp_access_may_read($db, $userpkey, 'experiment', (int)$row->pkey, $is_admin)) {
+    $row = null;
 }
 
 if (empty($row->pkey)) {

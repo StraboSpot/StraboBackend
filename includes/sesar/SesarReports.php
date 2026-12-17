@@ -95,7 +95,7 @@ class SesarReports
 			        (SELECT string_agg(DISTINCT l.subsystem, ', ' ORDER BY l.subsystem) FROM strabosamples.sample_subsystem_links l
 			          WHERE l.sample_id = s.id AND l.sample_userpkey = s.userpkey) AS linked,
 			        r.pkey AS reg_pkey, r.igsn AS reg_igsn, r.state AS reg_state, r.origin AS reg_origin, r.access AS reg_access,
-			        r.snapshot::text AS reg_snapshot, r.snapshot_at, r.pushed_at, r.field_flags::text AS field_flags,
+			        r.snapshot::text AS reg_snapshot, r.snapshot_at, r.pushed_at,
 			        r.related_resource_id AS reg_rr, r.sesar_sample_id AS reg_sesar_id
 			   FROM strabosamples.samples s
 			   LEFT JOIN strabosamples.samples p ON p.id = s.parent_sample_id AND p.userpkey = s.parent_userpkey
@@ -139,9 +139,13 @@ class SesarReports
 
 			// Sync state (managed rows only; P1 = sample vs stored copy).
 			$changedHere = '';
-			if ($r->reg_access === 'managed' && $r->reg_state !== null) {
+			$flags = null;
+			if ($r->reg_state !== null) {
 				$v = $this->views->build((string)$r->id, $userpkey, true);   // status check only
-				if ($v !== null) {
+				if ($v !== null && is_array($snap)) {
+					try { $flags = $this->pull->fieldFlags($v, $snap, false); } catch (Throwable $e) { $flags = null; }
+				}
+				if ($v !== null && $r->reg_access === 'managed') {
 					try {
 						$st = $this->push->statusFor($v, (object)array('pkey' => $r->reg_pkey, 'igsn' => $r->reg_igsn, 'state' => $r->reg_state,
 							'origin' => $r->reg_origin, 'access' => $r->reg_access, 'snapshot' => $r->reg_snapshot,
@@ -154,7 +158,6 @@ class SesarReports
 			if ($l !== null && $l['status'] === 'found' && is_array($snap) && is_array($l['record'])) {
 				$changedThere = implode(', ', self::changedFields($snap, $l['record']));
 			}
-			$flags = ($r->field_flags !== null) ? json_decode($r->field_flags, true) : null;
 			$differs = is_array($flags) ? implode(', ', array_map(function ($f) { return (string)$f['label']; }, $flags)) : '';
 
 			$rows[] = array(

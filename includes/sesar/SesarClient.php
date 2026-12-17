@@ -400,6 +400,13 @@ class SesarClient
 		return $this->call('POST', 'related-resources/' . (int)$resourceId . '/link-samples/', $access, array('sample_ids' => $ids), 'json');
 	}
 
+	/** Takes samples off a related resource; the resource itself stays. */
+	public function unlinkSamplesFromResource($access, $resourceId, array $sesarSampleIds)
+	{
+		$ids = array_values(array_map('intval', $sesarSampleIds));
+		return $this->call('POST', 'related-resources/' . (int)$resourceId . '/unlink-samples/', $access, array('sample_ids' => $ids), 'json');
+	}
+
 	/** SESAR DeactivateReasonEnum, verbatim. */
 	const DEACTIVATE_REASONS = array('this was a test sample', 'this sample does not exist', 'duplicate igsn', 'other');
 

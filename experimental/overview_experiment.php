@@ -9,7 +9,7 @@
  *   from - If "mydata", shows a back button to /my_experimental_data
  *
  * Access: Public experiments available to all (including anonymous visitors);
- * private experiments require login + ownership.
+ * private experiments require login as the owner, a collaborator, or a member of the project's research group.
  *
  * @package    StraboSpot Web Site
  * @author     Jason Ash <jasonash@ku.edu>
@@ -52,22 +52,19 @@ if (empty($experiment_uuid)) {
 $is_admin = in_array($userpkey, $admin_pkeys);
 
 // Query experiment by UUID with access control
-if ($is_admin) {
-    $row = $db->get_row_prepared("
-        SELECT e.pkey, e.project_pkey, e.id as experiment_id, e.uuid, e.json,
-               e.userpkey as experiment_owner, p.name as project_name, p.uuid as project_uuid, p.ispublic
-        FROM straboexp.experiment e
-        LEFT JOIN straboexp.project p ON e.project_pkey = p.pkey
-        WHERE e.uuid = $1
-    ", array($experiment_uuid));
-} else {
-    $row = $db->get_row_prepared("
-        SELECT e.pkey, e.project_pkey, e.id as experiment_id, e.uuid, e.json,
-               e.userpkey as experiment_owner, p.name as project_name, p.uuid as project_uuid, p.ispublic
-        FROM straboexp.experiment e
-        LEFT JOIN straboexp.project p ON e.project_pkey = p.pkey
-        WHERE e.uuid = $1 AND (e.userpkey = $2 OR p.ispublic = true)
-    ", array($experiment_uuid, $userpkey));
+$row = $db->get_row_prepared("
+    SELECT e.pkey, e.project_pkey, e.id as experiment_id, e.uuid, e.json,
+           e.userpkey as experiment_owner, p.name as project_name, p.uuid as project_uuid, p.ispublic
+    FROM straboexp.experiment e
+    LEFT JOIN straboexp.project p ON e.project_pkey = p.pkey
+    WHERE e.uuid = $1
+", array($experiment_uuid));
+
+// Readable by the project's owner, its collaborators, the members of its research group, site
+// admins, and anyone when the project is public (experimental/lib/exp_access.php)
+require_once(__DIR__ . '/lib/exp_access.php');
+if (!empty($row->pkey) && !exp_access_may_read($db, $userpkey, 'experiment', (int)$row->pkey, $is_admin)) {
+    $row = null;
 }
 
 if (empty($row->pkey)) {
@@ -167,6 +164,9 @@ include("includes/mheader.php");
                     <h2><?php echo h($title); ?></h2>
                     <?php if ($project_name !== 'N/A') { ?>
                         <p style="color:#6c757d;">Project: <?php echo h($project_name); ?></p>
+                        <?php require_once(__DIR__ . '/lib/ExpProjectCopy.php'); $origin = ExpProjectCopy::origin($db, $row->project_uuid); if ($origin !== '') { ?>
+                            <p style="color:#6c757d;"><?php echo h($origin); ?></p>
+                        <?php } ?>
                     <?php } ?>
                     <?php if (!empty($json_data->experiment->id)) { ?>
                         <p style="color:#6c757d;">ID: <?php echo h($json_data->experiment->id); ?></p>
@@ -211,7 +211,7 @@ include("includes/mheader.php");
                         // Drill-down into the StraboSamples record (login-gated
                         // there; owner keys the composite spine PK).
                         if (!empty($sample->strabo_id)) {
-                            $samplesHref = '/samples/' . (int)$row->experiment_owner . '/' . rawurlencode((string)$sample->strabo_id);
+                            $samplesHref = '/samples/' . experimental_sample_owner($sample, $row->experiment_owner) . '/' . rawurlencode((string)$sample->strabo_id);
                             echo '<tr><td style="width:200px;font-weight:600;color:#6c757d;vertical-align:top;">StraboSamples</td>';
                             echo '<td><a href="' . h($samplesHref) . '">View this sample in StraboSamples</a></td></tr>';
                         }

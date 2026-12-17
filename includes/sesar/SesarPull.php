@@ -45,6 +45,7 @@ require_once __DIR__ . '/SesarClient.php';
 require_once __DIR__ . '/SesarConnection.php';
 require_once __DIR__ . '/SesarMapper.php';
 require_once __DIR__ . '/SesarSampleView.php';
+require_once __DIR__ . '/SesarVocab.php';
 require_once __DIR__ . '/SesarMint.php';
 require_once __DIR__ . '/SesarDeactivate.php';
 
@@ -76,6 +77,9 @@ class SesarPull
 	private $conn;
 	private $views;
 	private $env;
+	private $vocab;
+	private $materials = array();   // asked (0|1) => SesarVocab::materialChildren()
+	private $reuse = null;          // reuse()
 
 	public function __construct($db, SesarClient $client, SesarConnection $conn, SesarSampleView $views, $neodb = null)
 	{
@@ -85,6 +89,7 @@ class SesarPull
 		$this->conn = $conn;
 		$this->views = $views;
 		$this->env = $client->environment();
+		$this->vocab = new SesarVocab($db, $client);
 	}
 
 	// =======================================================================
@@ -117,7 +122,7 @@ class SesarPull
 	{
 		$userpkey = (int)$userpkey;
 		$sampleId = (string)$sampleId;
-		$mode = isset($in['mode']) && in_array($in['mode'], array('review', 'fill', 'overwrite'), true) ? $in['mode'] : 'review';
+		$mode = isset($in['mode']) && in_array($in['mode'], array('review', 'fill', 'overwrite', 'compare'), true) ? $in['mode'] : 'review';
 		$accept = isset($in['accept']) && is_array($in['accept']) ? array_map('strval', $in['accept']) : array();
 		$seen = isset($in['seen']) && is_array($in['seen']) ? $in['seen'] : array();
 
@@ -132,8 +137,10 @@ class SesarPull
 			$skipped = array();
 			foreach ($d['rows'] as $row) {
 				$f = $row['field'];
-				if ($f === 'parent' || !in_array($row['action'], array('fill', 'overwrite'), true)) continue;
-				if ($mode === 'review') {
+				// Compare with SESAR shows every difference, also one only in upper and lower case.
+				$case = $mode === 'compare' && $row['action'] === 'same' && $row['sesar'] !== null && $row['current'] !== $row['sesar'];
+				if ($f === 'parent' || (!$case && !in_array($row['action'], array('fill', 'overwrite'), true))) continue;
+				if ($mode === 'review' || $mode === 'compare') {
 					if (!in_array($f, $accept, true)) continue;
 					// The user approved the value they saw; SESAR may have changed since.
 					// A ticked field without the value the user saw is never applied unseen.
@@ -164,7 +171,7 @@ class SesarPull
 			$parentSet = false;
 			$p = $x['parent'];
 			if ($p !== null && !empty($in['parent']) && in_array($p['action'], array('fill', 'overwrite'), true)
-				&& ($mode === 'review' || $p['action'] === 'fill')) {
+				&& ($mode === 'review' || $mode === 'compare' || $p['action'] === 'fill')) {
 				$r = $svc->setParent($sampleId, $userpkey, $p['id'], $userpkey);
 				if (!empty($r['ok'])) {
 					$parentSet = true;
@@ -566,89 +573,9 @@ class SesarPull
 			throw new SesarError(409, 'Its IGSN field already holds ' . $cur['normalized'] . '.');
 		}
 		if ($reg === null && strcasecmp((string)$cur['normalized'], $igsn) !== 0) {
-			$r = $this->service($userpkey)->updateSample($sampleId, $userpkey, array('igsn' => $igsn));
-			if (empty($r['ok'])) {
-				throw new SesarError(409, 'The IGSN could not be added to the sample (' . (isset($r['error']) ? $r['error'] : 'unknown') . ').');
-			}
+			$this->setIgsn($userpkey, $sampleId, $igsn);
 		}
 		// Nothing accepted = only the link (tracking row + snapshot) is recorded.
-		return $this->apply($userpkey, $sampleId, array('mode' => 'review', 'accept' => array()));
-	}
-
-	/**
-	 * The user's samples whose IGSN field already holds an IGSN from their OWN
-	 * SESAR account but which are not linked here yet: mostly IGSNs StraboField
-	 * registered through its own SESAR connection. The IGSNs page links them
-	 * on its own once the account is connected (Claire 10-26). One SESAR list
-	 * read, and none at all when no sample has an unlinked SESAR IGSN.
-	 * IGSNs another account owns are left alone (Pull links those read-only).
-	 *
-	 * @return array {environment, rows[] {sample_id, name, igsn, state},
-	 *   skipped[] {sample_id, name, igsn, reason}, truncated}
-	 */
-	public function ownMatches($userpkey)
-	{
-		$userpkey = (int)$userpkey;
-		$out = array('environment' => $this->env, 'rows' => array(), 'skipped' => array(), 'truncated' => false);
-		$samples = $this->db->get_results_prepared(
-			"SELECT s.id, s.name, s.igsn FROM strabosamples.samples s
-			  WHERE s.userpkey = $1 AND s.igsn IS NOT NULL AND btrim(s.igsn) <> ''
-			    AND NOT EXISTS (SELECT 1 FROM strabosamples.sesar_registrations r
-			                     WHERE r.sample_id = s.id AND r.sample_userpkey = s.userpkey AND r.environment = $2 AND r.active)
-			  ORDER BY s.id",
-			array($userpkey, $this->env)
-		);
-		$byIgsn = array();
-		foreach ((is_array($samples) ? $samples : array()) as $s) {
-			$c = SesarMapper::classifyIgsn($s->igsn);
-			if ($c['kind'] === 'sesar') $byIgsn[strtoupper($c['normalized'])][] = array('sample_id' => (string)$s->id, 'name' => (string)$s->name, 'igsn' => $c['normalized']);
-		}
-		if (empty($byIgsn)) return $out;
-
-		$acct = $this->accountSamples($userpkey);
-		$out['truncated'] = $acct['truncated'];
-		$linked = array();
-		$regs = $this->db->get_results_prepared(
-			"SELECT upper(igsn) AS igsn FROM strabosamples.sesar_registrations
-			  WHERE sample_userpkey = $1 AND environment = $2 AND active AND igsn IS NOT NULL",
-			array($userpkey, $this->env)
-		);
-		foreach ((is_array($regs) ? $regs : array()) as $r) $linked[(string)$r->igsn] = true;
-
-		foreach ($acct['rows'] as $r) {
-			$k = strtoupper((string)$r['igsn']);
-			if (!isset($byIgsn[$k])) continue;
-			$holders = $byIgsn[$k];
-			if (isset($linked[$k])) {
-				foreach ($holders as $h) $out['skipped'][] = $h + array('reason' => $h['igsn'] . ' is already linked to another of your samples.');
-			} elseif (count($holders) > 1) {
-				foreach ($holders as $h) $out['skipped'][] = $h + array('reason' => count($holders) . ' of your samples hold ' . $h['igsn'] . '. An IGSN can be linked to only one sample; use Pull from SESAR on the right one.');
-			} else {
-				$out['rows'][] = $holders[0] + array('state' => self::recordState($r));
-			}
-		}
-		return $out;
-	}
-
-	/**
-	 * Links one sample whose IGSN field holds an IGSN from the user's own
-	 * SESAR account (ownMatches). SESAR is re-read; nothing in the sample
-	 * changes, only the link (tracking row + snapshot) is recorded.
-	 * @return array apply() result
-	 */
-	public function linkOwn($userpkey, $sampleId)
-	{
-		$userpkey = (int)$userpkey;
-		$sampleId = (string)$sampleId;
-		$v = $this->views->build($sampleId, $userpkey);
-		if ($v === null) throw new SesarError(404, 'This is not one of your samples.');
-		if ($this->activeRegistration($sampleId, $userpkey) !== null) throw new SesarError(409, 'This sample is already linked to a SESAR record.');
-		$cls = SesarMapper::classifyIgsn($v['igsn']);
-		if ($cls['kind'] !== 'sesar') throw new SesarError(400, 'Its IGSN field does not hold a SESAR IGSN.');
-		$igsn = $cls['normalized'];
-		$client = $this->client;
-		$row = $this->conn->withAccess($userpkey, function ($access) use ($client, $igsn) { return $client->findOwnByIgsn($access, $igsn); });
-		if (!is_array($row)) throw new SesarError(404, $igsn . ' is not one of the samples in your SESAR account.');
 		return $this->apply($userpkey, $sampleId, array('mode' => 'review', 'accept' => array()));
 	}
 
@@ -660,7 +587,11 @@ class SesarPull
 	 * Removes this sample's pulled SESAR link. Only 'linked' rows in state
 	 * 'active': a minted IGSN was made from this sample (its SESAR record
 	 * links back here), so it is never moved; the row stays as history.
-	 * @return array {ok, igsn}
+	 * A link to this sample's StraboSpot page that a send added at SESAR is
+	 * taken off the record first, or SESAR would keep naming this sample
+	 * after the IGSN moved to another. When SESAR cannot do that, nothing is
+	 * unlinked here either.
+	 * @return array {ok, igsn, link_back_removed}
 	 */
 	public function unlink($userpkey, $sampleId)
 	{
@@ -676,13 +607,30 @@ class SesarPull
 			if ($reg->origin !== 'linked' || $reg->state !== 'active') {
 				throw new SesarError(409, 'Only a link made by Pull from SESAR can be unlinked. This IGSN was registered from this sample through StraboSpot.');
 			}
+			$removed = false;
+			if ($reg->related_resource_id !== null && $reg->sesar_sample_id !== null) {
+				$client = $this->client;
+				$rr = (int)$reg->related_resource_id;
+				$sid = (int)$reg->sesar_sample_id;
+				try {
+					$this->conn->withAccess($userpkey, function ($access) use ($client, $rr, $sid) {
+						return $client->unlinkSamplesFromResource($access, $rr, array($sid));
+					});
+					$removed = true;
+				} catch (SesarError $e) {
+					if ($e->kind !== 'not_found') {   // not_found: the link is gone at SESAR already
+						throw new SesarError($e->status, 'The link to this StraboSpot sample could not be removed from the SESAR record ('
+							. $e->getMessage() . '), so the sample was not unlinked. Please try again.', $e->errors);
+					}
+				}
+			}
 			$this->db->prepare_query(
 				"UPDATE strabosamples.sesar_registrations
 				    SET state = 'unlinked', active = FALSE, unlinked_at = now(), updated_at = now()
 				  WHERE pkey = $1 AND active",
 				array((int)$reg->pkey)
 			);
-			return array('ok' => true, 'igsn' => (string)$reg->igsn);
+			return array('ok' => true, 'igsn' => (string)$reg->igsn, 'link_back_removed' => $removed);
 		} finally {
 			SesarDb::unlock($this->db, $userpkey, $sampleId);
 		}
@@ -732,24 +680,32 @@ class SesarPull
 			'reg'       => $reg,
 			'record'    => $rec,
 			'can_edit'  => $f['can_edit'],
-			'proposals' => SesarMapper::pullProposals($v, $rec),
+			'proposals' => SesarMapper::pullProposals($v, $rec, $this->materials(true)),
 			'parent'    => $this->parentProposal($userpkey, $v, $rec),
 		);
 	}
 
 	/**
 	 * Field-vs-SESAR differences for a Field-linked sample view against a
-	 * SESAR record (stored as field_flags); null when not Field-linked.
-	 * Push refreshes them after sending.
+	 * SESAR record; null when not Field-linked. Pull and push store them as
+	 * field_flags; the pages work them out again from the stored SESAR record
+	 * ($ask false: no SESAR call), so a fix made in StraboField shows at once.
 	 */
-	public static function fieldFlags(array $v, array $rec)
+	public function fieldFlags(array $v, array $rec, $ask = true)
 	{
 		if (empty($v['field_linked'])) return null;
 		$out = array();
-		foreach (SesarMapper::pullProposals($v, $rec) as $p) {
+		foreach (SesarMapper::pullProposals($v, $rec, $this->materials($ask)) as $p) {
 			if ($p['action'] === 'flag') $out[] = self::proposalRow($p);
 		}
 		return $out;
+	}
+
+	private function materials($ask)
+	{
+		$k = $ask ? 1 : 0;
+		if (!isset($this->materials[$k])) $this->materials[$k] = $this->vocab->materialChildren($ask);
+		return $this->materials[$k];
 	}
 
 	private static function proposalRow(array $p)
@@ -771,6 +727,7 @@ class SesarPull
 		$rows = array();
 		$flags = array();
 		foreach ($x['proposals'] as $p) {
+			if ($p['action'] === 'agree') continue;
 			$row = self::proposalRow($p);
 			if ($p['action'] === 'flag') $flags[] = $row;
 			else $rows[] = $row;
@@ -815,6 +772,7 @@ class SesarPull
 	 */
 	public function fetch($userpkey, $igsn)
 	{
+		if ($this->reuse !== null && strcasecmp((string)$this->reuse['record']['igsn'], (string)$igsn) === 0) return $this->reuse;
 		$client = $this->client;
 		try {
 			$rec = $this->conn->withAccess($userpkey, function ($access) use ($client, $igsn) { return $client->getSample($access, $igsn); });
@@ -845,6 +803,24 @@ class SesarPull
 		}
 		$canEdit = isset($rec['can_edit']) && ($rec['can_edit'] === true || $rec['can_edit'] === 'true' || $rec['can_edit'] === 1);
 		return array('record' => $rec, 'can_edit' => $canEdit);
+	}
+
+	/**
+	 * Use this fetch() answer for its IGSN instead of reading SESAR again,
+	 * until reuse(null). For one request that links and sends one sample.
+	 */
+	public function reuse($fetched)
+	{
+		$this->reuse = $fetched;
+	}
+
+	/** Writes an IGSN into a sample (its history keeps the old text). */
+	public function setIgsn($userpkey, $sampleId, $igsn)
+	{
+		$r = $this->service($userpkey)->updateSample($sampleId, (int)$userpkey, array('igsn' => $igsn));
+		if (empty($r['ok'])) {
+			throw new SesarError(409, 'The IGSN could not be added to the sample (' . (isset($r['error']) ? $r['error'] : 'unknown') . ').');
+		}
 	}
 
 	/**
@@ -947,7 +923,7 @@ class SesarPull
 	private function activeRegistration($sampleId, $userpkey)
 	{
 		return $this->db->get_row_prepared(
-			"SELECT pkey, igsn, state, origin FROM strabosamples.sesar_registrations
+			"SELECT pkey, igsn, state, origin, related_resource_id, sesar_sample_id FROM strabosamples.sesar_registrations
 			  WHERE sample_id = $1 AND sample_userpkey = $2 AND environment = $3 AND active",
 			array((string)$sampleId, (int)$userpkey, $this->env)
 		);

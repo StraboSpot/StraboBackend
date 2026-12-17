@@ -70,7 +70,7 @@ class FakeOrcid implements SesarTransport
 	{
 		$this->calls++;
 		if ($this->status !== 200) return array($this->status, json_encode(array('error' => 'invalid_grant')));
-		$c = array_merge(array('iss' => 'https://orcid.org', 'aud' => SesarAccess::orcidClientId(), 'sub' => '0000-0000-0000-0042',
+		$c = array_merge(array('iss' => SesarAccess::orcidBase(), 'aud' => SesarAccess::orcidClientId(), 'sub' => '0000-0000-0000-0042',
 			'exp' => time() + 86400, 'iat' => time()), $this->claims);
 		$jwt = 'eyJhbGciOiJSUzI1NiJ9.' . rtrim(strtr(base64_encode(json_encode($c)), '+/', '-_'), '=') . '.sig';
 		return array(200, json_encode(array('access_token' => 'a', 'id_token' => $jwt, 'orcid' => $c['sub'], 'name' => 'Test Person')));
@@ -94,6 +94,12 @@ check('authorize URL uses the web client, openid, exact redirect, state',
 	&& strpos(SesarOrcid::authorizeUrl($st), 'scope=openid') !== false
 	&& strpos(SesarOrcid::authorizeUrl($st), 'redirect_uri=' . urlencode('https://strabospot.org/sesar_orcid_callback.php')) !== false
 	&& strpos(SesarOrcid::authorizeUrl($st), 'state=' . $st) !== false);
+$wasEnv = SesarAccess::environment();
+SesarAccess::setEnvironmentForTests('production');
+check('production SESAR signs in at orcid.org', strpos(SesarOrcid::authorizeUrl('x'), 'https://orcid.org/oauth/authorize?') === 0);
+SesarAccess::setEnvironmentForTests('sandbox');
+check('sandbox SESAR signs in at sandbox.orcid.org', strpos(SesarOrcid::authorizeUrl('x'), 'https://sandbox.orcid.org/oauth/authorize?') === 0);
+SesarAccess::setEnvironmentForTests($wasEnv);
 check('state accepted once', SesarOrcid::consumeState($st) === true);
 check('state is single-use', SesarOrcid::consumeState($st) === false);
 $st = SesarOrcid::newState();
@@ -134,6 +140,7 @@ check('links point at the sandbox app', $s['links']['developer_settings'] === 'h
 
 $s = $ob->acceptOrcid($A, $ident('tok-A', '0000-0000-0000-00A1'));
 check('ORCID unknown to SESAR -> no_account, can check again', $s['step'] === 'no_account' && $s['can_check'] === true && $s['orcid'] === '0000-0000-0000-00A1', $s);
+check('... never connected before: the page asks to create the account', $s['connected_before'] === false, $s);
 $row = $db->get_row_prepared("SELECT * FROM strabosamples.sesar_onboarding WHERE userpkey = $1", array($A));
 check('ORCID id_token stored encrypted', strpos($row->id_token_enc, 'v1:') === 0 && strpos($row->id_token_enc, 'tok-A') === false);
 check('request_access refused before SESAR says permission is missing',
@@ -256,6 +263,14 @@ $s = $ob->acceptOrcid($D, $ident('tok-D', '0000-0000-0000-00D1'));
 check('the disconnected holder itself can connect again', $s['step'] === 'connected', $s);
 check('ORCID sign-in always asks to sign in (prompt=login)', strpos(SesarOrcid::authorizeUrl('s'), 'prompt=login') !== false);
 
+// SESAR stops accepting an account that was connected (12-16: Jason's sandbox account lost its API access).
+$db->prepare_query("INSERT INTO strabosamples.sesar_connections (userpkey, environment, connection_name, orcid, status) VALUES ($1, $2, 'x', '0000-0000-0000-0LST', 'disconnected')
+	ON CONFLICT (userpkey, environment) DO UPDATE SET orcid = EXCLUDED.orcid, status = 'disconnected', refresh_token_enc = NULL", array($A, $client->environment()));
+$s = $ob->acceptOrcid($A, $ident('tok-refused', '0000-0000-0000-0LST'));
+check('refused, but connected before: connected_before says so', $s['step'] === 'no_account' && $s['connected_before'] === true, $s);
+$s = $ob->acceptOrcid($A, $ident('tok-refused2', '0000-0000-0000-0NEW'));
+check('another ORCID iD that was never connected: not connected_before', $s['step'] === 'no_account' && $s['connected_before'] === false, $s);
+
 // ===========================================================================
 section('HTTP: pages + endpoint (forged sessions, no SESAR/ORCID calls)');
 function forgeSession($pkey) {
@@ -307,10 +322,10 @@ if (!SesarAccess::devCodePaste()) {
 }
 
 $r = http('GET', '/sesar_orcid_start.php', $pilot);
-check('popup start: 302 to ORCID with web client + state', $r['status'] === 302 && strpos($r['location'], 'https://orcid.org/oauth/authorize?') === 0
+check('popup start: 302 to ORCID with web client + state', $r['status'] === 302 && strpos($r['location'], SesarAccess::orcidBase() . '/oauth/authorize?') === 0
 	&& strpos($r['location'], 'client_id=' . urlencode(SesarAccess::orcidClientId())) !== false && preg_match('/state=[0-9a-f]{32}/', $r['location']), $r['location']);
 $r = http('GET', '/sesar_orcid_start.php', $other);
-check('popup start: any logged-in user -> 302 to ORCID', $r['status'] === 302 && strpos($r['location'], 'https://orcid.org/oauth/authorize?') === 0);
+check('popup start: any logged-in user -> 302 to ORCID', $r['status'] === 302 && strpos($r['location'], SesarAccess::orcidBase() . '/oauth/authorize?') === 0);
 $r = http('GET', '/sesar_orcid_callback.php?code=abc&state=forged', $pilot);
 check('callback: forged state -> 400, nothing exchanged', $r['status'] === 400 && strpos($r['body'], 'expired or was already used') !== false);
 $r = http('GET', '/sesar_orcid_callback.php?error=access_denied&state=x', $pilot);

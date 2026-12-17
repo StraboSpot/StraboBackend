@@ -12,7 +12,7 @@
  *              sesar_mint.php refusals over HTTP (forged sessions).
  *
  *              Unit part talks ONLY to FakeSesar; the HTTP part makes no
- *              SESAR call. Fixture users 94730-94732, samples "sesarmint-*".
+ *              SESAR call. Fixture users 94830-94832, samples "sesarmint-*".
  *
  *              Run inside the container:
  *                docker exec strabo-php php /srv/app/www/tests/sesar/smoke_test_sesar_mint.php
@@ -30,7 +30,7 @@ require_once 'includes/sesar/SesarMint.php';
 require_once 'searchdb/sync/StraboSearchSync.php';
 require_once __DIR__ . '/FakeSesar.php';
 
-$U = array(94730, 94731, 94732);
+$U = array(94830, 94831, 94832);
 $STATE = '/tmp/fake_sesar_mint.json';
 $KEY = random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
 $sessionFiles = array();

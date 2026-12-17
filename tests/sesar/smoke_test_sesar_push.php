@@ -284,7 +284,33 @@ check('link back added: resource for the page URL, linked by SESAR sample id, id
 	$res['link_back_added'] === true && $rr !== null && strpos($rr['uri'], '/samples/' . $A . '/sesarpush-nl') !== false
 	&& ($rr['_samples'] ?? null) === array((int)$r->sesar_sample_id) && count(patches('10.58052/IEFAK0106')) === 0, array($res, $rr));
 check('status: link back no longer missing', $push->status($A, 'sesarpush-nl')['link_back'] === false);
-check('a linked (pulled) row never gets a link back', $push->status($A, 'sesarpush-l')['link_back'] === false);
+
+// ===========================================================================
+section('link back on a linked (pulled) IGSN, and unlinking it again');
+$fake->seedSample('10.58052/IEFAK0120', array_merge($base, array('name' => 'Wrong copy', 'general_material_type' => 'Granite')));
+mk('sesarpush-copy1', $A, array('name' => 'Wrong copy', 'igsn' => '10.58052/IEFAK0120'));
+mk('sesarpush-copy2', $A, array('name' => 'Wrong copy', 'igsn' => '10.58052/IEFAK0120'));
+$pull->apply($A, 'sesarpush-copy1', array('mode' => 'overwrite'));
+check('status: link back missing on a pulled IGSN', $push->status($A, 'sesarpush-copy1')['link_back'] === true);
+$res = $push->apply($A, 'sesarpush-copy1', array('mode' => 'bulk'));
+$r = reg('sesarpush-copy1', $A);
+$rr1 = (string)$r->related_resource_id;
+$on = function ($rr) use ($fake) { return $fake->state()['related'][$rr]['_samples'] ?? array(); };
+check('a send adds it', $res['link_back_added'] === true && $on($rr1) === array((int)$r->sesar_sample_id), $res);
+$fake->set('fail_next', array('unlink-samples/' => 500));
+$e = null;
+try { $pull->unlink($A, 'sesarpush-copy1'); } catch (SesarError $x) { $e = $x; }
+check('SESAR cannot take it off: nothing is unlinked here either', $e !== null && reg('sesarpush-copy1', $A) !== null && count($on($rr1)) === 1, $e ? $e->getMessage() : '');
+$res = $pull->unlink($A, 'sesarpush-copy1');
+check('unlink takes the link to the wrong copy off the SESAR record', $res['link_back_removed'] === true && $on($rr1) === array() && reg('sesarpush-copy1', $A) === null, $res);
+$pull->apply($A, 'sesarpush-copy2', array('mode' => 'fill'));
+$push->apply($A, 'sesarpush-copy2', array('mode' => 'bulk'));
+$r = reg('sesarpush-copy2', $A);
+check('the right copy then gets its own link', $r->related_resource_id !== null && (string)$r->related_resource_id !== $rr1 && count($on((string)$r->related_resource_id)) === 1);
+$pull->unlink($A, 'sesarpush-copy2');
+$pull->apply($A, 'sesarpush-copy1', array('mode' => 'fill'));
+$res = $push->apply($A, 'sesarpush-copy1', array('mode' => 'bulk'));
+check('linked again later: the first resource is used again', $res['link_back_added'] === true && (string)reg('sesarpush-copy1', $A)->related_resource_id === $rr1 && count($on($rr1)) === 1, $res);
 
 // ===========================================================================
 section('refusals');

@@ -10,7 +10,7 @@
  *
  *              SesarBatch.open({ samples: [{id, name}], appBase, connected })
  *              SesarBatch.find({ onDone })
- *                  "Find my batch IGSNs" (B2 + B3): SESAR samples whose
+ *                  "Get IGSNs from my batch upload" (B2 + B3): SESAR samples whose
  *                  Other Name(s) name one of the user's samples. Registered
  *                  ones ticked, drafts / pending review listed unticked.
  *                  One /sesar_pull.php batch_link call per ticked row.
@@ -88,7 +88,7 @@
     }
 
     // ------------------------------------------------------------------
-    // Find my batch IGSNs
+    // Get IGSNs from my batch upload
     // ------------------------------------------------------------------
     var STATE_TAG = { draft: 'Draft at SESAR', pending: 'Waiting for curator review' };
 
@@ -96,7 +96,7 @@
 
     function find(opts) {
         st = { mode: 'find', opts: opts || {}, busy: 'load', rows: null, error: null, results: {}, changed: false, stop: false };
-        dlg.show('Find my batch IGSNs');
+        dlg.show('Get IGSNs from my batch upload');
         renderFind();
         postPull({ action: 'batch_matches' }).then(function (j) {
             if (!st) return;
@@ -108,11 +108,12 @@
     }
 
     function renderFind() {
-        var h = '<p>SESAR samples whose Other Name(s) name one of your StraboSpot samples, as the SESAR batch file writes them. '
-            + 'Select the ones to link: each IGSN is added to its sample and linked, and nothing else in the sample changes.</p>';
+        var h = '<p>For samples you uploaded to SESAR with a <strong>SESAR batch file made on this page</strong>: this brings back the IGSNs SESAR gave them. '
+            + 'It does not compare IGSNs or names. If a sample already has its IGSN, close this and use <strong>Compare with SESAR</strong> instead.</p>'
+            + (st.rows && st.rows.length ? '<p>Select the ones to link: each IGSN is added to its sample and linked, and nothing else in the sample changes.</p>' : '');
         if (st.error) h += '<div class="sm-msg err">' + esc(st.error) + '</div>';
         if (st.busy === 'load') h += '<p class="sm-muted">Reading your SESAR account...</p>';
-        if (st.rows && !st.rows.length) h += '<div class="sm-msg">No SESAR samples in your account name a StraboSpot sample that is not linked yet.</div>';
+        if (st.rows && !st.rows.length) h += '<div class="sm-msg">No batch uploads are waiting to be linked. This says nothing about samples that already have an IGSN.</div>';
         if (st.truncated) h += '<div class="sm-msg sb-warn">Your SESAR account is very large; only part of it was read.</div>';
         if (st.rows && st.rows.length) {
             h += '<table class="sm-table"><tbody>' + st.rows.map(function (r, i) {
@@ -203,8 +204,8 @@
             + '<p><strong>Getting the IGSNs back.</strong> Each sample carries "StraboSpot" and its StraboSpot id in SESAR\'s Other Name(s) column. '
             + 'Once the upload finishes at SESAR, ';
         h += st.opts.connected
-            ? 'use <strong>Find my batch IGSNs</strong> on this page to add each IGSN to its sample.</p>'
-            : 'connect your SESAR account on this page and use <strong>Find my batch IGSNs</strong>. Without a connection, add the IGSNs with a spreadsheet import on '
+            ? 'use <strong>Get IGSNs from my batch upload</strong> on this page to add each IGSN to its sample.</p>'
+            : 'connect your SESAR account on this page and use <strong>Get IGSNs from my batch upload</strong>. Without a connection, add the IGSNs with a spreadsheet import on '
               + '<a href="/my_samples.php">My Samples</a>: put each sample\'s StraboSpot id (with or without "StraboSpot") in the strabo_internal_id column and its IGSN in the igsn column.</p>';
         return h;
     }

@@ -153,7 +153,7 @@ const hasData = (section) => {
 
   switch (section) {
     case 'sample':
-      return hasMeaningfulData(props.experimentData.sample, ['strabo_id'])
+      return hasMeaningfulData(props.experimentData.sample, ['strabo_id', 'strabo_owner'])
     case 'facilityApparatus':
       return !!(
         (props.experimentData.facility && Object.keys(props.experimentData.facility).length > 0) ||

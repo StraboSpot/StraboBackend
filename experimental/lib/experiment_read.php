@@ -13,9 +13,11 @@
  *              and get_project.php (StraboSamples edits overlaid on the
  *              sample), minus the website's edit / delete flags.
  *
- *              Readable: the caller's own, a public project's, or one holding
- *              a sample the caller can reach through StraboSamples (sample or
- *              Field project collaboration; samplesdb/lib/linked_reach.php).
+ *              Readable: the caller's own, one shared with the caller
+ *              (collaborator or research group, exp_access.php), a public project's, or one
+ *              holding a sample the caller can reach through StraboSamples
+ *              (sample or Field project collaboration;
+ *              samplesdb/lib/linked_reach.php).
  *              A project read by that last route lists only the experiments
  *              the caller may read.
  *
@@ -27,6 +29,7 @@
 if (!function_exists('exp_read_experiment')) {
 
 require_once __DIR__ . '/sample_overlay.php';
+require_once __DIR__ . '/exp_access.php';
 require_once __DIR__ . '/../../samplesdb/lib/linked_reach.php';
 
 /**
@@ -41,13 +44,14 @@ function exp_read_experiment($db, $neodb, $callerPkey, $experimentPkey) {
                to_char(e.modified_timestamp AT TIME ZONE 'UTC', 'Mon DD, YYYY HH24:MI') AS modified_date,
                EXTRACT(EPOCH FROM e.created_timestamp)::integer AS created_timestamp,
                EXTRACT(EPOCH FROM e.modified_timestamp)::integer AS modified_timestamp,
-               p.name AS project_name, p.ispublic AS project_is_public
+               p.name AS project_name, p.ispublic AS project_is_public, p.uuid AS project_uuid
           FROM straboexp.experiment e
      LEFT JOIN straboexp.project p ON e.project_pkey = p.pkey
          WHERE e.pkey = $1", array($experimentPkey));
     if (!$row || empty($row->pkey)) return null;
     $public = ($row->project_is_public === 't' || $row->project_is_public === true);
-    if (!_exp_read_allowed($db, $neodb, (int)$callerPkey, (int)$row->userpkey, $public, (int)$row->pkey)) return null;
+    if (!_exp_read_allowed($db, $neodb, (int)$callerPkey, (int)$row->userpkey, $public, (int)$row->pkey)
+            && !_exp_read_in_group($db, (int)$callerPkey, (int)$row->userpkey, $row->project_uuid, $public)) return null;
 
     $e = new stdClass();
     $e->pkey = (int)$row->pkey;
@@ -89,7 +93,8 @@ function exp_read_project($db, $neodb, $callerPkey, $projectPkey) {
     if (!$row || empty($row->pkey)) return null;
     $owner = (int)$row->userpkey;
     $public = ($row->ispublic === 't' || $row->ispublic === true);
-    $whole = ($owner === (int)$callerPkey) || $public;
+    $whole = ($owner === (int)$callerPkey) || $public
+        || _exp_read_in_group($db, (int)$callerPkey, $owner, $row->uuid, $public);
 
     $expRows = $db->get_results_prepared("
         SELECT e.pkey, e.userpkey, e.uuid, e.id AS experiment_id, e.json,
@@ -170,6 +175,13 @@ function exp_read_my_projects($db, $callerPkey) {
         $out[] = $p;
     }
     return $out;
+}
+
+/** @internal Does the caller reach the project through a research group? */
+function _exp_read_in_group($db, $caller, $owner, $projectUuid, $public) {
+    $a = exp_access_for_project_row($db, $caller, (object)array(
+        'userpkey' => $owner, 'uuid' => $projectUuid, 'ispublic' => $public));
+    return $a['role'] !== null;
 }
 
 function _exp_read_allowed($db, $neodb, $caller, $owner, $public, $experimentPkey) {

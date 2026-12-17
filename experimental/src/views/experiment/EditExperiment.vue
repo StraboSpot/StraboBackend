@@ -36,6 +36,25 @@
         </button>
       </div>
 
+      <!-- Other people in this experiment -->
+      <div v-if="gone || others.length > 0 || changedUnderMe.length > 0" class="max-w-3xl mx-auto px-4 mb-4">
+        <div v-if="gone" class="collab-note collab-warn" role="alert">
+          This experiment is no longer available to you: it or its project was deleted, an earlier version of the
+          project was restored, or your access changed. Download your version to keep what you entered.
+        </div>
+        <div v-if="!gone && others.length > 0" class="collab-note" role="status">
+          <span v-for="(o, i) in others" :key="o.name">{{ i > 0 ? (i === others.length - 1 ? ' and ' : ', ') : '' }}<strong>{{ o.name }}</strong></span>
+          {{ others.length === 1 ? 'is' : 'are' }} also editing this experiment
+          ({{ others.length === 1 ? openedText(others[0].minutes) : 'open now' }}).
+          Each section is saved on its own, so you can work in different sections at the same time.
+        </div>
+        <div v-for="c in changedUnderMe" :key="c.section" class="collab-note collab-warn" role="alert">
+          <strong>{{ c.name || 'Someone else' }}</strong> saved <strong>{{ c.label }}</strong>{{ c.at ? ' (' + c.at + ' UTC)' : '' }}
+          after you opened it, and you have changed that section too. Your version of it will not be saved over theirs.
+          Download your version to keep it, then open the experiment again and enter your changes there.
+        </div>
+      </div>
+
       <!-- Centered Header -->
       <div class="text-center mb-6">
         <h1 class="page-title">Edit Experiment</h1>
@@ -133,7 +152,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, provide } from 'vue'
 import { useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useToast } from 'primevue/usetoast'
 import InputText from 'primevue/inputtext'
@@ -178,11 +197,41 @@ const experimentData = ref({
   data: {}
 })
 
-// Unsaved-changes tracking: baseline set after load, refreshed after save
-const serializeState = () => JSON.stringify({
-  experiment_id: experimentId.value,
-  data: experimentData.value
-})
+// The experiment is saved by section: only the sections this person changed
+// are sent, each with the token it had when the page loaded it, so two people
+// in different sections never get in each other's way (lib/exp_sections.php).
+const SECTIONS = ['facility_apparatus', 'daq', 'sample', 'setup', 'protocol', 'data']
+// The section a form of this page belongs to
+const SECTION_OF_FORM = { facilityApparatus: 'facility_apparatus', daq: 'daq', sample: 'sample', experiment: 'setup', protocol: 'protocol', data: 'data' }
+const sectionValue = (section) => {
+  const d = experimentData.value
+  if (section === 'facility_apparatus') return { facility: d.facility || {}, apparatus: d.apparatus || {} }
+  if (section === 'setup') {
+    // The experiment's ID lives here (kept in step with the field on this page)
+    const { protocol, ...setup } = d.experiment || {}
+    return setup
+  }
+  if (section === 'protocol') return d.experiment?.protocol || []
+  return d[section] || {}
+}
+// What each section looked like when it was loaded or last saved
+const sectionBaseline = ref({})
+const sectionTokens = ref({})
+const setBaseline = (sections = SECTIONS) => {
+  const next = { ...sectionBaseline.value }
+  sections.forEach(s => { next[s] = JSON.stringify(sectionValue(s)) })
+  sectionBaseline.value = next
+}
+const dirtySections = () => SECTIONS.filter(s =>
+  sectionBaseline.value[s] !== undefined && JSON.stringify(sectionValue(s)) !== sectionBaseline.value[s])
+
+// Unsaved-changes tracking: the changed sections (none = clean). The baseline
+// is set after load and after a save.
+const serializeState = () => {
+  const changed = {}
+  dirtySections().forEach(s => { changed[s] = JSON.stringify(sectionValue(s)) })
+  return JSON.stringify(changed)
+}
 const { isDirty, markSaved, suppressGuards } = useUnsavedChanges(serializeState)
 const showLeaveDialog = ref(false)
 let pendingRoute = null
@@ -227,6 +276,12 @@ const handleDownload = () => {
   showDownloadModal.value = true
 }
 
+// Sent back with the save, so a save over someone else's newer save is refused
+const saveToken = ref('')
+// Which project this is, for the sample picker (SampleForm.vue)
+const sampleProject = ref(null)
+provide('sampleProject', sampleProject)
+
 onMounted(async () => {
   if (!props.e) {
     error.value = 'Experiment ID is required'
@@ -246,6 +301,13 @@ onMounted(async () => {
     experimentId.value = experiment.experiment_id || ''
     experimentUuid.value = experiment.uuid || ''
     projectName.value = experiment.project_name || ''
+    saveToken.value = experiment.save_token || ''
+    sectionTokens.value = experiment.section_tokens || {}
+    sampleProject.value = {
+      project: experiment.project_pkey,
+      owner: experiment.owner_pkey,
+      ownerName: experiment.is_owner === false ? (experiment.project_owner_name || 'someone else') : ''
+    }
 
     // Load LAPS data
     if (experiment.data) {
@@ -267,8 +329,122 @@ onMounted(async () => {
 
   // Let the experimentId → experiment.id sync watcher settle, then baseline
   await nextTick()
+  setBaseline()
   markSaved()
+
+  if (!error.value) {
+    checkEditing()
+    editingTimer = setInterval(checkEditing, 30000)
+    window.addEventListener('pagehide', leaveEditing)
+  }
 })
+
+// ===== Other people in this experiment =====
+
+// Who else has it open for editing now: [{ name, minutes }]
+const others = ref([])
+// Sections someone else saved that this person has changed too: [{ section, label, name, at }]
+const changedUnderMe = ref([])
+// The experiment is gone, or no longer this person's to change
+const gone = ref(false)
+let editingTimer = null
+let checking = false
+
+const openedText = (minutes) => {
+  if (minutes < 1) return 'opened just now'
+  if (minutes < 60) return `opened ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ago`
+  const hours = Math.floor(minutes / 60)
+  return `opened ${hours} ${hours === 1 ? 'hour' : 'hours'} ago`
+}
+
+const leaveEditing = () => {
+  if (editingTimer) {
+    clearInterval(editingTimer)
+    editingTimer = null
+  }
+  window.removeEventListener('pagehide', leaveEditing)
+  if (!gone.value && props.e) experimentService.editingGone(props.e)
+}
+onBeforeUnmount(leaveEditing)
+
+// Every half minute: say "still here", and take in what others saved. A
+// section they saved that is untouched here is shown as they saved it; one
+// that was changed here too is named in a warning, and left alone.
+const checkEditing = async () => {
+  if (checking || saving.value || gone.value) return
+  checking = true
+  try {
+    const state = await experimentService.editing(props.e)
+    if (state === null) {
+      gone.value = true
+      others.value = []
+      leaveEditing()
+      return
+    }
+    others.value = state.others || []
+
+    const serverTokens = state.section_tokens || {}
+    const moved = SECTIONS.filter(s => serverTokens[s] && serverTokens[s] !== sectionTokens.value[s])
+    if (moved.length === 0 || saving.value) return
+
+    const dirty = dirtySections()
+    const openHere = activeSection.value ? SECTION_OF_FORM[activeSection.value] : null
+    const mine = moved.filter(s => dirty.includes(s))
+    // An untouched section whose form is open waits for the next round
+    const take = moved.filter(s => !dirty.includes(s) && s !== openHere)
+
+    changedUnderMe.value = mine.map(s => ({
+      section: s,
+      label: state.section_saved?.[s]?.label || s,
+      name: state.section_saved?.[s]?.name || '',
+      at: state.section_saved?.[s]?.at || ''
+    }))
+
+    if (take.length > 0) {
+      const fresh = await experimentService.get(props.e)
+      if (saving.value) return
+      const data = fresh.data || {}
+      // Taken only if still untouched now
+      const stillClean = take.filter(s => !dirtySections().includes(s) && s !== (activeSection.value ? SECTION_OF_FORM[activeSection.value] : null))
+      stillClean.forEach(s => {
+        if (s === 'facility_apparatus') {
+          experimentData.value.facility = data.facility || {}
+          experimentData.value.apparatus = data.apparatus || {}
+        } else if (s === 'setup') {
+          const { protocol, ...setup } = data.experiment || {}
+          const keptProtocol = experimentData.value.experiment?.protocol
+          experimentData.value.experiment = keptProtocol !== undefined ? { ...setup, protocol: keptProtocol } : setup
+          experimentId.value = fresh.experiment_id || ''
+          experimentData.value.experiment.id = experimentId.value
+        } else if (s === 'protocol') {
+          if (!experimentData.value.experiment) experimentData.value.experiment = {}
+          experimentData.value.experiment.protocol = data.experiment?.protocol || []
+        } else {
+          experimentData.value[s] = data[s] || {}
+        }
+      })
+      await nextTick()
+      setBaseline(stillClean)
+      const tokens = { ...sectionTokens.value }
+      stillClean.forEach(s => { tokens[s] = (fresh.section_tokens || {})[s] })
+      sectionTokens.value = tokens
+      if (stillClean.length > 0) {
+        const names = [...new Set(stillClean.map(s => state.section_saved?.[s]?.name).filter(Boolean))]
+        toast.add({
+          severity: 'info',
+          summary: 'Updated',
+          detail: `${names.length > 0 ? names.join(' and ') : 'Someone else'} saved ${stillClean.map(s => state.section_saved?.[s]?.label || s).join(', ')}. This page now shows it.`,
+          life: 6000
+        })
+      }
+    }
+  } catch (err) {
+    // A missed round is not worth a message; the next one tries again
+    console.error('Failed to check who is editing:', err)
+  } finally {
+    checking = false
+  }
+}
 
 // Guard in-app navigation away from unsaved changes (browser/tab close and
 // full-page links are covered by the composable's beforeunload handler)
@@ -408,10 +584,39 @@ const handleSave = async () => {
   saving.value = true
 
   try {
-    await experimentService.update(props.e, {
-      experiment_id: experimentId.value,
-      data: experimentData.value
+    // Only the sections that were changed here
+    const changed = dirtySections()
+    const sections = {}
+    const tokens = {}
+    changed.forEach(s => {
+      sections[s] = sectionValue(s)
+      if (sectionTokens.value[s]) tokens[s] = sectionTokens.value[s]
     })
+    const result = await experimentService.update(props.e, {
+      experiment_id: experimentId.value,
+      sections,
+      section_tokens: tokens
+    })
+
+    // What was saved is the new starting point for those sections
+    const saved = result.saved || []
+    setBaseline(saved)
+    const next = { ...sectionTokens.value }
+    saved.forEach(s => { next[s] = (result.section_tokens || {})[s] })
+    sectionTokens.value = next
+    if (result.save_token) saveToken.value = result.save_token
+
+    if (result.partial) {
+      // Some sections were saved, some were changed by someone else first:
+      // stay here, with what was not saved still on the page
+      toast.add({
+        severity: 'warn',
+        summary: 'Partly Saved',
+        detail: result.message
+      })
+      saving.value = false
+      return
+    }
 
     // Saved — disarm the unsaved-changes guards before the redirect
     markSaved()
@@ -431,12 +636,26 @@ const handleSave = async () => {
     }, 1500)
   } catch (err) {
     console.error('Failed to save experiment:', err)
-    toast.add({
-      severity: 'error',
-      summary: 'Error',
-      detail: 'Failed to save experiment. Please try again.',
-      life: 5000
-    })
+    if (err.refused) {
+      // Someone else saved first, or this is not mine to change: the
+      // message says what to do, and stays until it is closed
+      toast.add({
+        severity: 'error',
+        summary: err.conflict ? 'Not Saved: Someone Else Saved First' : (err.deleted ? 'Not Saved: Experiment Deleted' : 'Not Saved'),
+        detail: err.message
+      })
+      if (err.deleted || err.gone) {
+        gone.value = true
+        leaveEditing()
+      }
+    } else {
+      toast.add({
+        severity: 'error',
+        summary: 'Error',
+        detail: 'Failed to save experiment. Please try again.',
+        life: 5000
+      })
+    }
     saving.value = false
   }
 }
@@ -596,6 +815,20 @@ defineExpose({
 .download-btn:hover {
   background-color: var(--strabo-bg-secondary);
   color: var(--strabo-text-primary);
+}
+
+.collab-note {
+  background-color: var(--strabo-bg-secondary, #2d2d2d);
+  border: 1px solid var(--strabo-border, #424242);
+  border-left: 4px solid #60a5fa;
+  border-radius: 0.375rem;
+  padding: 0.75rem 1rem;
+  margin-bottom: 0.5rem;
+  line-height: 1.5;
+}
+
+.collab-warn {
+  border-left-color: #f59e0b;
 }
 
 .page-title {

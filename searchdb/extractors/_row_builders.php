@@ -1237,6 +1237,8 @@ function samplesMicroSql($whereExtra) {
  * straboexp.project.uuid; project_userpkey = reference_userpkey (the
  * experiment owner — matching the Exp extractor's convention). Subsystem
  * value translated 'experimental' → 'exp' at emit time.
+ * A link from someone else's project (a sample used in a research group) is
+ * left out: that project's visibility does not decide about the sample.
  */
 function samplesExpSql($whereExtra) {
 	$cols = samplesSpineCols();
@@ -1250,7 +1252,7 @@ function samplesExpSql($whereExtra) {
 	FROM strabosamples.samples s
 	JOIN strabosamples.sample_subsystem_links l
 	  ON l.sample_id = s.id AND l.sample_userpkey = s.userpkey
-	 AND l.subsystem = 'experimental'
+	 AND l.subsystem = 'experimental' AND l.reference_userpkey = l.sample_userpkey
 	JOIN straboexp.project p
 	  ON p.uuid = l.reference_metadata->>'project_uuid'
 	WHERE TRUE $whereExtra

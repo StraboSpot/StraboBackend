@@ -112,6 +112,34 @@ class SesarVocab
 	}
 
 	/**
+	 * SESAR's material tree for SesarMapper::materialsFit: every label =>
+	 * the labels directly under it, all in lower case.
+	 *
+	 * @param bool $ask false = use the stored copy whatever its age and never
+	 *                  call SESAR (page loads); empty when there is none
+	 */
+	public function materialChildren($ask = true)
+	{
+		if ($ask) {
+			try { $terms = $this->terms(self::MATERIAL_TYPES); } catch (SesarError $e) { $terms = array(); }
+		} else {
+			$data = $this->db->get_var_prepared("SELECT data FROM strabosamples.sesar_vocab_cache WHERE environment = $1 AND vocab = $2",
+				array($this->client->environment(), self::MATERIAL_TYPES));
+			$terms = $data !== null ? json_decode($data, true) : array();
+		}
+		$out = array();
+		foreach ((is_array($terms) ? $terms : array()) as $t) {
+			if (!is_array($t) || !isset($t['label'])) continue;
+			$label = mb_strtolower(trim((string)$t['label']));
+			if (!isset($out[$label])) $out[$label] = array();
+			foreach ((isset($t['parent_material_types']) && is_array($t['parent_material_types']) ? $t['parent_material_types'] : array()) as $p) {
+				if (is_string($p)) $out[mb_strtolower(trim($p))][] = $label;
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * Object types grouped for the D2 dropdown: [group label => [leaf labels]].
 	 * Top-level terms with no children form their own group.
 	 */
