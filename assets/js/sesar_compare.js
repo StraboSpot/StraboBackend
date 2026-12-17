@@ -202,9 +202,19 @@
             }).join('');
     }
 
+    /** Accounts for every chosen sample: copies share one entry below, so fewer show up than were chosen (Jason 12-17). */
+    function chosenLine() {
+        var mine = st.scan.rows.filter(function (r) { return st.ids.indexOf(r.sample_id) >= 0; }), n = st.ids.length, seen = {};
+        mine.forEach(function (r) { seen[r.igsn.toUpperCase()] = true; });
+        var d = Object.keys(seen).length;
+        return '<p>You chose ' + pl(n, 'sample') + (mine.length < n ? ', ' + (mine.length ? mine.length + ' of them' : (n === 1 ? '' : 'none of them')) + (n === 1 ? 'without an IGSN' : ' with an IGSN') : '') + '.'
+            + (d < mine.length ? ' Some are copies that have the same IGSN, so there ' + (d === 1 ? 'is only 1 IGSN' : 'are ' + d + ' different IGSNs') + '.' : '') + '</p>';
+    }
+
     function stepLink() {
         var g = st.g, h = head(), open = g.pair.filter(function (p) { return !p.held && !st.pick[p.key]; }).length,
             ask = g.pair.filter(function (p) { return !p.settled; }), settled = g.pair.filter(function (p) { return p.settled; });
+        h += chosenLine();
         if (st.scan.truncated) h += '<div class="si-note si-err">Your SESAR account has more samples than StraboSpot can read at once, so some may be missing here.</div>';
         if (g.done.length) {
             h += '<div class="si-note si-ok">' + pl(g.done.length, 'sample') + ' already linked to SESAR.'
@@ -225,8 +235,9 @@
                 + pairsHtml(ask, 'ask') + '</div>';
         }
         if (settled.length) {
-            h += '<div class="si-panel"><details class="sc-more" data-d="settled"' + (st.unfolded ? ' open' : '') + '><summary>' + pl(settled.length, 'IGSN is', 'IGSNs are')
-                + ' linked to one of several copies. Show them to choose another copy.</summary>' + pairsHtml(settled, 'settled') + '</details></div>';
+            h += '<div class="si-panel"><details class="sc-more" data-d="settled"' + (st.unfolded ? ' open' : '') + '><summary>'
+                + (settled.length === 1 ? '1 IGSN is in ' + settled[0].rows.length + ' of your samples and linked to one of them.' : settled.length + ' IGSNs are each in more than one of your samples and linked to one of them.')
+                + ' Show them to choose another copy.</summary>' + pairsHtml(settled, 'settled') + '</details></div>';
         }
         if (g.likely.length) {
             h += '<div class="si-panel"><h3>Possibly registered already (' + g.likely.length + ')</h3>'
