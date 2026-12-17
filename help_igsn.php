@@ -178,7 +178,7 @@ function ih_fig($file, $w, $alt, $caption) {
 		<p>The IGSNs page has two tabs:</p>
 		<ul>
 			<li><strong>My samples</strong>: every sample you own in StraboSamples, with its IGSN (if any) and
-			how it stands with SESAR. This is where you register, send and pull.</li>
+			how it stands with SESAR. This is where you register IGSNs and compare with SESAR.</li>
 			<li><strong>Import from SESAR</strong>: samples that exist at SESAR but not yet in StraboSamples.
 			See <a href="#import">Import samples from SESAR</a>.</li>
 		</ul>
@@ -300,6 +300,9 @@ function ih_fig($file, $w, $alt, $caption) {
 		<p><strong>Compare with SESAR</strong>, on the IGSNs page, brings your samples and your SESAR account in line,
 		for a whole project at once. Use it when samples have IGSNs that are not linked yet, when you have copies of
 		the same samples in several projects, or when values were changed on either side.</p>
+
+		<?php ih_fig('compare_button', 924, 'The Compare with SESAR button on the IGSNs page', 'Compare with SESAR is at the top of My samples.'); ?>
+
 		<ol>
 			<li><strong>Choose samples.</strong> All of them, one project, or the samples you selected in the list. If the
 			same samples are in several projects, choose the project you want to keep using: its copies are then suggested for linking.</li>
@@ -313,6 +316,13 @@ function ih_fig($file, $w, $alt, $caption) {
 			<li><strong>Review.</strong> A list of everything that will happen. Nothing changes, here or at SESAR, until you
 			click <strong>Apply these changes</strong>.</li>
 		</ol>
+
+		<?php ih_fig('compare_link', 900, 'Two IGSNs that are each in two samples, with one copy selected for each', 'Link IGSNs: each of these IGSNs is in two projects. The copy to keep using is selected; the second one takes the link over from the old copy.'); ?>
+
+		<?php ih_fig('compare_differences', 900, 'A different name and a different location, side by side', 'Settle differences: this name will be corrected at SESAR, and the two locations stay as they are.'); ?>
+
+		<?php ih_fig('compare_review', 924, 'The review, with a count for each kind of change', 'Review: Show them lists the samples behind each number.'); ?>
+
 		<p>A value that someone changed while you were deciding is left alone, and you are told. If something fails
 		halfway, the rest is still done, and <strong>Try again</strong> repeats only what is left.</p>
 		<p>SESAR records you own also get a link to the sample's StraboSpot page. People who may not see the sample are
@@ -500,7 +510,7 @@ function ih_fig($file, $w, $alt, $caption) {
 		<!-- ================================================================ -->
 		<h2 id="states">13. What the IGSN states mean</h2>
 
-		<?php ih_fig('list_states', 924, 'The My samples list showing several states', 'Registered samples are linked to SESAR; the others have no IGSN yet.'); ?>
+		<?php ih_fig('list_states', 924, 'The My samples list showing several states', 'The common states. Ridge_0726_08 is in two projects with the same IGSN, so only one copy is linked.'); ?>
 
 		<table class="ih-table">
 			<thead><tr><th>State</th><th>Meaning</th><th>What to do</th></tr></thead>
