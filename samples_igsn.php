@@ -664,7 +664,10 @@ a.sc-igsn, .sc-igsn a { color: rgba(255,255,255,0.75); }
     }
 
     function orcidLine() {
-        return STATUS.orcid ? '<p class="si-muted">ORCID iD: ' + ext('https://orcid.org/' + STATUS.orcid, STATUS.orcid) + '</p>' : '';
+        return STATUS.orcid ? '<p class="si-muted">ORCID iD: ' + ext(STATUS.links.orcid + STATUS.orcid, STATUS.orcid)
+            // The way out when the wrong ORCID iD was used (Jason was stuck here 12-17); connected accounts use Disconnect.
+            + (STATUS.step === 'no_account' || STATUS.step === 'no_permission'
+                ? '. Not the one you use at SESAR? <a href="#" data-act="connect">Sign in with a different ORCID iD</a>' : '') + '</p>' : '';
     }
 
     function body() {
@@ -750,7 +753,7 @@ a.sc-igsn, .sc-igsn a { color: rgba(255,255,255,0.75); }
                 + '<li>Under <strong>API access required</strong>, click <strong>Request API access</strong>.</li>'
                 + '<li>Fill in the form and click <strong>Submit</strong>.</li>'
                 + '<li>When SESAR approves it (staff review requests by hand), click <strong>Check again</strong> here.</li>'
-                + '</ol>'
+                + '</ol>' + orcidLine()
                 + '<div class="si-actions">' + checkButton() + '</div>';
         }
         return h + '<p>SESAR only lets approved accounts use its API, which is how StraboSpot registers samples for you. '
@@ -764,6 +767,7 @@ a.sc-igsn, .sc-igsn a { color: rgba(255,255,255,0.75); }
             + '</div>'
             + '<div class="si-actions"><button type="button" class="si-btn" data-act="request_access">Send request to SESAR</button>'
             + '<a href="#" data-act="check">Already approved? Check again</a></div>'
+            + orcidLine()
             + '<p class="si-muted" style="margin-top:1em">Prefer to do it yourself? ' + ext(L.developer_settings, 'SESAR Developer Settings')
             + ' &rarr; <em>Request API access</em>.</p>';
     }
