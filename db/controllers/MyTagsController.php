@@ -12,6 +12,13 @@
  *   GET /db/myTags?version=<the version held>
  *   200 {"version": "<the same>", "unchanged": true}     when nothing changed since
  *
+ *   GET /db/myTags?templates=1[&version=...]
+ *   The same, each project with its templates when it has any:
+ *     "templates": {"measurementTemplates": [{"id":..,"name":..,"values":{..}}],
+ *                   "notes": {"templates": [...]}, ...}
+ *   and the projects that have templates but no units or tags (their "tags" is []).
+ *   The version is of what is asked for: it differs with and without templates.
+ *
  * The account's own projects, then the ones shared with it; a project without
  * units and tags is left out. A tag comes as its project stores it, without
  * its spots, features and tags lists and without continuousTagging.
@@ -30,7 +37,8 @@ class MyTagsController extends MyController
 	public function getAction($request) {
 		if (isset($request->url_elements[2]) && $request->url_elements[2] !== '') return $this->refuse();
 
-		$projects = (new MyTags($this->strabo->db, $this->strabo->neodb))->projects((int)$this->strabo->userpkey);
+		$templates = ($request->parameters['templates'] ?? '') === '1';
+		$projects = (new MyTags($this->strabo->db, $this->strabo->neodb))->projects((int)$this->strabo->userpkey, $templates);
 		$version = MyTags::version($projects);
 
 		$held = $request->parameters['version'] ?? '';

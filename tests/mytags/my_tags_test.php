@@ -75,6 +75,27 @@ try {
 		$db->prepare_query("insert into collaborators (strabo_project_id, project_owner_user_pkey, collaborator_user_pkey, collaboration_level, accepted, disabled) values ($1,$2,$3,'readonly',$4,$5)", array($p, $OWN, $MATE, $acc, $dis));
 	};
 	$share('9999991001', 't', 'f'); $share('9999991002', 'f', 'f'); $share('9999991007', 't', 't');
+	// Templates as the app keeps them: the definitions, the switched-on copies, the switches.
+	$plane = array('id' => 'tp-1', 'name' => 'S0 "bedding"', 'values' => array('type' => 'planar_orientation', 'feature_type' => 'bedding', 'quality' => '4'));
+	$line = array('id' => 'tl-1', 'name' => 'Hinge', 'values' => array('type' => 'linear_orientation', 'feature_type' => 'fold_hinge'));
+	$note = array('id' => 'tn-1', 'name' => 'Outcrop', 'values' => array('note' => "Lithology:\nStructures: ünï"));
+	$rock = array('id' => 'tr-1', 'name' => 'Granite', 'values' => array('plutonic_rock_type' => 'granite'));
+	$box = array('useMeasurementTemplates' => true, 'measurementTemplates' => array($plane, $line), 'activeMeasurementTemplates' => array($plane),
+		'notes' => array('isInUse' => true, 'templates' => array($note), 'active' => array($note)),
+		'plutonic' => array('isInUse' => false, 'templates' => array($rock, null, 5, array('name' => 'no id')), 'active' => array()),
+		'minerals' => array('isInUse' => false, 'templates' => array(), 'active' => array()));
+	$templates = function ($id, $user, $json) use ($neodb) {
+		$neodb->query("MATCH (p:Project) WHERE p.id = $id AND p.userpkey = $user SET p.json_templates = '" . str_replace(array('\\', "'"), array('\\\\', "\\'"), $json) . "'");
+	};
+	project(9999991008, $OWN, 'Templates only', 50, null);
+	project(9999991009, $OWN, 'Templates all empty', 40, null);
+	project(9999991010, $OWN, 'Templates broken', 30, null);
+	$templates(9999991002, $OWN, json_encode($box));
+	$templates(9999991008, $OWN, json_encode(array('measurementTemplates' => array($line))));
+	$templates(9999991009, $OWN, json_encode(array('useMeasurementTemplates' => false, 'measurementTemplates' => array(), 'notes' => array('templates' => array(), 'active' => array()))));
+	$templates(9999991010, $OWN, '[1, 2');
+	$templates(9999991001, $STRANGER, json_encode(array('measurementTemplates' => array(array('id' => 'x', 'name' => 'secret template', 'values' => array('type' => 'planar_orientation'))))));
+	$share('9999991008', 't', 'f');
 	$before = stored($OWN);
 
 	echo "\n== The account's own projects\n";
@@ -107,6 +128,23 @@ try {
 	$neodb->query("MATCH (p:Project) WHERE p.id = 9999991002 AND p.userpkey = $OWN SET p.desc_project_name = 'Renamed'");
 	check('after a change: the list, with a new version', (get($OWN, "?version=$v")[1]['version'] ?? $v) !== $v);
 	$neodb->query("MATCH (p:Project) WHERE p.id = 9999991002 AND p.userpkey = $OWN SET p.desc_project_name = 'Newer'");
+
+	echo "\n== Templates, when asked for\n";
+	check('not asked: no templates, and a project with templates alone is not listed', strpos($a[2], 'emplates') === false && !in_array('Templates only', names($a)), names($a));
+	$t = get($OWN, '?templates=1'); $tp = $t[1]['projects'] ?? array();
+	check('asked: the projects with templates alone too, none for empty or broken ones', names($t) === array('Newer', 'Older', 'Odd', 'Paused', 'Templates only'), names($t));
+	check('the definitions as stored: planes and lines, notes, other kinds', ($tp[0]['templates'] ?? null) == array('measurementTemplates' => array($plane, $line), 'notes' => array('templates' => array($note)), 'plutonic' => array('templates' => array($rock))), $tp[0]['templates'] ?? null);
+	check('which are switched on stays out', strpos($t[2], 'active') === false && strpos($t[2], 'isInUse') === false && strpos($t[2], 'useMeasurementTemplates') === false);
+	check('a project without templates has no such key; its tags are as before', !array_key_exists('templates', $tp[1]) && $tp[1]['tags'] == $ps[1]['tags']);
+	check('templates alone: an empty list of tags', $tp[4]['tags'] === array() && $tp[4]['templates'] == array('measurementTemplates' => array($line)), $tp[4]);
+	check('the version is of what was asked for', $t[1]['version'] !== $a[1]['version']);
+	$tu = get($OWN, '?templates=1&version=' . $t[1]['version']);
+	check('unchanged with templates', $tu[1] === array('version' => $t[1]['version'], 'unchanged' => true), $tu[2]);
+	check('the version held without templates: the list with them', isset(get($OWN, '?templates=1&version=' . $a[1]['version'])[1]['projects']));
+	$tm = get($MATE, '?templates=1');
+	check("a shared project's templates, by its owner's name", names($tm) === array('Older', 'Templates only') && ($tm[1]['projects'][1]['templates'] ?? null) == array('measurementTemplates' => array($line)) && $tm[1]['projects'][1]['owner_name'] === "User$OWN Tagger", $tm[2]);
+	check("another account's templates never show", strpos($t[2] . $tm[2], 'secret') === false);
+	check('templates=0 or a list: as not asked', strpos(get($OWN, '?templates=0')[2], 'emplates') === false && strpos(get($OWN, '?templates[]=1')[2], 'emplates') === false);
 
 	echo "\n== Refusals, read only\n";
 	check('wrong password: 401', get($OWN, '', 'GET', "mytags99-$OWN@example.org:nope")[0] === 401);
