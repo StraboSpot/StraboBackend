@@ -9,6 +9,11 @@
  *              which other tags a tag is tied to stays out, as does the
  *              "add to every new spot" switch. Read only.
  *
+ *              When asked (templates=1), each project's templates come with
+ *              it, and a project that has templates but no units or tags is
+ *              listed too. Definitions only here as well: which templates
+ *              are switched on in the app stays out.
+ *
  * @package    StraboSpot Web Site
  * @author     Jason Ash <jasonash@ku.edu>
  * @copyright  2026 StraboSpot
@@ -23,6 +28,7 @@ class MyTags
 
 	private $db;
 	private $neodb;
+	private $withTemplates = false;
 
 	public function __construct($db, $neodb) {
 		$this->db = $db;
@@ -30,9 +36,11 @@ class MyTags
 	}
 
 	/**
-	 * @return array projects holding at least one unit or tag, the account's own first, each newest first
+	 * @param bool $withTemplates each project's templates too, and the projects that have only templates
+	 * @return array projects holding at least one unit or tag (or template), the account's own first, each newest first
 	 */
-	public function projects(int $userpkey): array {
+	public function projects(int $userpkey, bool $withTemplates = false): array {
+		$this->withTemplates = $withTemplates;
 		$own = $this->read("MATCH (p:Project) WHERE p.userpkey = $userpkey", null);
 
 		$shared = array();
@@ -64,10 +72,12 @@ class MyTags
 
 	private function read(string $match, ?string $ownerName): array {
 		$out = array();
-		$rows = $this->neodb->get_results("$match RETURN p.id AS id, p.desc_project_name AS name, p.modified_timestamp AS modified, p.json_tags AS tags;");
+		$more = $this->withTemplates ? ', p.json_templates AS templates' : '';
+		$rows = $this->neodb->get_results("$match RETURN p.id AS id, p.desc_project_name AS name, p.modified_timestamp AS modified, p.json_tags AS tags$more;");
 		foreach ((array)$rows as $row) {
 			$tags = $this->definitions($row->get('tags'));
-			if (!$tags) continue;
+			$templates = $this->withTemplates ? $this->templates($row->get('templates')) : null;
+			if (!$tags && !$templates) continue;
 			$p = array(
 				'id' => $row->get('id'),
 				'name' => (string)$row->get('name'),
@@ -76,8 +86,37 @@ class MyTags
 			);
 			if ($ownerName !== null) $p['owner_name'] = $ownerName;
 			$p['tags'] = $tags;
+			if ($templates) $p['templates'] = $templates;
 			$out[] = $p;
 		}
+		return $out;
+	}
+
+	/**
+	 * A project's templates as the app keeps them, the definitions alone:
+	 * {"measurementTemplates": [...], "notes": {"templates": [...]}, "<kind>": {"templates": [...]}}.
+	 * Null when there is none.
+	 */
+	private function templates($json): ?array {
+		$box = is_string($json) ? json_decode($json) : null;
+		if (!is_object($box)) return null;
+		$out = array();
+		foreach (get_object_vars($box) as $key => $v) {
+			if ($key === 'measurementTemplates') {
+				$list = $this->templateList($v);
+				if ($list) $out[$key] = $list;
+			} else if (is_object($v) && isset($v->templates)) {
+				$list = $this->templateList($v->templates);
+				if ($list) $out[$key] = array('templates' => $list);
+			}
+		}
+		return $out ? $out : null;
+	}
+
+	private function templateList($list): array {
+		$out = array();
+		if (!is_array($list)) return $out;
+		foreach ($list as $t) if (is_object($t) && isset($t->id)) $out[] = $t;
 		return $out;
 	}
 
