@@ -70,3 +70,6 @@ fieldvocab_data
 # Voice Stations worker secrets (token) and Python caches
 voicestations/worker/.env
 voicestations/worker/**/__pycache__
+
+# StraboField in the browser: the app build, made from the app source and put here at deploy
+field_lite_web/app/
