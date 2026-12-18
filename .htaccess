@@ -3,11 +3,14 @@ php_value memory_limit 4086M
 #   HttpOnly: a script on a page cannot read it, so a script that should not be there cannot take a session;
 #   SameSite=Lax: it is not sent with requests another site makes in the background (a link to us still works);
 #   Secure, over https only: it never travels unencrypted. (Not over plain http, or a development site could not sign in.)
+#   The live site is reached through a front server that speaks https and passes the request on as plain http
+#   without saying so; every request for strabospot.org is https there (http is sent on to https), so that
+#   name counts as https too, as the request's own host or as the host the front server says it was asked for.
 php_flag session.cookie_httponly On
 php_value session.cookie_samesite Lax
 <IfModule mod_headers.c>
-Header edit Set-Cookie "^(PHPSESSID=(?:(?!;\s*Secure).)*)$" "$1; Secure" "expr=%{HTTPS} == 'on' || %{HTTP:X-Forwarded-Proto} == 'https'"
-Header always edit Set-Cookie "^(PHPSESSID=(?:(?!;\s*Secure).)*)$" "$1; Secure" "expr=%{HTTPS} == 'on' || %{HTTP:X-Forwarded-Proto} == 'https'"
+Header edit Set-Cookie "^(PHPSESSID=(?:(?!;\s*Secure).)*)$" "$1; Secure" "expr=%{HTTPS} == 'on' || %{HTTP:X-Forwarded-Proto} == 'https' || %{HTTP_HOST} =~ /(^|\\.)strabospot\\.org(:443)?$/ || %{HTTP:X-Forwarded-Host} =~ /(^|\\.)strabospot\\.org(:443)?$/"
+Header always edit Set-Cookie "^(PHPSESSID=(?:(?!;\s*Secure).)*)$" "$1; Secure" "expr=%{HTTPS} == 'on' || %{HTTP:X-Forwarded-Proto} == 'https' || %{HTTP_HOST} =~ /(^|\\.)strabospot\\.org(:443)?$/ || %{HTTP:X-Forwarded-Host} =~ /(^|\\.)strabospot\\.org(:443)?$/"
 </IfModule>
 # No Apache "Index of" pages anywhere: data folder file names (version uuids, micro files) act as access keys
 Options -Indexes
