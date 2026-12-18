@@ -18,6 +18,8 @@ $projectrows = $neodb->get_results("match (p:Project {userpkey:$userpkey}) optio
 $total=0;
 
 include("adminkeys.php");
+// StraboField in the browser, the new version (field_lite_web/): a test option for the people on its pilot list.
+$field_web_pilot = isset($field_lite_web_pilot_pkeys) && is_array($field_lite_web_pilot_pkeys) && in_array((int)$userpkey, array_map('intval', $field_lite_web_pilot_pkeys), true);
 
 $username = $_SESSION['username'];
 $apptoken = $uuid = $uuid->v4();
@@ -135,6 +137,10 @@ include("includes/mheader.php");
 				let editurl = "https://app2.strabospot.org/index.html#/app/manage-project?credentials="+tokenCreds+"&projectid="+pid+"&r="+randnum;
 				console.log(editurl);
 				window.open(editurl, '_blank').focus();
+				break;
+			case "edit_new":
+				// The new version signs in from this site's session: the link names the project and nothing else.
+				window.open('/field_lite_web/app/?project=' + encodeURIComponent(pid), '_blank').focus();
 				break;
 			case "collaborate":
 				window.location='/collaborate?p='+pid;
@@ -457,7 +463,8 @@ if($collaboration_rows != ""){
 if($collaboration_level == "editttt"){ //Turn this option off for now per request from Jessica Novak 20260831
 ?>
 													<option value="edit">View/Edit/Add Data</option>
-<?php
+<?php if($field_web_pilot){ ?>													<option value="edit_new">View/Edit/Add Data (new version, testing)</option>
+<?php } ?><?php
 }
 ?>
 													<option value="field">Download/Share StraboMobile Project File</option>
@@ -654,7 +661,8 @@ if(empty($projectrows)){
 if($collabcount == 0){ // the web app has no collaboration rules: owners of a project with active collaborators would edit everyone's data (Field app devs 2026-11-05)
 ?>
 													<option value="edit">View/Edit/Add Data</option>
-<?php
+<?php if($field_web_pilot){ ?>													<option value="edit_new">View/Edit/Add Data (new version, testing)</option>
+<?php } ?><?php
 }
 ?>
 													<option value="template_wizard">Add Data with Template Wizard</option>
