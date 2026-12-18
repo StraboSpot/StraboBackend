@@ -4863,6 +4863,43 @@ public function getSpotName($id){
 	 * @param int|null $uploaderPkey The real uploading user's pkey, before any controller-side userpkey swap. Used by the per-report ownership check in combineCollaborativeProject; falls back to $this->userpkey when not provided.
 	 * @return object The created/updated project data
 	 */
+	// Top-level keys of a project upload that insertProject stores in fields of their own.
+	const PROJECT_KNOWN_KEYS = array('id', 'modified_timestamp', 'date', 'preferences', 'tools', 'description',
+		'other_maps', 'other_features', 'rock_units', 'tags', 'relationships', 'templates', 'reports',
+		'relationship_types', 'useContinuousTagging');
+
+	// Top-level keys the server itself writes or answers with. The apps send them back with
+	// the project they downloaded; they are never stored from an upload.
+	const PROJECT_SERVER_KEYS = array('self', 'isReadOnly', 'isOwner', 'owner_name', 'owner_email',
+		'owner_straboUserId', 'isCollaborativeProject', 'isCollaborationHalted', 'Error', 'userpkey', 'public',
+		'projecttype', 'uploaddate', 'centroid', 'datecreated', 'projectname');
+
+	// Largest size of all extra keys of one project together, as JSON.
+	const PROJECT_EXTRA_MAX_BYTES = 1048576;
+
+	/**
+	 * The extra top-level keys of a project upload: every key that is neither one the server
+	 * stores in a field of its own nor one the server writes itself. They are kept as they
+	 * come, in the node property json_extra, and getProject gives them back at the top level.
+	 * A key with the value null is in the result too: it asks for that key to be removed.
+	 * Names: a letter first, then letters, digits and underscores, 64 at most; not json_... or desc_...
+	 *
+	 * @param object|null $upload The decoded upload
+	 * @return array key => value
+	 */
+	public function projectExtraKeys($upload){
+		$out = array();
+		if(!is_object($upload)) return $out;
+		foreach($upload as $key=>$value){
+			$key = (string)$key;
+			if(in_array($key, self::PROJECT_KNOWN_KEYS, true) || in_array($key, self::PROJECT_SERVER_KEYS, true)) continue;
+			if(!preg_match('/^[A-Za-z][A-Za-z0-9_]{0,63}$/', $key)) continue;
+			if(strncmp($key, 'json_', 5) === 0 || strncmp($key, 'desc_', 5) === 0) continue;
+			$out[$key] = $value;
+		}
+		return $out;
+	}
+
 	public function insertProject($injson, $thisid=null, $isCollaborativeEdit=false, $ownerPkeyOverride=null, $uploaderPkey=null){
 
 		if($thisid != ""){
@@ -4876,6 +4913,10 @@ public function getSpotName($id){
 				$thisid = (int) $value;
 			}
 		}
+
+		// Extra keys are read from the upload as it came: for a collaborative edit the
+		// combined project below starts from the server's copy, not from the upload.
+		$incoming_extra = $this->projectExtraKeys($upload);
 
 		// Determine how to merge the project data
 		// For collaborative edits: merge tags, reports, etc. with existing project
@@ -4922,6 +4963,7 @@ public function getSpotName($id){
 		// lockUploadKey. Released at every return below.
 		$projectLockKey = null;
 		$server_json_tags = null;
+		$server_json_extra = null;
 
 		if($thisid != ""){
 
@@ -4936,6 +4978,9 @@ public function getSpotName($id){
 				// Pre-update json_tags, kept for the search-sync tag diff below.
 				if(isset($node_values["json_tags"])){
 					$server_json_tags = $node_values["json_tags"];
+				}
+				if(isset($node_values["json_extra"])){
+					$server_json_extra = $node_values["json_extra"];
 				}
 
 
@@ -5067,6 +5112,34 @@ public function getSpotName($id){
 				$relnum++;
 			}
 		}
+
+		// Extra keys: a key in the upload replaces the stored value whole, a key the upload
+		// lacks is kept (an upload from an app that does not know the key must not remove it),
+		// a key sent as null is removed.
+		$extra = json_decode((string)$server_json_extra);
+		if(!is_object($extra)){ $extra = new stdClass(); }
+		foreach($incoming_extra as $key=>$value){
+			if($value === null){
+				unset($extra->$key);
+			}else{
+				$extra->$key = $value;
+			}
+		}
+		$extra_json = json_encode($extra);
+		if($extra_json === false || ($incoming_extra && strlen($extra_json) > self::PROJECT_EXTRA_MAX_BYTES)){
+			if($projectLockKey !== null){
+				$this->unlockUploadKey($projectLockKey);
+			}
+			$result = new stdClass();
+			$result->Error = "The project's extra top-level keys are too large to store (limit ".self::PROJECT_EXTRA_MAX_BYTES." bytes as JSON). Nothing was saved.";
+			return $result;
+		}
+		if(count(get_object_vars($extra)) > 0){
+			$newproject["json_extra"] = $extra_json;
+		}
+		// The answer shows what is stored now.
+		foreach($this->projectExtraKeys($upload) as $key=>$value){ unset($upload->$key); }
+		foreach($extra as $key=>$value){ $upload->$key = $value; }
 
 		$newproject['projecttype']="app";
 		$newproject['uploaddate']=time();
@@ -5342,11 +5415,21 @@ public function getSpotName($id){
 			$project = $record->get("n");
 			$properties = $project->values();
 
+			// Extra top-level keys an upload brought (see projectExtraKeys). First, so that
+			// nothing below can be replaced by one of them.
+			if(isset($properties["json_extra"]) && $properties["json_extra"] != ""){
+				$extra = json_decode($properties["json_extra"]);
+				if(is_object($extra)){
+					foreach($this->projectExtraKeys($extra) as $key=>$value){ $data->$key = $value; }
+				}
+			}
+
 			foreach($properties as $key=>$value){
 				if( substr($key,0,5)!="desc_" && $key!="userpkey" && $key!="id" && $key!="public"
 					&& $key!="json_rock_units" && $key!="json_tags" && $key!="json_other_features" && $key!="json_description" && $key!="json_relationships" && $key!="json_reports"
 					&& $key!="useContinuousTagging" && $key!="json_relationship_types" && $key!="json_templates"
 					&& $key!="preferences" && $key!="tools" && $key!="uploaddate" && $key!="other_maps" && $key!="centroid"
+					&& $key!="json_extra"
 					){
 					$data->$key=$value;
 				}
