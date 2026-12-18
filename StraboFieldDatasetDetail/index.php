@@ -85,6 +85,34 @@ if(!$dataset_id && $sample_id !== ''){
 	}
 }
 
+// ?spot_id= alone (links from other systems that hold only the spot's id,
+// such as a Rockd check-in): find the dataset that holds the spot, then load
+// the page as if that dataset_id had been requested, with the spot selected.
+// Copies of a project keep their spot ids, so one id can exist under several
+// accounts: the copy that was checked in to Rockd comes first, then the one
+// changed last.
+if(!$dataset_id && !$error_message && $sample_id === '' && isset($_GET['spot_id'])){
+	$only_spot_id = trim((string)$_GET['spot_id']);
+	$spot_rows = null;
+	if(ctype_digit($only_spot_id) && strlen($only_spot_id) <= 18){
+		$spot_rows = $neodb->get_results("
+			MATCH (p:Project)-[:HAS_DATASET]->(d:Dataset)-[:HAS_SPOT]->(s:Spot)
+			WHERE s.id = $only_spot_id
+			RETURN d.id AS dataset_id, s.id AS spot_id,
+			       CASE WHEN exists(s.rockd_checkin_id) THEN 1 ELSE 0 END AS checked_in,
+			       coalesce(s.modified_timestamp, 0) AS modified
+			ORDER BY checked_in DESC, modified DESC
+			LIMIT 1
+		");
+	}
+	if(!$spot_rows || empty($spot_rows)){
+		$error_message = 'Spot not found.';
+	}else{
+		$dataset_id        = (int)$spot_rows[0]->value('dataset_id');
+		$highlight_spot_id = $spot_rows[0]->value('spot_id');
+	}
+}
+
 // ?dataset_id=..&spot_id=.. (the Sample Overview's "View this spot" button):
 // open the dataset with that spot selected. A spot id the dataset does not
 // hold is simply not found by the page script, and the dataset opens as usual.
@@ -95,7 +123,7 @@ if($dataset_id && $highlight_spot_id === null && isset($_GET['spot_id']) && ctyp
 if($error_message){
 	// Sample lookup already failed — fall through to the error page.
 }elseif(!$dataset_id){
-	$error_message = 'No dataset id provided. Use ?dataset_id=XXXXXXXX or ?sample_id=XXXXXXXX.';
+	$error_message = 'No dataset id provided. Use ?dataset_id=XXXXXXXX, ?spot_id=XXXXXXXX or ?sample_id=XXXXXXXX.';
 }else{
 	$records = $neodb->get_results("
 		MATCH (p:Project)-[:HAS_DATASET]->(d:Dataset)
