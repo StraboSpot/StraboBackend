@@ -29,7 +29,18 @@ if(file_exists("uploadLog.txt")){
 
 $row = $db->get_row_prepared("select * from users where email=$1 and crypt($2, password) = password and active = TRUE limit 1", array($username, $password));
 
-if($row->pkey == "" &&  md5($password)!=$hashval){
+// The Field app's token (as /db and /microdb take it): the browser version of the app signs in with
+// one, since it never holds the password. Only a live account's own token, and its use is noted.
+$tokenok = false;
+if($row->pkey == ""){
+	$db->get_row_prepared("SELECT users.pkey FROM apptokens, users WHERE users.email = apptokens.email AND apptokens.email=$1 AND apptokens.uuid = $2 AND users.deleted = FALSE AND users.active = TRUE", array($username, $password));
+	if($db->num_rows > 0){
+		$tokenok = true;
+		$db->prepare_query("UPDATE apptokens SET created_on = now() WHERE email=$1 AND uuid = $2", array($username, $password));
+	}
+}
+
+if($row->pkey == "" && !$tokenok && md5($password)!=$hashval){
 	header('WWW-Authenticate: Basic realm="StraboExperimental"');
 	header("HTTP/1.1 401 Unauthorized");
 	echo "Unauthorized";exit();

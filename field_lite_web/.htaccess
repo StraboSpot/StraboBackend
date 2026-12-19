@@ -1,0 +1,13 @@
+# StraboField in the browser. Every address under /field_lite_web that is not a file of the app's build goes
+# to index.php, which decides who gets the page. The build's own page (app/index.html) is never
+# served directly.
+DirectoryIndex index.php
+
+RewriteEngine On
+RewriteRule ^app/(index\.html)?$ index.php [L]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^ index.php [L]
+
+<IfModule mod_mime.c>
+	AddType application/wasm .wasm
+</IfModule>

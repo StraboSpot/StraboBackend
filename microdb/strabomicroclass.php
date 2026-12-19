@@ -228,6 +228,11 @@ class StraboMicro
 			$out->bytes = $info['bytes'];
 			$out->files = $info['files'];
 			$out->modifiedtimestamp = ($mod === null || $mod === '') ? null : (int)$mod;
+			// The website's own viewer page for this project (the browser version of the Field app opens it
+			// in a new tab). Read only: a permalink is used when the project has one, none is made here.
+			require_once __DIR__ . '/lib/permalink.php';
+			$slug = micro_permalink_lookup($this->db, $project_id, $ownerPkey);
+			$out->view_url = ($slug !== null) ? "/microproject?m=" . $slug : "/microproject?id=" . $pkey;
 			return $out;
 		}
 
