@@ -123,6 +123,9 @@ try {
 	$seed('IEZZZ0D02', array('_owner' => 'someone-else', '_private' => true, 'name' => 'Hidden'));
 	$seed('IEZZZ0D03', array('_owner' => 'someone-else', 'name' => 'Gone'));
 	$fake->markDeactivated('10.58052/IEZZZ0D03');
+	$seed('IETEM0D01', array('_owner' => 'team', '_editors' => array($ORCID_A), 'owner_display' => 'Team fake-geoarray', 'name' => 'Team rec', 'sample_description' => 'Team text'));
+	$seed('IETEM0D02', array('_owner' => 'team', 'owner_display' => 'Team fake-geoarray', 'name' => 'Read only rec', 'sample_description' => 'Team text'));
+	$seed('IETEM0D03', array('_owner' => 'team', '_editors' => array($ORCID_A), '_private' => true, 'owner_display' => 'Team fake-geoarray', 'name' => 'Team private'));
 
 	mk('sesarcmp-same', $A, '10.58052/IEFAK0D01', 'Same');
 	mk('sesarcmp-diff', $A, 'iefak0d02', 'Our name');
@@ -139,6 +142,9 @@ try {
 	mk('sesarcmp-hidden', $A, '10.58052/IEZZZ0D02', 'Hidden');
 	mk('sesarcmp-gone', $A, '10.58052/IEZZZ0D03', 'Gone');
 	mk('sesarcmp-unknown', $A, '10.58052/IEFAK0D99', 'Typo');
+	mk('sesarcmp-team', $A, '10.58052/IETEM0D01', 'Our team name');
+	mk('sesarcmp-teamro', $A, '10.58052/IETEM0D02', 'Read only rec');
+	mk('sesarcmp-teampriv', $A, '10.58052/IETEM0D03', 'Team private');
 	mk('sesarcmp-b', $B, '10.58052/IEFAK0D01', 'B copy');
 	$set('sesarcmp-diff', array('display_sample_purpose' => 'geochronology'));
 	$set('sesarcmp-loan', array('description' => 'Our text'));
@@ -195,6 +201,28 @@ try {
 	check("another account's record: never to SESAR; its wrapped material is read", $d['description']['can'] === 't' && $d['material']['can'] === 't' && $d['material']['theirs'] === 'Granite', $d);
 	$d = $s['by']['sesarcmp-child']['d'];
 	check('parent: SESAR names one of my samples', $d['parent']['can'] === 't' && $d['parent']['theirs'] === 'Parent rec (10.58052/IEFAK0D09)', $d);
+
+	section("a SESAR team's records");
+	$t = $s['by']['sesarcmp-team'];
+	check('a team record this account may edit: own, with the team named', $t['at'] === 'own' && $t['owner'] === 'Team fake-geoarray', $t);
+	check('its differences can go both ways', $t['d']['name']['can'] === 'ot' && $t['d']['name']['note'] === null, $t['d']);
+	$t = $s['by']['sesarcmp-teamro'];
+	check('one it may not edit: read-only, and the owner is named', $t['at'] === 'other' && $t['owner'] === 'Team fake-geoarray'
+		&& $t['d']['description']['can'] === 't' && strpos($t['d']['description']['note'], 'Team fake-geoarray owns this record') === 0, $t);
+	check('a private team record this account may edit is found', $s['by']['sesarcmp-teampriv']['at'] === 'own', $s['by']['sesarcmp-teampriv']);
+	check('own records name no owner', $s['by']['sesarcmp-same']['owner'] === null);
+	check("an owner's name without the ORCID iD", SesarPull::ownerName(array('owner_display' => 'Ann Lee (0009-0009-5925-186X)')) === 'Ann Lee' && SesarPull::ownerName(array()) === null);
+	$row = $s['by']['sesarcmp-team'];
+	$r = $cmp->apply($A, 'sesarcmp-team', array('igsn' => $row['igsn'], 'choices' => array('name' => $pick($row, 'name', 'o'), 'description' => $pick($row, 'description', 't'))));
+	check('apply: linked with edit rights, sent and copied', $r['linked'] && $r['access'] === 'managed' && $r['sent'] === array('Name') && $r['copied'] === array('Description') && $r['skipped'] === array(), $r);
+	check('SESAR has the name', $rec('10.58052/IETEM0D01')['name'] === 'Our team name');
+	$s2 = $scan(array('sesarcmp-team'));
+	check('compared again: linked, nothing differs', $s2['by']['sesarcmp-team']['linked'] && $s2['by']['sesarcmp-team']['diffs'] === array(), $s2['rows']);
+	$fake->expireAccessTokens();
+	$s2 = $scan(array('sesarcmp-teamro'));
+	$e = err(function () use ($client) { $client->getSamples('not-a-token', array('10.58052/IETEM0D02')); });
+	check('a refused token is an auth error, never a missing record', $e !== null && $e->kind === 'auth');
+	check('an expired token is renewed on the way', $s2['by']['sesarcmp-teamro']['at'] === 'other', $s2['rows']);
 
 	section('apply: link, send, copy');
 	$from = count($fake->calls(''));

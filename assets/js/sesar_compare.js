@@ -44,6 +44,11 @@
             return '<span class="sc-place">' + esc(st.o.apps[p.app]) + ': ' + esc(p.project || '(no name)') + (p.dataset ? ' &rsaquo; ' + esc(p.dataset) : '') + '</span>';
         }).join('') || '<span class="sc-place">Not in any project</span>';
     }
+    /** Whose record it is, when it is not simply the user's own. */
+    function owned(r) {
+        if (r.at === 'other') return '<span class="sc-place">This record belongs to ' + (r.owner ? '<strong>' + esc(r.owner) + '</strong>' : 'another account') + ' at SESAR, and your SESAR account cannot edit it. You can link to it and copy values from it, but not change it.</span>';
+        return r.at === 'own' && r.owner ? '<span class="sc-place">This record belongs to <strong>' + esc(r.owner) + '</strong> at SESAR. Your SESAR account can edit it.</span>' : '';
+    }
     function igsnLink(i) { return '<a class="sc-igsn" href="' + esc(st.o.landingBase + i) + '" target="_blank" rel="noopener">' + esc(i) + '</a>'; }
     function far(m) { return m === null ? 'no location to compare' : (m >= 1000 ? (m / 1000).toFixed(1) + ' km apart' : m + ' m apart'); }
     function more(list, label) {
@@ -226,7 +231,7 @@
                 + g.clear.map(function (r, i) {
                     return tick('sc-l' + i, 'data-off="' + esc(r.sample_id) + '"', !st.off[r.sample_id], '<strong>' + esc(name(r.sample_id)) + '</strong> <span class="sc-igsn">' + esc(r.igsn) + '</span>'
                         + place(r.sample_id) + '<span class="sc-place">SESAR record: ' + (r.sesar_name ? esc(r.sesar_name) : '(no name)') + '</span>'
-                        + (r.at === 'other' ? '<span class="sc-place">This record belongs to another SESAR account. You can link to it and copy values from it, but not change it.</span>' : ''));
+                        + owned(r));
                 }).join('') + '</div>';
         }
         if (ask.length) {

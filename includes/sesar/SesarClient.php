@@ -302,10 +302,34 @@ class SesarClient
 	public function lookupIgsns(array $igsns)
 	{
 		$reqs = array();
-		foreach (array_values(array_unique($igsns)) as $i => $igsn) {
+		foreach (array_unique($igsns) as $igsn) {
 			$url = SesarAccess::apiBase($this->env) . 'samples/landing-page/?' . http_build_query(array('igsn' => $igsn));
 			$reqs[$igsn] = array('GET', $url, array('Accept: application/json'), null);
 		}
+		return $this->readMany($reqs);
+	}
+
+	/**
+	 * getSample() for several IGSNs at once, as this account sees them: the
+	 * records say can_edit (true also for a team's record when the account's
+	 * role in the team allows it) and owner_display. Per IGSN the same
+	 * answers as lookupIgsns().
+	 * @throws SesarError kind 'auth' when SESAR refuses the token, so that
+	 *   SesarConnection::withAccess() renews it and asks again
+	 */
+	public function getSamples($access, array $igsns)
+	{
+		$reqs = array();
+		foreach (array_unique($igsns) as $igsn) {
+			$reqs[$igsn] = array('GET', SesarAccess::apiBase($this->env) . 'samples/' . self::igsnPath($igsn) . '/',
+				array('Accept: application/json', 'Authorization: Bearer ' . $access), null);
+		}
+		return $this->readMany($reqs, true);
+	}
+
+	/** @param array $reqs igsn => request  @param bool $signedIn a 401 is thrown */
+	private function readMany(array $reqs, $signedIn = false)
+	{
 		if (empty($reqs)) return array();
 		if ($this->transport instanceof SesarParallelTransport) {
 			$answers = $this->transport->sendMany($reqs);
@@ -317,6 +341,7 @@ class SesarClient
 		foreach ($reqs as $igsn => $r) {
 			list($status, $raw) = isset($answers[$igsn]) ? $answers[$igsn] : array(0, '');
 			$json = json_decode($raw, true);
+			if ($status === 401 && $signedIn) throw new SesarError(401, 'SESAR did not accept the connection. Please connect again.');
 			if ($status >= 200 && $status < 300) {
 				$out[$igsn] = array('status' => 'found', 'record' => is_array($json) ? $this->unwrap($json) : array(), 'message' => null);
 			} elseif ($status === 403) {
