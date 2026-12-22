@@ -11,8 +11,9 @@
  *                       chosen samples and every other copy that holds one
  *                       of their IGSNs; IGSNs that are not in that list
  *                       (a team's, another person's) one by one, so that
- *                       SESAR says whether this account may edit them. Samples without an IGSN get likely
- *                       records of the account, by name and location.
+ *                       SESAR says whether this account may edit them.
+ *                       Samples without an IGSN get likely records of the
+ *                       account, by name and location.
  *              apply()  one sample: link (moving the link from another copy
  *                       when asked), then the chosen values. SESAR is read
  *                       again; a value that is no longer what the user saw
