@@ -410,7 +410,7 @@ class FakeSesar implements SesarTransport
 				// Real detail (sandbox 09-27): can_edit / can_deactivate for the caller,
 				// but NO last_update_date (nor sample_id / external_sample_id: only list rows carry those).
 				$rec = $s['samples'][$igsn];
-				$mine = $authed && $rec['_owner'] === $tok['orcid'];
+				$mine = $authed && self::mayEdit($rec, $tok['orcid']);
 				if (!empty($rec['_private']) && !$mine) return self::err(403, 'detail', 'You do not have permission to perform this action.');
 				$out = self::publicView($rec);
 				unset($out['last_update_date'], $out['external_sample_id']);
@@ -419,7 +419,7 @@ class FakeSesar implements SesarTransport
 				return array(200, json_encode(array('data' => $out)), 0);
 			}
 			if ($method === 'PATCH') {
-				if (!$authed || $s['samples'][$igsn]['_owner'] !== $tok['orcid']) return self::err(403, 'detail', 'You do not have permission to perform this action.');
+				if (!$authed || !self::mayEdit($s['samples'][$igsn], $tok['orcid'])) return self::err(403, 'detail', 'You do not have permission to perform this action.');
 				foreach (json_decode((string)$body, true) as $k => $v) {
 					if (in_array($k, array('igsn', 'sesar_code'), true)) return self::err(400, $k, 'Cannot be changed.');
 					$s['samples'][$igsn][$k] = self::outValue($k, $v);
@@ -519,6 +519,12 @@ class FakeSesar implements SesarTransport
 			if ($k === '' || $k[0] !== '_') $out[$k] = $v;
 		}
 		return $out;
+	}
+
+	/** Its owner, or a member of the team that owns it whose role allows edits (_editors). A team's record is never in the personal list. */
+	private static function mayEdit(array $rec, $orcid)
+	{
+		return $rec['_owner'] === $orcid || (isset($rec['_editors']) && in_array($orcid, $rec['_editors'], true));
 	}
 
 	private static function err($status, $field, $msg)

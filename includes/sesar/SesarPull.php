@@ -754,6 +754,7 @@ class SesarPull
 			'landing_url' => SesarAccess::landingUrl($rec['igsn'], $this->env),
 			'environment' => $this->env,
 			'access'      => $x['can_edit'] ? 'managed' : 'readonly',
+			'owner'       => self::ownerName($rec),
 			'linked'      => $x['reg'] !== null,
 			'field_linked'=> !empty($x['view']['field_linked']),
 			'rows'        => $rows,
@@ -801,8 +802,13 @@ class SesarPull
 				if (array_key_exists($k, $row) && !array_key_exists($k, $rec)) $rec[$k] = $row[$k];
 			}
 		}
-		$canEdit = isset($rec['can_edit']) && ($rec['can_edit'] === true || $rec['can_edit'] === 'true' || $rec['can_edit'] === 1);
-		return array('record' => $rec, 'can_edit' => $canEdit);
+		return array('record' => $rec, 'can_edit' => self::mayEdit($rec));
+	}
+
+	/** SESAR's word (on a record read signed in) on whether this account may edit it. */
+	public static function mayEdit(array $rec)
+	{
+		return isset($rec['can_edit']) && ($rec['can_edit'] === true || $rec['can_edit'] === 'true' || $rec['can_edit'] === 1);
 	}
 
 	/**
@@ -966,6 +972,17 @@ class SesarPull
 		return $s === '' ? null : $s;
 	}
 
+	/**
+	 * Whose record it is, as SESAR shows it to everybody: a person's name
+	 * (their ORCID iD left out) or "Team <name>"; null when SESAR does not say.
+	 */
+	public static function ownerName(array $rec)
+	{
+		$o = isset($rec['owner_display']) && is_string($rec['owner_display']) ? $rec['owner_display'] : '';
+		$o = trim(preg_replace('/\s*\(\d{4}-\d{4}-\d{4}-\d{3}[\dX]\)\s*$/', '', $o));
+		return $o === '' ? null : $o;
+	}
+
 	/** SESAR record fields worth showing (the "SESAR record" card and the review). */
 	public static function summary(array $rec)
 	{
@@ -979,6 +996,7 @@ class SesarPull
 		$out = array(
 			'IGSN'             => $pick('igsn'),
 			'Name'             => $pick('name'),
+			'Owner'            => self::ownerName($rec),
 			'SESAR code'       => $pick('sesar_code'),
 			'Object type'      => $pick('object_type') === null ? null : SesarMapper::leaf($pick('object_type')),
 			'Material'         => $pick('general_material_type'),

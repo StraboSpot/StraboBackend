@@ -9,9 +9,11 @@
  *              scan()   reads only. The user's SESAR account (one list read;
  *                       its rows carry every compared field) against the
  *                       chosen samples and every other copy that holds one
- *                       of their IGSNs; IGSNs of other accounts through the
- *                       public lookup. Samples without an IGSN get likely
- *                       records of the account, by name and location.
+ *                       of their IGSNs; IGSNs that are not in that list
+ *                       (a team's, another person's) one by one, so that
+ *                       SESAR says whether this account may edit them.
+ *                       Samples without an IGSN get likely records of the
+ *                       account, by name and location.
  *              apply()  one sample: link (moving the link from another copy
  *                       when asked), then the chosen values. SESAR is read
  *                       again; a value that is no longer what the user saw
@@ -100,6 +102,9 @@ class SesarCompare
 	 * @param string[] $ids the chosen samples (others than the user's own are ignored)
 	 * @return array {environment, truncated,
 	 *   rows[] {sample_id, igsn, at: own|other|private|gone|missing|unknown,
+	 *           (own: this account may edit the record, also a team's; other:
+	 *           it may not), owner|null (only for a record that is not in the
+	 *           account's personal list),
 	 *           linked, minted, busy, link_back, sesar_name, diffs[]},
 	 *   likely[] {sample_id, options[] {igsn, name, location, distance_m, same_name, diffs[]}}}
 	 *   rows hold the chosen samples that have an IGSN plus every other copy
@@ -132,7 +137,7 @@ class SesarCompare
 			}
 		}
 
-		$elsewhere = $this->lookup(array_diff_key($groups, $records));
+		$elsewhere = $this->lookup($userpkey, array_diff_key($groups, $records));
 		$holders = $this->pull->holdersFor($userpkey);
 		$rows = array();
 		foreach ($groups as $k => $list) {
@@ -146,7 +151,7 @@ class SesarCompare
 			foreach ($list as $s) {
 				$busy = $s['reg_state'] === 'minting' || $s['reg_state'] === 'deactivation_requested';
 				$diffs = array();
-				if (($at === 'own' || $at === 'other') && !$busy) {
+				if (is_array($rec) && !$busy) {
 					$v = $this->views->build($s['id'], $userpkey, true);
 					if ($v !== null) $diffs = $this->diffs($userpkey, $v, $rec, $at === 'own', $holders);
 				}
@@ -154,6 +159,7 @@ class SesarCompare
 					'sample_id'  => $s['id'],
 					'igsn'       => $s['igsn'],
 					'at'         => $at,
+					'owner'      => isset($records[$k]) || !is_array($rec) ? null : SesarPull::ownerName($rec),
 					'linked'     => $s['reg_state'] !== null,
 					'minted'     => $s['reg_origin'] === 'minted',
 					'busy'       => $busy,
@@ -223,25 +229,39 @@ class SesarCompare
 		return $out;
 	}
 
-	/** IGSNs that are not in the user's account: what SESAR says about them in public. */
-	private function lookup(array $groups)
+	/**
+	 * IGSNs that are not in the account's personal list. That list leaves out
+	 * the records of the user's SESAR teams (Claire, 12-22), so each record is
+	 * read signed in and its can_edit decides, as in SesarPull::fetch(). What
+	 * SESAR does not show this account is asked in public once more, which
+	 * tells a private record from an IGSN that does not exist.
+	 */
+	private function lookup($userpkey, array $groups)
 	{
-		static $AT = array('found' => 'other', 'private' => 'private', 'gone' => 'gone', 'not_found' => 'missing');
+		static $AT = array('private' => 'private', 'gone' => 'gone', 'not_found' => 'missing');
 		$igsns = array();
 		foreach ($groups as $k => $list) $igsns[$k] = $list[0]['igsn'];
 		$out = array();
 		foreach (array_chunk($igsns, self::LOOKUP_CHUNK, true) as $chunk) {
-			$ans = $this->client->lookupIgsns(array_values($chunk));
+			$client = $this->client;
+			$ans = $this->conn->withAccess($userpkey, function ($access) use ($client, $chunk) { return $client->getSamples($access, array_values($chunk)); });
+			$hidden = array_values(array_filter($chunk, function ($igsn) use ($ans) { return !isset($ans[$igsn]) || $ans[$igsn]['status'] === 'not_found'; }));
+			$public = $client->lookupIgsns($hidden);
 			foreach ($chunk as $k => $igsn) {
 				$st = isset($ans[$igsn]) ? $ans[$igsn]['status'] : 'error';
-				$rec = $st === 'found' && !empty($ans[$igsn]['record']) ? self::flat($ans[$igsn]['record']) : null;
-				$out[$k] = array('at' => $st === 'found' && $rec === null ? 'unknown' : (isset($AT[$st]) ? $AT[$st] : 'unknown'), 'record' => $rec);
+				if ($st === 'found' && !empty($ans[$igsn]['record'])) {
+					$rec = self::flat($ans[$igsn]['record']);
+					$out[$k] = array('at' => SesarPull::mayEdit($rec) ? 'own' : 'other', 'record' => $rec);
+					continue;
+				}
+				if (isset($public[$igsn])) $st = $public[$igsn]['status'];
+				$out[$k] = array('at' => isset($AT[$st]) ? $AT[$st] : 'unknown', 'record' => null);
 			}
 		}
 		return $out;
 	}
 
-	/** The public answer wraps some values ({id, label, ...}) that every other SESAR answer gives as text. */
+	/** Some SESAR answers wrap values ({id, label, ...}) that the others give as text. */
 	private static function flat(array $rec)
 	{
 		foreach (array('general_material_type' => 'label', 'parent_sample' => 'igsn') as $k => $in) {
@@ -317,6 +337,7 @@ class SesarCompare
 	 */
 	private function diffs($userpkey, array $v, array $rec, $canEdit, array $holders)
 	{
+		$owner = SesarPull::ownerName($rec);
 		if ($this->materials === null) $this->materials = $this->vocab->materialChildren(true);
 		$v['parent_igsn'] = $this->mint->registeredParentIgsn($v);
 		$ours = SesarMapper::ownedFields($v);
@@ -326,11 +347,11 @@ class SesarCompare
 		// Some SESAR records hold the word "undefined" where an app had no value (real ones, 12-16): empty.
 		$text = function ($a, $k) { $t = isset($a[$k]) && !is_array($a[$k]) ? trim((string)$a[$k]) : ''; return $t === '' || $t === 'undefined' ? null : $t; };
 		$out = array();
-		$add = function ($f, $o, $t, $can, $note = null) use (&$out, $canEdit) {
+		$add = function ($f, $o, $t, $can, $note = null) use (&$out, $canEdit, $owner) {
 			if (!$canEdit) {
 				$can = str_replace('o', '', $can);
 				if ($o !== null && $t === null) return;   // nothing to take, nothing may be sent
-				$note = 'Another SESAR account owns this record, so StraboSpot cannot change it.' . ($can === '' ? '' : ' You can copy its value here.');
+				$note = ($owner === null ? 'Another SESAR account' : $owner) . ' owns this record at SESAR and your account cannot edit it, so StraboSpot cannot change it.' . ($can === '' ? '' : ' You can copy its value here.');
 			}
 			$out[] = array('field' => $f, 'label' => self::LABELS[$f], 'ours' => $o, 'theirs' => $t, 'can' => $can, 'note' => $note);
 		};

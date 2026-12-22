@@ -151,7 +151,7 @@
         h += '<p>SESAR record ' + link(p.landing_url, p.igsn) + ' for <strong>' + esc(p.name) + '</strong>.'
             + (p.linked ? '' : ' Pulling links this sample to it.') + '</p>';
         if (p.access === 'readonly') {
-            h += '<div class="sm-public">This record belongs to another SESAR account. StraboSpot links it <strong>read-only</strong>: '
+            h += '<div class="sm-public">This record belongs to ' + (p.owner ? '<strong>' + esc(p.owner) + '</strong>' : 'another account') + ' at SESAR, and your SESAR account cannot edit it. StraboSpot links it <strong>read-only</strong>: '
                 + 'you can pull from it, but not send changes to SESAR.</div>';
         }
         if (resultHtml) h += resultHtml;
