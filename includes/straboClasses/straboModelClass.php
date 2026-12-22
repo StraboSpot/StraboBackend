@@ -611,7 +611,7 @@ class straboModelClass
 			array_push($fixed_tags,$json_tag);
 		}
 
-		$this->projectvars["modified_timestamp"]=time();
+		$this->projectvars["modified_timestamp"]=(int)round(microtime(true) * 1000);
 		$this->projectvars["json_tags"]=json_encode($fixed_tags);
 
 	}
@@ -690,7 +690,7 @@ class straboModelClass
 			array_push($fixed_tags,$json_tag);
 		}
 
-		$this->projectvars["modified_timestamp"]=time();
+		$this->projectvars["modified_timestamp"]=(int)round(microtime(true) * 1000);
 		$this->projectvars["json_tags"]=json_encode($fixed_tags);
 
 	}

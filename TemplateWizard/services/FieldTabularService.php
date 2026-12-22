@@ -2933,7 +2933,8 @@ class FieldTabularService
 
     /**
      * Stamp "something was uploaded here" metadata after a successful commit:
-     * Project.uploaddate (seconds; the My Field Data "Last Uploaded" line) and,
+     * Project.uploaddate (seconds; the My Field Data "Last Uploaded" line),
+     * Project.modified_timestamp (ms; apps fetch the project again when it is newer) and,
      * for an existing dataset, Dataset.modified_timestamp (ms; the "Modified"
      * column). A freshly created dataset was already stamped at creation.
      * Non-fatal on purpose: the import itself is already committed, and a
@@ -2946,7 +2947,7 @@ class FieldTabularService
         $nowMs     = (int)$nowMs;
         try {
             $this->neodb->query(
-                "MATCH (p:Project {id: $projectId, userpkey: {$this->userpkey}}) SET p.uploaddate = " . time());
+                "MATCH (p:Project {id: $projectId, userpkey: {$this->userpkey}}) SET p.uploaddate = " . time() . ", p.modified_timestamp = $nowMs");
             if (!$datasetCreated) {
                 $this->neodb->query(
                     "MATCH (d:Dataset {id: $datasetId, userpkey: {$this->userpkey}}) SET d.modified_timestamp = $nowMs");

@@ -135,7 +135,8 @@ class ImageController extends MyController
 		$error = is_array($data) && isset($data['Error']) ? $data['Error'] : (is_object($data) && isset($data->Error) ? $data->Error : "");
 
 		if($error != ""){
-			header("Bad Request", true, 400);
+			// (Another file came in since the sender got this image: expected_modified_timestamp.)
+			header("Bad Request", true, is_array($data) && ($data['code'] ?? '') === 'changed' ? 409 : 400);
 		}else{
 			header("Image saved.", true, 201);
 		}

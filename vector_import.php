@@ -297,6 +297,8 @@ function vectorImportRun($smodel, $o){
 
 			$injson['id']=$datasetid;
 			$injson['datecreated']=time();
+			// (ms, as the apps send it: they fetch a dataset only when this is newer than their copy.)
+			$injson['modified_timestamp']=mytime();
 			$injson['folder']=$randnum;
 			$injson['name']=$datasetname;
 			foreach($o['datasetprops'] as $key=>$value){
@@ -1087,15 +1089,14 @@ function vectorImportRun($smodel, $o){
 				$newfixtags = array();
 				foreach($existingtags as $thistag){
 					$goodspots = array();
-					$oldspots = $thistag->spots;
+					$oldspots = isset($thistag->spots) && is_array($thistag->spots) ? $thistag->spots : array();
 					foreach($oldspots as $thisspot){
 						if(in_array($thisspot, $sids)) $goodspots[] = $thisspot;
 					}
 					$thistag->spots = $goodspots;
 
-					if(!empty($thistag->spots)){
-						$newfixtags[] = $thistag;
-					}
+					// A tag or geologic unit with no spots stays: it was made on purpose.
+					$newfixtags[] = $thistag;
 				}
 
 				$smodel->projectvars['json_tags'] = json_encode($newfixtags);
@@ -1106,6 +1107,11 @@ function vectorImportRun($smodel, $o){
 
 			$neodb->updateNode($pid,json_encode($smodel->projectvars),"Project");
 			$strabo->buildProjectRelationships($projectid);
+		}
+
+		// The project got a dataset: apps fetch it again only when its time is newer.
+		if($totalcount > 0){
+			$neodb->query("match (p:Project) where p.id=".(int)$projectid." and p.userpkey=$userpkey set p.modified_timestamp=".mytime());
 		}
 
 		//now find centers for dataset and project

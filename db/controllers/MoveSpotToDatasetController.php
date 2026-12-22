@@ -98,11 +98,17 @@ class MoveSpotToDatasetController extends MyController
 				$originalprojectid = $this->strabo->getProjectId($originaldatasetid);
 				$projectid = $this->strabo->getProjectId($datasetid);
 
+				// One step for an upload of the same spot (saveDatasetSpot), which
+				// would find it in no dataset in between and link it to the old one.
+				$this->strabo->lockUpload('spot', $spotid, $userpkey);
+
 				//remove
 				$this->strabo->removeSpotFromDataset($spotid);
 
 				//add
 				$this->strabo->addSpotToDataset($datasetid,$spotid);
+
+				$this->strabo->unlockUpload('spot', $spotid, $userpkey);
 
 				// StraboSearch live-sync (§5.3): re-derive the moved spot's
 				// project context from the graph (stale sweep drops the OLD

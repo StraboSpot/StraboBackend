@@ -18,6 +18,7 @@
 --                               tag_spot  a spot taken out of a tag or unit
 --                                         (item_id = "<tag id>/<spot id>")
 --                               template  a template (item_id = template id)
+--                               dataset   a dataset (item_id = dataset id)
 --
 -- Apply (dev or prod), idempotent / safe to re-run:
 --   cat sql/field_deletions.sql | docker exec -i strabo-postgres psql -U postgres -d strabospot
@@ -30,7 +31,7 @@
 CREATE TABLE IF NOT EXISTS field_deletions (
     strabo_project_id        VARCHAR(64)  NOT NULL,
     project_owner_user_pkey  INTEGER      NOT NULL,
-    item_type                VARCHAR(16)  NOT NULL CHECK (item_type IN ('report','tag','tag_spot','spot','template')),
+    item_type                VARCHAR(16)  NOT NULL CHECK (item_type IN ('report','tag','tag_spot','spot','template','dataset')),
     item_id                  VARCHAR(64)  NOT NULL,
     deleted_at               BIGINT       NOT NULL,   -- ms, the deleting device's clock
     deleted_by_user_pkey     INTEGER      NOT NULL,

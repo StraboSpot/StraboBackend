@@ -161,9 +161,56 @@ class DatasetController extends MyController
 			$thisid = $upload['id'];
 		}
 
+		$sent = (object)$upload;
+		$context = null;
+		$refuse = function($code, $stored, $more = array()) use ($sent, $thisid) {
+			// As for an older copy: a normal reply with modified_on_server false, on which
+			// StraboField leaves the dataset and goes on with the others.
+			$out = clone $sent;
+			unset($out->expected_modified_timestamp);
+			$out->modified_on_server = false;
+			$out->refused = array(array('type' => 'dataset', 'id' => $thisid, 'code' => $code, 'modified_timestamp' => $stored) + $more);
+			header("Not saved", true, 200);
+			return $out;
+		};
+
+		// A dataset deleted on purpose (projectDeletions) stays deleted: a copy last changed at
+		// or before the delete is not taken. A copy changed since is, and the delete forgotten.
+		$forget = null;
+		$locked = null;
+		if ($thisid && preg_match('/^[0-9]{1,18}$/', $this->strabo->idKey($thisid))) {
+			$context = $this->auth->getDatasetContext($this->strabo->userpkey, $this->strabo->idKey($thisid));
+			$linked = $context !== null && $context->permissionLevel !== 'none';
+			$deleted = $linked
+				? $this->strabo->findDatasetDelete($thisid, $this->strabo->userpkey, $context->projectId, $context->effectiveOwner)
+				: $this->strabo->findDatasetDelete($thisid, $this->strabo->userpkey);
+			if ($deleted) {
+				if ((int)($sent->modified_timestamp ?? 0) <= $deleted->deleted_at) {
+					return $refuse('deleted', null, array('deleted_at' => $deleted->deleted_at));
+				}
+				$forget = $deleted;
+			}
+			// Optional expected_modified_timestamp: the dataset's time as the sender last got it.
+			$expected = $this->strabo->expectedTimestamp($sent);
+			if ($expected !== null) {
+				$me = $this->strabo->userpkey;
+				$locked = $linked ? $context->effectiveOwner : $me;
+				// Compare and save are one step (the lock insertDataset uses).
+				$this->strabo->lockUpload('dataset', $thisid, $locked);
+				$this->strabo->setuserpkey($locked);
+				$stored = $this->strabo->getDatasetTimestamp($thisid);
+				$this->strabo->setuserpkey($me);
+				$code = $stored === null ? 'missing' : ($stored !== $expected ? 'changed' : ($this->strabo->isFarFuture($sent->modified_timestamp ?? 0) ? 'future' : ''));
+				if ($code !== '') {
+					$this->strabo->unlockUpload('dataset', $thisid, $locked);
+					return $refuse($code, $stored);
+				}
+			}
+		}
+
 		// Check if this is an update to an existing linked dataset
 		if ($thisid) {
-			$context = $this->auth->getDatasetContext($this->strabo->userpkey, $thisid);
+			if ($context === null) $context = $this->auth->getDatasetContext($this->strabo->userpkey, $thisid);
 
 			// Only apply collaboration rules when the requester has a real relationship
 			// (owner or collaborator) to the project containing this dataset. getDatasetContext
@@ -173,6 +220,7 @@ class DatasetController extends MyController
 			// own copy of the dataset (preserves pre-collaboration behavior).
 			if ($context !== null && $context->permissionLevel !== 'none') {
 				if (!$this->auth->canEditDataset($context, $context->datasetCreatedBy)) {
+					if ($locked !== null) $this->strabo->unlockUpload('dataset', $thisid, $locked);
 					return $this->forbidden("You don't have permission to edit this dataset");
 				}
 
@@ -202,9 +250,12 @@ class DatasetController extends MyController
 			$data = $this->strabo->insertDataset($injson, $thisid, $this->strabo->userpkey);
 		}
 
+		if ($locked !== null) $this->strabo->unlockUpload('dataset', $thisid, $locked);
+
 		if($data->Error != ""){
 			header("Bad Request", true, 400);
 		}else{
+			if ($forget) $this->strabo->clearFieldDeletions($forget->project, $forget->owner, array(array('type' => 'dataset', 'id' => $this->strabo->idKey($thisid))));
 			header("Dataset created", true, 201);
 		}
 

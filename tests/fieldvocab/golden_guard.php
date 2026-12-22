@@ -264,7 +264,15 @@ try {
 	list(, $b) = http('GET', '/db/datasetspots/' . GF_DS_B);
 	// A restore drops empty-string properties (an image's modified_timestamp ""): an old quirk
 	// unrelated to choice values, so the round trip compares with those keys removed.
-	$noEmpty = function ($t) { return canon(drop_empty(json_decode((string)$t, true))); };
+	// The restored spots carry the time of the restore (2026-12-22), checked on its own below.
+	$noEmpty = function ($t) {
+		$d = json_decode((string)$t, true);
+		foreach (($d['features'] ?? array()) as $i => $f) unset($d['features'][$i]['properties']['modified_timestamp']);
+		return canon(drop_empty($d));
+	};
+	$times = array();
+	foreach (array($a, $b) as $t) foreach ((json_decode((string)$t, true)['features'] ?? array()) as $f) $times[] = (int)$f['properties']['modified_timestamp'];
+	check('restore: every spot has the time of the restore', count($times) > 0 && count(array_unique($times)) === 1 && abs($times[0] - microtime(true) * 1000) < 300000, implode(', ', array_unique($times)));
 	check('restore: dataset A spots unchanged', $noEmpty($a) === $noEmpty($before[0]), text_diff($noEmpty($before[0]), $noEmpty($a)));
 	check('restore: dataset B spots unchanged', $noEmpty($b) === $noEmpty($before[1]), text_diff($noEmpty($before[1]), $noEmpty($b)));
 
