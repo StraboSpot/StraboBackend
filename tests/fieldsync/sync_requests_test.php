@@ -144,6 +144,9 @@ try {
 	$ts = stored()->modified_timestamp;
 	$r = save(array(ds($D1, $t0, array(spot($S1, 'Future', $future)))), array('expected_modified_timestamp' => $ts));
 	check('a time days ahead: refused for a sender of the field', refused($r, 'spot') === "$S1:future" && field('Spot', $S1, 'name') === 'Third', $r->raw);
+	$dts = (int)field('Dataset', $D1, 'modified_timestamp');
+	check('  the same for a dataset', refused(call('POST', 'dataset', ds($D1, $future, null, array('expected_modified_timestamp' => $dts)))) === "$D1:future"
+		&& refused(save(array(ds($D1, $future, array(), array('expected_modified_timestamp' => $dts))))) === "$D1:future" && field('Dataset', $D1, 'modified_timestamp') == $dts);
 	$r = call('POST', 'projectdatasetsspots', array('project' => array('id' => $P, 'modified_timestamp' => $t0 + 20000, 'datasets' => array(ds($D1, $t0, array(spot($S1, 'Short', $t0 + 4000)))))));
 	$p = stored();
 	check('a short project (id, time): the spot is saved, the project keeps everything', field('Spot', $S1, 'name') === 'Short' && ($p->description->project_name ?? '') === 'Sync requests test' && count($p->tags ?? array()) === 1 && $p->modified_timestamp === $t0 + 20000, json_encode($p));
@@ -226,6 +229,10 @@ try {
 	check('read-only collaborator, no datasets: 403, the project is unchanged', $r->code === 403 && json_encode(stored()) === $before, $r->code);
 	$r = call('POST', 'projectdatasetdeletespot', array('project' => project($t0, 'reader'), 'datasets' => array(), 'spotId' => $S1), $READER);
 	check('  the same through projectdatasetdeletespot', $r->code === 403 && json_encode(stored()) === $before, $r->code);
+	$db->prepare_query("UPDATE collaborators SET disabled = true WHERE strabo_project_id = $1", array((string)$P));
+	$r = save(array(), array(), $EDITOR);
+	$db->prepare_query("UPDATE collaborators SET disabled = false WHERE strabo_project_id = $1", array((string)$P));
+	check('  an editor while collaboration is halted: the same', $r->code === 403 && json_encode(stored()) === $before, $r->code);
 	$r = save(array(ds($DE, $t0, array(spot($SE, 'Edited by its maker', $t0 + 10))), ds($D1, $t0, array(spot($S1, 'Not theirs', $t0 + 90000)))), array(), $EDITOR);
 	check('editor: their own spot is saved, the owner\'s refused and listed', field('Spot', $SE, 'name') === 'Edited by its maker' && field('Spot', $S1, 'name') === 'In both' && refused($r, 'spot') === "$S1:not_allowed", $r->raw);
 

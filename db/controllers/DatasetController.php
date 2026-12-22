@@ -177,6 +177,7 @@ class DatasetController extends MyController
 		// A dataset deleted on purpose (projectDeletions) stays deleted: a copy last changed at
 		// or before the delete is not taken. A copy changed since is, and the delete forgotten.
 		$forget = null;
+		$locked = null;
 		if ($thisid && preg_match('/^[0-9]{1,18}$/', $this->strabo->idKey($thisid))) {
 			$context = $this->auth->getDatasetContext($this->strabo->userpkey, $this->strabo->idKey($thisid));
 			$linked = $context !== null && $context->permissionLevel !== 'none';
@@ -193,10 +194,17 @@ class DatasetController extends MyController
 			$expected = $this->strabo->expectedTimestamp($sent);
 			if ($expected !== null) {
 				$me = $this->strabo->userpkey;
-				if ($linked) $this->strabo->setuserpkey($context->effectiveOwner);
+				$locked = $linked ? $context->effectiveOwner : $me;
+				// Compare and save are one step (the lock insertDataset uses).
+				$this->strabo->lockUpload('dataset', $thisid, $locked);
+				$this->strabo->setuserpkey($locked);
 				$stored = $this->strabo->getDatasetTimestamp($thisid);
 				$this->strabo->setuserpkey($me);
-				if ($stored !== $expected) return $refuse($stored === null ? 'missing' : 'changed', $stored);
+				$code = $stored === null ? 'missing' : ($stored !== $expected ? 'changed' : ($this->strabo->isFarFuture($sent->modified_timestamp ?? 0) ? 'future' : ''));
+				if ($code !== '') {
+					$this->strabo->unlockUpload('dataset', $thisid, $locked);
+					return $refuse($code, $stored);
+				}
 			}
 		}
 
@@ -212,6 +220,7 @@ class DatasetController extends MyController
 			// own copy of the dataset (preserves pre-collaboration behavior).
 			if ($context !== null && $context->permissionLevel !== 'none') {
 				if (!$this->auth->canEditDataset($context, $context->datasetCreatedBy)) {
+					if ($locked !== null) $this->strabo->unlockUpload('dataset', $thisid, $locked);
 					return $this->forbidden("You don't have permission to edit this dataset");
 				}
 
@@ -240,6 +249,8 @@ class DatasetController extends MyController
 			// User is the creator
 			$data = $this->strabo->insertDataset($injson, $thisid, $this->strabo->userpkey);
 		}
+
+		if ($locked !== null) $this->strabo->unlockUpload('dataset', $thisid, $locked);
 
 		if($data->Error != ""){
 			header("Bad Request", true, 400);

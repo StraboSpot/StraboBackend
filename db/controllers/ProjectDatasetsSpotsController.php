@@ -136,6 +136,7 @@ class ProjectDatasetsSpotsController extends MyController
 			$deletes = $this->strabo->getFieldDeletions($projectid, $ownerPkey);
 			$mayEdit = function($maker) use ($context) { return $this->auth->canEditDataset($context, (int)$maker); };
 			$movedInto = array();
+			$lastsaved = "";
 
 			if($datasets != ""){
 				foreach($datasets as $dataset){
@@ -178,7 +179,8 @@ class ProjectDatasetsSpotsController extends MyController
 							$stored = $this->strabo->getDatasetTimestamp($datasetid);
 							$expected = $this->strabo->expectedTimestamp($dataset);
 							$code = $expected !== null && $stored === null ? 'missing' : ($expected !== null && $stored !== $expected ? 'changed'
-								: ($stored !== null && $stored > (int)($dataset->modified_timestamp ?? 0) ? 'older' : ''));
+								: ($expected !== null && $this->strabo->isFarFuture($dataset->modified_timestamp ?? 0) ? 'future'
+								: ($stored !== null && $stored > (int)($dataset->modified_timestamp ?? 0) ? 'older' : '')));
 							if($code !== '') $refused[] = array('type' => 'dataset', 'id' => $datasetid, 'code' => $code, 'modified_timestamp' => $stored);
 							// (An older copy leaves the server's as it is inside insertDataset.)
 							if($code === '' || $code === 'older') $this->strabo->insertDataset($injson, null, $originalUploader);
@@ -187,6 +189,7 @@ class ProjectDatasetsSpotsController extends MyController
 								foreach(($spots->features ?? array()) as $spot) $refused[] = array('type' => 'spot', 'id' => $spot->properties->id ?? null, 'code' => 'dataset_deleted', 'modified_timestamp' => null, 'dataset_id' => $datasetid);
 								continue;
 							}
+							$lastsaved = $datasetid;
 
 							$this->strabo->setuserpkey((int)$userpkey);
 							$this->strabo->addDatasetToProject($projectid, $datasetid, "HAS_DATASET", $ownerPkey, $originalUploader);
@@ -275,9 +278,9 @@ class ProjectDatasetsSpotsController extends MyController
 
 			$this->strabo->setProjectCenter($projectid, $ownerPkey);
 
-			if($datasetid!=""){
-				$this->strabo->setDatasetCenter($datasetid, $ownerPkey);
-				$this->strabo->buildPgDataset($datasetid, $ownerPkey);
+			if($lastsaved!=""){
+				$this->strabo->setDatasetCenter($lastsaved, $ownerPkey);
+				$this->strabo->buildPgDataset($lastsaved, $ownerPkey);
 			}
 
 			$data = $showout;
