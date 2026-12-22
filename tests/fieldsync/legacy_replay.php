@@ -43,7 +43,7 @@ function call($method, $path, $body = null, $user = null, $show = true) {
 		$d = json_decode($out, true);
 		$text = $d === null ? trim($out) : json_encode(sorted($d), JSON_PRETTY_PRINT);
 		$text = preg_replace('/"(datecreated|uploaddate)": "?\d+"?/', '"$1": TIME', $text);
-		foreach ($names as $n) $text = str_replace((string)$GLOBALS[$n], $n, $text);
+		foreach ($names as $n) $text = str_replace(array((string)$GLOBALS[$n], (string)($GLOBALS[$n] + 1000)), array($n, "$n-orientation"), $text);
 		$p = $path; foreach ($names as $n) $p = str_replace((string)$GLOBALS[$n], $n, $p);
 		echo "$method $p => $code\n$text\n";
 	}

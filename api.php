@@ -92,6 +92,12 @@ will eventually require more attributes determined by a set of contrained vocabu
 	<a href="#adddatasettoproject">Add Dataset to Project</a><br>
 	<a href="#getalldatasetsforgivenproject">Get All Datasets for Given Project</a><br>
 	<a href="#deletealldatasetsforgivenproject">Delete All Datasets for Given Project</a><br>
+	<a href="#savingrules">Which Copy Is Kept When Saving</a><br>
+	<a href="#projectdatasetsspots">Save Project, Datasets and Spots</a><br>
+	<a href="#projectdatasetdeletespot">Delete Spot and Save Project</a><br>
+	<a href="#projectdeletions">Record Deletes</a><br>
+	<a href="#projectspottimestamps">Get Timestamps of a Project's Datasets and Spots</a><br>
+	<a href="#datasetspottimestamps">Get Timestamps of a Dataset's Spots</a><br>
 	<a href="#createprofile">Create Profile</a><br>
 	<a href="#updateprofile">Update Profile</a><br>
 	<a href="#getprofile">Get Profile</a><br>
@@ -3038,6 +3044,386 @@ File content of image is returned.
 
 			</ul>
 		</div>
+	</div>
+
+<!-- ******************************************************************************** -->
+
+	<A name="savingrules"></A>
+	<h2 class="wsite-content-title">Which Copy Is Kept When Saving</h2>
+	<div style="padding-left:20px;padding-bottom:30px;">
+<p>All <code class="literal">modified_timestamp</code> values are Unix times in milliseconds, from the clock of the device that made the change.</p>
+<table>
+<thead><tr><th>Request</th><th>An older copy</th><th>A copy from before a recorded delete</th></tr></thead>
+<tbody>
+<tr><td>POST /db/project</td><td>Saved, unless expected_modified_timestamp is sent. Tags, memos and templates are combined with the server's.</td><td>Deleted tags, memos and templates stay out.</td></tr>
+<tr><td>POST /db/dataset</td><td>Refused, also with an equal time: the reply has "modified_on_server": false.</td><td>Refused and listed.</td></tr>
+<tr><td>POST /db/datasetspots</td><td>Saved: the upload replaces the dataset's spots, and spots left out are deleted. A spot that is in another dataset is moved to this one.</td><td>Left out.</td></tr>
+<tr><td>POST /db/projectdatasetsspots</td><td>Refused and listed (an equal time is saved). The project: as POST /db/project.</td><td>Refused and listed.</td></tr>
+<tr><td>POST /db/datasetsinglespot</td><td>Refused and listed (an equal time is saved).</td><td>Refused and listed.</td></tr>
+<tr><td>POST /db/projectdatasetdeletespot</td><td>The project: as POST /db/project. The spot is deleted.</td><td>Not checked.</td></tr>
+<tr><td>POST /db/image</td><td>Saved, unless expected_modified_timestamp is sent.</td><td>Not checked.</td></tr>
+</tbody>
+</table>
+<p><strong>expected_modified_timestamp</strong> (optional): the record's modified_timestamp as you last got it from the server. Send it inside the project, inside a dataset, inside a spot's properties, or as a form field with an image. When the server's copy has another time by now, the record is not saved: POST /db/project and POST /db/image answer 409, the other requests list it under "refused". It is never stored.</p>
+<p><strong>refused</strong>: a list of what was not saved; everything else in the request was. Each entry has type (project, dataset or spot), id, code, and the server's modified_timestamp (null when the server has no copy):</p>
+<ul>
+<li><code class="literal">older</code>: the server's copy is newer.</li>
+<li><code class="literal">deleted</code>: last changed at or before its recorded delete, which is given as deleted_at. A copy changed after the delete is saved, and the delete forgotten.</li>
+<li><code class="literal">dataset_deleted</code>: the spot was sent under a dataset that was refused as deleted or missing.</li>
+<li><code class="literal">other_dataset</code>: the server has the spot in another dataset, given as dataset_id. If the project was sent without expected_modified_timestamp, the change is saved instead and the spot stays in the dataset it is in, as long as you may change that dataset.</li>
+<li><code class="literal">changed</code>: expected_modified_timestamp is not the stored time. A project comes with the server's copy, as project.</li>
+<li><code class="literal">missing</code>: expected_modified_timestamp was sent and the server has no such record.</li>
+<li><code class="literal">future</code>: modified_timestamp is more than a day in the future. Only for requests with expected_modified_timestamp.</li>
+<li><code class="literal">not_allowed</code>: you may not change the dataset the spot was sent under.</li>
+<li><code class="literal">bad_id</code>: the spot's id is not a number.</li>
+</ul>
+	</div>
+
+<!-- ******************************************************************************** -->
+
+	<A name="projectdatasetsspots"></A>
+	<h2 class="wsite-content-title">Save Project, Datasets and Spots</h2>
+	<div style="padding-left:20px;padding-bottom:30px;">
+		<span class="emphasis"><em>Example request</em></span>
+		<div class="itemizedlist">
+			<ul class="itemizedlist" style="list-style-type: disc; ">
+
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>POST:</strong> https://strabospot.org/db/projectdatasetsspots</code></span>
+				</li>
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>Accept:</strong> application/json; charset=UTF-8</code></span>
+				</li>
+			</ul>
+		</div>
+<div style="padding-left:30px;">
+<pre class="programlisting cm-s-default" data-lang="javascript">
+{
+	"project": {
+		"id": 14573774551234,
+		"modified_timestamp": 1704923569635,
+		"expected_modified_timestamp": 1704923000000,
+		"description": { "project_name": "My Project" },
+		"datasets": [
+			{
+				"id": 14573623121234,
+				"name": "Day 1",
+				"modified_timestamp": 1704923569635,
+				"spots": { "type": "FeatureCollection", "features": [ (spots) ] }
+			}
+		]
+	}
+}
+</pre>
+</div>
+<div style="padding-left:30px;padding-bottom:10px;">
+Saves the project, the datasets listed and the spots listed. Datasets and spots left out are not touched.<br>
+	A project of only id, modified_timestamp and datasets leaves the stored project as it is, except for its modified_timestamp.<br>
+	For the entries of "refused" see <a href="#savingrules">Which Copy Is Kept When Saving</a>.
+</div>
+		<span class="emphasis"><em>Example response</em></span>
+		<div class="itemizedlist">
+			<ul class="itemizedlist" style="list-style-type: disc; ">
+
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>200 or 201:</strong> OK</code></span>
+				</li>
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>Content-Type:</strong> application/json; charset=UTF-8</code></span>
+				</li>
+			</ul>
+		</div>
+<div style="padding-left:30px;">
+<pre class="programlisting cm-s-default" data-lang="javascript">
+{
+	"project": { (the project as sent) },
+	"refused": [
+		{ "type": "spot", "id": 14561720041234, "code": "older", "modified_timestamp": 1704923570000 }
+	]
+}
+</pre>
+</div>
+	</div>
+
+<!-- ******************************************************************************** -->
+
+	<A name="projectdatasetdeletespot"></A>
+	<h2 class="wsite-content-title">Delete Spot and Save Project</h2>
+	<div style="padding-left:20px;padding-bottom:30px;">
+		<span class="emphasis"><em>Example request</em></span>
+		<div class="itemizedlist">
+			<ul class="itemizedlist" style="list-style-type: disc; ">
+
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>POST:</strong> https://strabospot.org/db/projectdatasetdeletespot</code></span>
+				</li>
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>Accept:</strong> application/json; charset=UTF-8</code></span>
+				</li>
+			</ul>
+		</div>
+<div style="padding-left:30px;">
+<pre class="programlisting cm-s-default" data-lang="javascript">
+{
+	"project": { (project) },
+	"datasets": [ { "id": 14573623121234, "name": "Day 1", "modified_timestamp": 1704923569635 } ],
+	"spotId": 14561720041234
+}
+</pre>
+</div>
+<div style="padding-left:30px;padding-bottom:10px;">
+Deletes the spot and saves the project and the datasets listed. The spot is deleted also when the project is refused.<br>
+	The delete is not recorded: see <a href="#projectdeletions">Record Deletes</a>.
+</div>
+		<span class="emphasis"><em>Example response</em></span>
+		<div class="itemizedlist">
+			<ul class="itemizedlist" style="list-style-type: disc; ">
+
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>200 or 201:</strong> OK</code></span>
+				</li>
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>Content-Type:</strong> application/json; charset=UTF-8</code></span>
+				</li>
+			</ul>
+		</div>
+<div style="padding-left:30px;">
+<pre class="programlisting cm-s-default" data-lang="javascript">
+{
+	"project": { (the project as sent) },
+	"datasets": [ (the datasets as sent) ],
+	"spotId": 14561720041234,
+	"refused": []
+}
+</pre>
+</div>
+	</div>
+
+<!-- ******************************************************************************** -->
+
+	<A name="projectdeletions"></A>
+	<h2 class="wsite-content-title">Record Deletes</h2>
+	<div style="padding-left:20px;padding-bottom:30px;">
+		<span class="emphasis"><em>Example request</em></span>
+		<div class="itemizedlist">
+			<ul class="itemizedlist" style="list-style-type: disc; ">
+
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>POST:</strong> https://strabospot.org/db/projectDeletions/14573774551234</code></span>
+				</li>
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>Accept:</strong> application/json; charset=UTF-8</code></span>
+				</li>
+			</ul>
+		</div>
+<div style="padding-left:30px;">
+<pre class="programlisting cm-s-default" data-lang="javascript">
+{
+	"deletions": [
+		{ "type": "tag", "id": 17636000001234, "deleted_at": 1704923569635 },
+		{ "type": "tag_spot", "id": "17636000001234/14561720041234", "deleted_at": 1704923569635 },
+		{ "type": "dataset", "id": 14573623121234, "deleted_at": 1704923569635 }
+	],
+	"restored": [
+		{ "type": "spot", "id": 14561720041235 }
+	]
+}
+</pre>
+</div>
+<div style="padding-left:30px;padding-bottom:10px;">
+Records that items of a project were deleted, so an older copy on another device does not bring them back.<br>
+	Types: report (a memo), tag, tag_spot (a spot taken out of a tag; the id is "tag id/spot id"), spot, template, dataset.<br>
+	deleted_at is the time of the delete from the device's clock. "restored" forgets earlier deletes. At most 1000 items in one request.<br>
+	Memos, tags, spots of tags and templates are taken out of the project at once. A spot or a dataset is not deleted by this request: delete it as well.<br>
+	Restoring a version of the project forgets the deletes of everything the version holds.
+</div>
+		<span class="emphasis"><em>Example response</em></span>
+		<div class="itemizedlist">
+			<ul class="itemizedlist" style="list-style-type: disc; ">
+
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>200:</strong> OK</code></span>
+				</li>
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>Content-Type:</strong> application/json; charset=UTF-8</code></span>
+				</li>
+			</ul>
+		</div>
+<div style="padding-left:30px;">
+<pre class="programlisting cm-s-default" data-lang="javascript">
+{
+	"recorded": 3,
+	"restored": 1,
+	"removed": 2,
+	"refused": [],
+	"marked": 0
+}
+</pre>
+</div>
+		<span class="emphasis"><em>Example request</em></span>
+		<div class="itemizedlist">
+			<ul class="itemizedlist" style="list-style-type: disc; ">
+
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>GET:</strong> https://strabospot.org/db/projectDeletions/14573774551234</code></span>
+				</li>
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>Accept:</strong> application/json; charset=UTF-8</code></span>
+				</li>
+			</ul>
+		</div>
+		<span class="emphasis"><em>Example response</em></span>
+		<div class="itemizedlist">
+			<ul class="itemizedlist" style="list-style-type: disc; ">
+
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>200:</strong> OK</code></span>
+				</li>
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>Content-Type:</strong> application/json; charset=UTF-8</code></span>
+				</li>
+			</ul>
+		</div>
+<div style="padding-left:30px;">
+<pre class="programlisting cm-s-default" data-lang="javascript">
+{
+	"deletions": [ { "type": "dataset", "id": "14573623121234", "deleted_at": 1704923569635 } ],
+	"spotMarks": [],
+	"types": [ "report", "tag", "tag_spot", "spot", "template", "dataset" ]
+}
+</pre>
+</div>
+	</div>
+
+<!-- ******************************************************************************** -->
+
+	<A name="projectspottimestamps"></A>
+	<h2 class="wsite-content-title">Get Timestamps of a Project's Datasets and Spots</h2>
+	<div style="padding-left:20px;padding-bottom:30px;">
+		<span class="emphasis"><em>Example request</em></span>
+		<div class="itemizedlist">
+			<ul class="itemizedlist" style="list-style-type: disc; ">
+
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>GET:</strong> https://strabospot.org/db/projectSpotTimestamps/14573774551234</code></span>
+				</li>
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>Accept:</strong> application/json; charset=UTF-8</code></span>
+				</li>
+			</ul>
+		</div>
+<div style="padding-left:30px;padding-bottom:10px;">
+The ids and times only, to find out which spots differ from your own copy without downloading them.
+</div>
+		<span class="emphasis"><em>Example response</em></span>
+		<div class="itemizedlist">
+			<ul class="itemizedlist" style="list-style-type: disc; ">
+
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>200:</strong> OK</code></span>
+				</li>
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>Content-Type:</strong> application/json; charset=UTF-8</code></span>
+				</li>
+			</ul>
+		</div>
+<div style="padding-left:30px;">
+<pre class="programlisting cm-s-default" data-lang="javascript">
+{
+	"id": 14573774551234,
+	"modified_timestamp": 1704923569635,
+	"datasets": [
+		{
+			"id": 14573623121234,
+			"modified_timestamp": 1704923569635,
+			"spots": [ { "id": 14561720041234, "modified_timestamp": 1704923569635 } ]
+		}
+	]
+}
+</pre>
+</div>
+	</div>
+
+<!-- ******************************************************************************** -->
+
+	<A name="datasetspottimestamps"></A>
+	<h2 class="wsite-content-title">Get Timestamps of a Dataset's Spots, and Some of Its Spots</h2>
+	<div style="padding-left:20px;padding-bottom:30px;">
+		<span class="emphasis"><em>Example request</em></span>
+		<div class="itemizedlist">
+			<ul class="itemizedlist" style="list-style-type: disc; ">
+
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>GET:</strong> https://strabospot.org/db/datasetSpotTimestamps/14573623121234</code></span>
+				</li>
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>Accept:</strong> application/json; charset=UTF-8</code></span>
+				</li>
+			</ul>
+		</div>
+		<span class="emphasis"><em>Example response</em></span>
+		<div class="itemizedlist">
+			<ul class="itemizedlist" style="list-style-type: disc; ">
+
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>200:</strong> OK</code></span>
+				</li>
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>Content-Type:</strong> application/json; charset=UTF-8</code></span>
+				</li>
+			</ul>
+		</div>
+<div style="padding-left:30px;">
+<pre class="programlisting cm-s-default" data-lang="javascript">
+{
+	"id": 14573623121234,
+	"modified_timestamp": 1704923569635,
+	"spots": [ { "id": 14561720041234, "modified_timestamp": 1704923569635 } ]
+}
+</pre>
+</div>
+		<span class="emphasis"><em>Example request</em></span>
+		<div class="itemizedlist">
+			<ul class="itemizedlist" style="list-style-type: disc; ">
+
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>POST:</strong> https://strabospot.org/db/datasetSpotTimestamps/14573623121234</code></span>
+				</li>
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>Accept:</strong> application/json; charset=UTF-8</code></span>
+				</li>
+			</ul>
+		</div>
+<div style="padding-left:30px;">
+<pre class="programlisting cm-s-default" data-lang="javascript">
+{
+	"ids": [ 14561720041234 ]
+}
+</pre>
+</div>
+<div style="padding-left:30px;padding-bottom:10px;">
+Returns these spots of the dataset, as <a href="#getallspotsforgivendataset">Get All Spots for Given Dataset</a> does. At most 1000 ids.
+</div>
+		<span class="emphasis"><em>Example response</em></span>
+		<div class="itemizedlist">
+			<ul class="itemizedlist" style="list-style-type: disc; ">
+
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>200:</strong> OK</code></span>
+				</li>
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>Content-Type:</strong> application/json; charset=UTF-8</code></span>
+				</li>
+			</ul>
+		</div>
+<div style="padding-left:30px;">
+<pre class="programlisting cm-s-default" data-lang="javascript">
+{
+	"type": "FeatureCollection",
+	"features": [ (spots) ]
+}
+</pre>
+</div>
 	</div>
 
 <!-- ******************************************************************************** -->
