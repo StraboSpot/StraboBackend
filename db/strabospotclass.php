@@ -4551,6 +4551,52 @@ public function getSpotName($id){
 		}
 	}
 
+	// An id as text, the way field_deletions keeps it (a long id can be a float).
+	public function idKey($id){
+		return is_float($id) ? sprintf('%.0f', $id) : (string)$id;
+	}
+
+	// Forgets the recorded deletes of everything a saved version holds
+	// (switchVersion). $project: the version's project, $datasets: its datasets
+	// with their spots under versionspots.
+	private function forgetDeletesOfVersion($project, $datasets, $owner_pkey){
+		$del = $this->getFieldDeletions($project->id, $owner_pkey);
+		$has = array('dataset' => array(), 'spot' => array(), 'tag' => array(), 'tag_spot' => array(), 'report' => array(), 'template' => array());
+		foreach($datasets as $d){
+			if(isset($d->id)) $has['dataset'][$this->idKey($d->id)] = true;
+			foreach(($d->versionspots->features ?? array()) as $s){
+				if(isset($s->properties->id)) $has['spot'][$this->idKey($s->properties->id)] = true;
+			}
+		}
+		foreach((isset($project->reports) && is_array($project->reports) ? $project->reports : array()) as $r){
+			if(isset($r->id)) $has['report'][$this->idKey($r->id)] = true;
+		}
+		foreach((isset($project->tags) && is_array($project->tags) ? $project->tags : array()) as $t){
+			if(!isset($t->id)) continue;
+			$tid = $this->idKey($t->id);
+			$has['tag'][$tid] = true;
+			foreach((isset($t->spots) && is_array($t->spots) ? $t->spots : array()) as $sp){
+				$has['tag_spot'][$tid.'/'.$this->idKey($sp)] = true;
+			}
+		}
+		foreach((isset($project->templates) && is_object($project->templates) ? get_object_vars($project->templates) : array()) as $kind){
+			// Measurement templates are flat lists, every other kind {templates, active, isInUse}.
+			$lists = is_array($kind) ? array($kind) : (is_object($kind) ? array($kind->templates ?? null, $kind->active ?? null) : array());
+			foreach($lists as $list){
+				foreach((is_array($list) ? $list : array()) as $t){
+					if(isset($t->id)) $has['template'][$this->idKey($t->id)] = true;
+				}
+			}
+		}
+		$forget = array();
+		foreach($del as $type => $items){
+			foreach($items as $id => $at){
+				if(isset($has[$type][(string)$id])) $forget[] = array('type' => $type, 'id' => (string)$id);
+			}
+		}
+		$this->clearFieldDeletions($project->id, $owner_pkey, $forget);
+	}
+
 	// Records deletes for a project and returns how many were new or changed.
 	// $items: list of ['type' => 'report'|'tag'|'tag_spot'|'spot', 'id' => ..., 'deleted_at' => ms].
 	public function recordFieldDeletions($project_id, $owner_pkey, $deleted_by_pkey, $items){
@@ -6248,6 +6294,15 @@ public function getSpotName($id){
 					];
 				}
 
+				// Read the version before anything is deleted: a file that cannot
+				// be read must not cost the live project.
+				$json = file_get_contents("/srv/app/www/versions/$uuid");
+				$json = $json === false ? false : @gzdecode($json);
+				$project = $json === false ? null : json_decode($json);
+				if(!is_object($project) || !isset($project->id)){
+					return false;
+				}
+
 				//log usage here
 				$this->db->query("	insert into verlog (userpkey, dateactivated, projectid, uuid)
 												values ($this->userpkey, now(), '$projectid', '$uuid')
@@ -6257,14 +6312,21 @@ public function getSpotName($id){
 				$this->deleteProject($projectid);
 				$this->deletePGProject($projectid);
 
-				$json = file_get_contents("/srv/app/www/versions/$uuid");
-				$json = gzdecode($json);
-				$project = json_decode($json);
-
-				$datasets = $project->versiondatasets;
+				$datasets = $project->versiondatasets ?? array();
 
 				unset($project->versiondatasets);
 				unset($project->self);
+
+				// What the version holds was put back on purpose: a delete recorded
+				// for it (field_deletions) must not take it out again, now or at the
+				// next upload. Deletes of anything the version does not hold stay.
+				$this->forgetDeletesOfVersion($project, $datasets, $this->userpkey);
+
+				// The restore is a change made now. With the version's own times an
+				// app takes the restored copy for an old one: the older copies on
+				// devices win over it at their next upload and undo the restore.
+				$restoredat = (int)round(microtime(true) * 1000);
+				$project->modified_timestamp = $restoredat;
 
 				//insert project here
 				$projectjson = json_encode($project);
@@ -6279,6 +6341,7 @@ public function getSpotName($id){
 					unset($dataset->versionspots);
 					unset($dataset->self);
 					$datasetid=$dataset->id;
+					$dataset->modified_timestamp = $restoredat;
 					$datasetjson = json_encode($dataset);
 
 					//insert dataset here
@@ -6326,6 +6389,7 @@ public function getSpotName($id){
 						}
 
 						$spotid = $spot->properties->id;
+						$spot->properties->modified_timestamp = $restoredat;
 
 						$spotjson = json_encode($spot);
 						$this->insertSpot($spotjson);
