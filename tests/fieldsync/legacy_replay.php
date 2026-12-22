@@ -93,6 +93,17 @@ try {
 	echo "## a phone moves a spot by uploading it under another dataset\n";
 	call('POST', 'dataset', ds($D2, $t0 + 100)); call('POST', "datasetspots/$D2", fc(array(spot($S2, 'Two', $t0 + 30), spot($S3, 'Single b', $t0 + 90))));
 	download();
+	echo "## the app developers' auto-sync test builds (dev/feat-auto-sync, seen on prod 12-17): dataset, moves, changed spots, deletes\n";
+	call('POST', 'dataset', ds($D1, $t0 + 101)); call('POST', "projectDatasets/$P", array('id' => $D1));
+	call('POST', 'moveSpotToDataset', array('spot_id' => $S3, 'dataset_id' => $D1, 'modified_timestamp' => $t0 + 90));
+	save($t0 + 101, array(ds($D1, $t0 + 101, array(spot($S1, 'One d', $t0 + 101), spot($S3, 'Single c', $t0 + 101)))));
+	call('POST', 'dataset', ds($D2, $t0 + 101)); call('POST', 'dataset', ds($D2, $t0 + 101));
+	call('POST', 'moveSpotToDataset', array('spot_id' => $S3, 'dataset_id' => $D2, 'modified_timestamp' => $t0 + 102));
+	call('POST', 'moveSpotToDataset', array('spot_id' => $S3 + 500, 'dataset_id' => $D2, 'modified_timestamp' => $t0 + 102));
+	call('POST', 'projectdatasetdeletespot', array('project' => project($t0 + 103, 'd'), 'datasets' => array(ds($D1, $t0 + 103)), 'spotId' => $S1));
+	call('POST', 'projectdatasetdeletespot', array('project' => project($t0 + 103, 'd'), 'datasets' => array(ds($D1, $t0 + 103)), 'spotId' => $S1));
+	save($t0 + 104, array(ds($D1, $t0 + 104, array(spot($S1, 'One again', $t0 + 104)))));
+	download();
 	echo "## collaborator\n";
 	$db->prepare_query("INSERT INTO collaborators (strabo_project_id, project_owner_user_pkey, collaborator_user_pkey, collaboration_level, accepted, disabled, uuid) VALUES ($1,$2,$3,'edit',true,false,'replay')", array((string)$P, $U, $E));
 	call('POST', "project/$P", project($t0 + 110, 'editor'), $EDITOR);
