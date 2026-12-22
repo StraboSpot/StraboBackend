@@ -16,7 +16,7 @@ include("prepare_connections.php");
 
 $uuid = $_GET['uuid'];
 
-if($uuid==""){
+if(!is_string($uuid) || !preg_match('/^[0-9a-fA-F-]{36}$/', $uuid)){
 	exit();
 };
 
@@ -35,10 +35,20 @@ echo str_repeat(' ',1024*128);
 // Send output to browser immediately
 flush();
 
-$strabo->switchVersion("$uuid");
+// true, an object with an Error (nothing was changed), or false: the version is not
+// this user's or its file cannot be read (nothing was changed either).
+$result = $strabo->switchVersion("$uuid");
+
+if($result === true){
+	$message = "Success! Version loaded successfully.";
+}elseif(is_object($result) && isset($result->Error)){
+	$message = $result->Error;
+}else{
+	$message = "This version could not be loaded. Your project was not changed.";
+}
 
 echo "\n".'<script type="text/javascript">
-document.getElementById("mymessage").innerHTML="Success! Version loaded successfully.";
+document.getElementById("mymessage").textContent='.json_encode($message, JSON_HEX_TAG).';
 document.getElementById("continue").style.display="block";
 </script>';
 
