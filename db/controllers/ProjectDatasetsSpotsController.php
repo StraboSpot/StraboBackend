@@ -1,7 +1,21 @@
 <?php
 /**
  * File: ProjectDatasetsSpotsController.php
- * Description: ProjectDatasetsSpotsController class
+ * Description: Saves a project with some of its datasets and spots (every spot save of the
+ *              StraboField web app):
+ *                POST /db/projectdatasetsspots
+ *                {"project": {<project>, "datasets": [{<dataset>, "spots": {FeatureCollection}}]}}
+ *
+ *              What is left out is kept. The reply is the upload, plus "refused": a list of
+ *              what was not saved, each entry with type (project, dataset, spot), id, code and
+ *              the server's modified_timestamp. The codes are listed at
+ *              StraboSpot::saveDatasetSpot(); for a dataset also "deleted", for a spot also
+ *              "dataset_deleted" and "not_allowed". Everything else in the upload is saved.
+ *
+ *              expected_modified_timestamp (optional, in the project, a dataset or a spot's
+ *              properties): the record's time as the sender last got it from the server. The
+ *              record is refused when the server's copy has another one. A project of only id
+ *              and modified_timestamp leaves the stored project as it is.
  *
  * @package    StraboSpot Web Site
  * @author     Jason Ash <jasonash@ku.edu>
@@ -45,6 +59,14 @@ class ProjectDatasetsSpotsController extends MyController
 		if (!$context->canRead()) {
 			return $this->notFound("Project not found");
 		}
+
+		// Reading is not enough. With an empty dataset list a read-only collaborator got
+		// past the dataset check below and replaced the owner's project (2026-12-22).
+		if ($context->permissionLevel === 'readonly') {
+			return $this->forbidden("You don't have edit permission on this project");
+		}
+
+		$refused = array();
 
 		// Save original uploader for image ownership tracking (before any swaps)
 		$originalUploader = $this->strabo->userpkey;
@@ -103,11 +125,17 @@ class ProjectDatasetsSpotsController extends MyController
 			$datasets = $upload['project']->datasets;
 
 			unset($upload['project']->datasets);
-			$injson = json_encode($upload['project'], JSON_PRETTY_PRINT);
 
 			// Determine if this is a collaborative edit (user is collaborator, not owner)
 			$isCollaborativeEdit = ($context->permissionLevel === 'edit' && !$context->isOwner());
-			$this->strabo->insertProject($injson, null, $isCollaborativeEdit, $ownerPkey, $originalUploader);
+			$saved = $this->strabo->saveProjectChecked($upload['project'], $isCollaborativeEdit, $ownerPkey, $originalUploader);
+			if(isset($saved['refused'])) $refused[] = $saved['refused'];
+
+			// The sender uses expected_modified_timestamp, so it reads "refused" (see saveDatasetSpot).
+			$checked = $this->strabo->expectedTimestamp($upload['project']) !== null;
+			$deletes = $this->strabo->getFieldDeletions($projectid, $ownerPkey);
+			$mayEdit = function($maker) use ($context) { return $this->auth->canEditDataset($context, (int)$maker); };
+			$movedInto = array();
 
 			if($datasets != ""){
 				foreach($datasets as $dataset){
@@ -116,9 +144,27 @@ class ProjectDatasetsSpotsController extends MyController
 
 					if(in_array($datasetid, $authorizeddatasets)){
 					
-						$spots = $dataset->spots;
-	
+						$spots = $dataset->spots ?? null;
+
 						unset($dataset->spots);
+
+						// A dataset deleted on purpose (projectDeletions) stays deleted: a copy
+						// last changed at or before the delete is refused with its spots. A
+						// newer dataset or a newer spot in it is a change made since: taken,
+						// and the delete forgotten.
+						$datasetkey = $this->strabo->idKey($datasetid);
+						if(isset($deletes['dataset'][$datasetkey])){
+							$deletedat = $deletes['dataset'][$datasetkey];
+							$newest = (int)($dataset->modified_timestamp ?? 0);
+							foreach(($spots->features ?? array()) as $spot) $newest = max($newest, (int)($spot->properties->modified_timestamp ?? 0));
+							if($newest <= $deletedat){
+								$refused[] = array('type' => 'dataset', 'id' => $datasetid, 'code' => 'deleted', 'modified_timestamp' => null, 'deleted_at' => $deletedat);
+								foreach(($spots->features ?? array()) as $spot) $refused[] = array('type' => 'spot', 'id' => $spot->properties->id ?? null, 'code' => 'dataset_deleted', 'modified_timestamp' => null, 'dataset_id' => $datasetid);
+								continue;
+							}
+							$this->strabo->clearFieldDeletions($projectid, $ownerPkey, array(array('type' => 'dataset', 'id' => $datasetkey)));
+							unset($deletes['dataset'][$datasetkey]);
+						}
 	
 						if($datasetid!=""){
 							//first, delete dataset relationships
@@ -128,7 +174,19 @@ class ProjectDatasetsSpotsController extends MyController
 							$this->strabo->setuserpkey((int)$userpkey);
 
 							// Pass originalUploader for created_by tracking
-							$this->strabo->insertDataset($injson, null, $originalUploader);
+							$this->strabo->lockUpload('dataset', $datasetid, $userpkey);
+							$stored = $this->strabo->getDatasetTimestamp($datasetid);
+							$expected = $this->strabo->expectedTimestamp($dataset);
+							$code = $expected !== null && $stored === null ? 'missing' : ($expected !== null && $stored !== $expected ? 'changed'
+								: ($stored !== null && $stored > (int)($dataset->modified_timestamp ?? 0) ? 'older' : ''));
+							if($code !== '') $refused[] = array('type' => 'dataset', 'id' => $datasetid, 'code' => $code, 'modified_timestamp' => $stored);
+							// (An older copy leaves the server's as it is inside insertDataset.)
+							if($code === '' || $code === 'older') $this->strabo->insertDataset($injson, null, $originalUploader);
+							$this->strabo->unlockUpload('dataset', $datasetid, $userpkey);
+							if($code === 'missing'){
+								foreach(($spots->features ?? array()) as $spot) $refused[] = array('type' => 'spot', 'id' => $spot->properties->id ?? null, 'code' => 'dataset_deleted', 'modified_timestamp' => null, 'dataset_id' => $datasetid);
+								continue;
+							}
 
 							$this->strabo->setuserpkey((int)$userpkey);
 							$this->strabo->addDatasetToProject($projectid, $datasetid, "HAS_DATASET", $ownerPkey, $originalUploader);
@@ -140,8 +198,6 @@ class ProjectDatasetsSpotsController extends MyController
 								if($spots->features != ""){
 
 									$this->strabo->setuserpkey((int)$ownerPkey);
-									$this->strabo->setSampleSyncContext($projectid, $datasetid);
-
 									// StraboSearch live-sync (§5.3.4): suppress
 									// per-spot touches; per-dataset batch sync below.
 									require_once __DIR__ . '/../lib/search_sync.php';
@@ -153,14 +209,16 @@ class ProjectDatasetsSpotsController extends MyController
 
 										if($spotid!=""){
 
-											$injson = json_encode($spot, JSON_PRETTY_PRINT);
-											$this->strabo->insertSpot($injson,null,$ownerPkey,$originalUploader);
-											$this->strabo->addSpotToDataset($datasetid,$spotid,"HAS_SPOT");
+											$how = array('projectid' => $projectid, 'datasetid' => $datasetid, 'uploader' => $originalUploader,
+												'checked' => $checked, 'deleted' => $deletes['spot'], 'mayEdit' => $mayEdit);
+											$result = $this->strabo->saveDatasetSpot($spot, $how);
+											$deletes['spot'] = $how['deleted'];
+											if(isset($result['refused'])) $refused[] = $result['refused'];
+											elseif($result['dataset'] !== (int)$datasetid) $movedInto[$result['dataset']] = true;
 
 										}
 
 									}
-									$this->strabo->clearSampleSyncContext();
 								}
 							
 							//}
@@ -198,10 +256,21 @@ class ProjectDatasetsSpotsController extends MyController
 							field_search_sync_resume();
 							field_search_sync_dataset($this->strabo->db, $this->strabo->neodb, $datasetid, $ownerPkey);
 						}
+					}else{
+						// The sender may not change this dataset: nothing of it is saved.
+						foreach(($dataset->spots->features ?? array()) as $spot) $refused[] = array('type' => 'spot', 'id' => $spot->properties->id ?? null, 'code' => 'not_allowed', 'modified_timestamp' => null, 'dataset_id' => $datasetid);
 					}
 
 				}
 
+			}
+
+			// Datasets that got an edit sent under another one (saveDatasetSpot).
+			foreach(array_keys($movedInto) as $into){
+				$this->strabo->setDatasetCenter($into, $ownerPkey);
+				$this->strabo->buildPgDataset($into, $ownerPkey);
+				require_once __DIR__ . '/../lib/search_sync.php';
+				field_search_sync_dataset($this->strabo->db, $this->strabo->neodb, $into, $ownerPkey);
 			}
 
 			$this->strabo->setProjectCenter($projectid, $ownerPkey);
@@ -212,6 +281,7 @@ class ProjectDatasetsSpotsController extends MyController
 			}
 
 			$data = $showout;
+			$data->refused = $refused;
 		}else{
 			header("Bad Request", true, 400);
 			$data["Error"] = $errors;

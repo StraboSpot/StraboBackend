@@ -81,24 +81,16 @@ class DatasetSingleSpotController extends MyController
 
 					//fix single spot basemap coords
 
-					$injson = json_encode($upload,JSON_PRETTY_PRINT);
-
+					// Refusals and their codes: StraboSpot::saveDatasetSpot(). The reply lists
+					// a refused spot under "refused".
 					$projectStraboIdForSync = $this->strabo->getProjectId($feature_id);
-					$this->strabo->setSampleSyncContext($projectStraboIdForSync, $feature_id);
-					$thisdata = $this->strabo->insertSpot($injson, null, "", $originalUploader);
-					$this->strabo->clearSampleSyncContext();
-
-					$parts = $thisdata->properties->self;
-
-					$parts = explode("/",$parts);
-					$straboid = end($parts);
-
-					if(!$this->strabo->findSpotInDataset($feature_id,$straboid)){
-
-						$this->strabo->addSpotToDataset($feature_id,$straboid);
-
-						$totalspottime = microtime(true)-$spotstarttime; $this->strabo->logToFile("addspottodataset took: ".$totalspottime." secs","DATASET SPOT TIME");
-
+					$how = array('projectid' => $projectStraboIdForSync, 'datasetid' => $feature_id, 'uploader' => $originalUploader, 'checked' => false,
+						'deleted' => $projectStraboIdForSync ? $this->strabo->getFieldDeletions($projectStraboIdForSync, $ownerPkey)['spot'] : array(),
+						'mayEdit' => function($maker) use ($context) { return $this->auth->canEditDataset($context, (int)$maker); });
+					$result = $this->strabo->saveDatasetSpot(json_decode(json_encode($upload)), $how);
+					if(isset($result['dataset']) && $result['dataset'] !== (int)$feature_id){
+						$this->strabo->setDatasetCenter($result['dataset'], $ownerPkey);
+						$this->strabo->buildPgDataset($result['dataset'], $ownerPkey);
 					}
 
 
@@ -123,6 +115,7 @@ class DatasetSingleSpotController extends MyController
 
 
 					$data = $upload;
+					$data['refused'] = isset($result['refused']) ? array($result['refused']) : array();
 	
 				}else{
 				

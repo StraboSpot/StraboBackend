@@ -165,6 +165,17 @@ class StraboSpot
 	 * hashtext() collisions across distinct keys only cause harmless
 	 * extra serialization, never missed mutual exclusion for the same key.
 	 */
+	// The same locks for a controller that has to compare and save as one step.
+	// A lock is taken again by the insert methods on the same connection, which
+	// PostgreSQL counts, so each lock needs its own unlock.
+	public function lockUpload($kind, $id, $userpkey){
+		$this->lockUploadKey($kind . ":" . (int)$id . ":" . (int)$userpkey);
+	}
+
+	public function unlockUpload($kind, $id, $userpkey){
+		$this->unlockUploadKey($kind . ":" . (int)$id . ":" . (int)$userpkey);
+	}
+
 	private function lockUploadKey($key){
 		$this->db->prepare_query("SELECT pg_advisory_lock(7501, hashtext($1))", array($key));
 	}
@@ -709,6 +720,8 @@ class StraboSpot
 		// below (Neo4j, PG mirror, sample sync, changelog) can see it.
 		require_once __DIR__ . '/../samplesdb/lib/field_linked_data.php';
 		if(isset($upload->properties)) field_linked_strip_properties($upload->properties);
+		// Part of the request (see saveDatasetSpot), never stored.
+		if(isset($upload->properties)) unset($upload->properties->expected_modified_timestamp);
 
 		$featuretype=$upload->type;
 
@@ -1799,6 +1812,11 @@ class StraboSpot
 
 		// Get id from json in case $feature_id supplied is null (from url)
 		$thisjson = json_decode($injson);
+		if(isset($thisjson->expected_modified_timestamp)){
+			// Part of the request (see expectedTimestamp), never stored.
+			unset($thisjson->expected_modified_timestamp);
+			$injson = json_encode($thisjson);
+		}
 		if($thisjson->id != ""){
 			$feature_id = $thisjson->id;
 		}
@@ -1986,6 +2004,13 @@ class StraboSpot
 		}
 
 		return null;
+	}
+
+	// The stored time of a dataset insertDataset() would update, or null when there is none.
+	public function getDatasetTimestamp($feature_id){
+		if(!preg_match('/^[0-9]{1,18}$/', $this->idKey($feature_id))) return null;
+		$dataset = $this->getDatasetById($this->idKey($feature_id));
+		return $dataset ? (int)($dataset->modified_timestamp ?? 0) : null;
 	}
 
 	public function getDatasetSpots($feature_id){
@@ -3283,7 +3308,9 @@ class StraboSpot
 		$error="";
 
 		$id=(int)$post['id'];
-		$modified_timestamp = $post['modified_timestamp'];
+		$modified_timestamp = $post['modified_timestamp'] ?? "";
+		// A number, as the apps have it in a spot's image (a form sends text).
+		if(preg_match('/^[0-9]{1,18}$/', (string)$modified_timestamp)) $modified_timestamp = (int)$modified_timestamp;
 
 		if($imagefiletmp_name==""){
 			$error.="No image file provided. ";
@@ -3341,6 +3368,15 @@ class StraboSpot
 				$body = $this->neodb->getNode($querystring);
 
 				$filename = $body["filename"];
+
+				// Optional: the time of the file this upload replaces, as the sender
+				// last got it. Another file came in between: nothing is saved.
+				$expected = $this->expectedTimestamp((object)$post);
+				if($expected !== null && $filename != "" && (int)($body["modified_timestamp"] ?? 0) !== $expected){
+					return array('Error' => "Image $id was changed on the server since.", 'code' => 'changed',
+						'id' => $id, 'modified_timestamp' => (int)($body["modified_timestamp"] ?? 0));
+				}
+
 				if($filename==""){
 					$filename = $this->db->get_var("SELECT nextval('image_seq');");
 				}
@@ -4513,7 +4549,7 @@ public function getSpotName($id){
 	// (DatasetSpotsController): an older copy of the spot is not taken again.
 	// Without the table there are no known deletes (the query only warns).
 	public function getFieldDeletions($project_id, $owner_pkey){
-		$out = ['report' => [], 'tag' => [], 'tag_spot' => [], 'spot' => [], 'template' => []];
+		$out = ['report' => [], 'tag' => [], 'tag_spot' => [], 'spot' => [], 'template' => [], 'dataset' => []];
 		$rows = $this->db->get_results_prepared(
 			"SELECT item_type, item_id, deleted_at FROM field_deletions WHERE strabo_project_id = $1 AND project_owner_user_pkey = $2",
 			array((string)$project_id, (int)$owner_pkey));
@@ -4626,6 +4662,217 @@ public function getSpotName($id){
 			$out[(string)$row->spot_id] = (string)$row->mark;
 		}
 		return $out;
+	}
+
+	// The recorded delete of a dataset that a copy sent by $uploader falls under,
+	// as (object)[project, owner, deleted_at], or null. With $project_id only that
+	// project's; without (POST /db/dataset names none) those of the uploader's own
+	// projects and of the projects they collaborate on, the newest delete.
+	public function findDatasetDelete($dataset_id, $uploader_pkey, $project_id = null, $owner_pkey = null){
+		$id = $this->idKey($dataset_id);
+		if($project_id !== null){
+			$row = $this->db->get_row_prepared(
+				"SELECT strabo_project_id AS project, project_owner_user_pkey AS owner, deleted_at FROM field_deletions
+				 WHERE item_type = 'dataset' AND item_id = $1 AND strabo_project_id = $2 AND project_owner_user_pkey = $3",
+				array($id, (string)$project_id, (int)$owner_pkey));
+		}else{
+			$row = $this->db->get_row_prepared(
+				"SELECT f.strabo_project_id AS project, f.project_owner_user_pkey AS owner, f.deleted_at FROM field_deletions f
+				 WHERE f.item_type = 'dataset' AND f.item_id = $1 AND (f.project_owner_user_pkey = $2 OR EXISTS (
+					SELECT 1 FROM collaborators c WHERE c.strabo_project_id = f.strabo_project_id
+					AND c.project_owner_user_pkey = f.project_owner_user_pkey AND c.collaborator_user_pkey = $2 AND c.accepted = true))
+				 ORDER BY f.deleted_at DESC LIMIT 1",
+				array($id, (int)$uploader_pkey));
+		}
+		if(!$row || $row->project == "") return null;
+		return (object)array('project' => (string)$row->project, 'owner' => (int)$row->owner, 'deleted_at' => (int)$row->deleted_at);
+	}
+
+	// The optional expected_modified_timestamp of an uploaded record: its
+	// modified_timestamp as the sender last got it from the server. Null when it
+	// is not sent (every app version from before 2026-12-22).
+	public function expectedTimestamp($record){
+		$t = is_object($record) && isset($record->expected_modified_timestamp) ? $record->expected_modified_timestamp : null;
+		return is_numeric($t) && $t > 0 ? (int)$t : null;
+	}
+
+	// Newest modified_timestamp taken from a sender that uses
+	// expected_modified_timestamp: a day from now (a wrong clock beyond that).
+	public function isFarFuture($timestamp){
+		return (float)$timestamp > (microtime(true) + 86400) * 1000;
+	}
+
+	/**
+	 * Saves the project of an upload, after checking the optional expected_modified_timestamp.
+	 *
+	 * Without it, and with a whole project, this is insertProject() as before. With it the
+	 * compare and the save are one step (the lock insertProject uses): when the stored project
+	 * has another time, nothing is saved. A short project (id and modified_timestamp only) never
+	 * replaces the stored one; its time is taken when it is newer.
+	 *
+	 * $this->userpkey must be the project's owner.
+	 *
+	 * @return array ['data' => what insertProject answered] or ['refused' => entry for the reply]
+	 */
+	public function saveProjectChecked($project, $isCollaborativeEdit, $ownerPkey, $uploaderPkey, $makeVersion = false){
+		$expected = $this->expectedTimestamp($project);
+		$short = true;
+		foreach($project as $key => $value){
+			if(!in_array($key, array('id', 'modified_timestamp', 'expected_modified_timestamp'), true)) $short = false;
+		}
+		if($expected === null && !$short){
+			if($makeVersion) $this->createVersion($project->id);
+			return array('data' => $this->insertProject(json_encode($project), null, $isCollaborativeEdit, $ownerPkey, $uploaderPkey));
+		}
+
+		$id = (int)$project->id;
+		$ownerPkey = (int)$ownerPkey;
+		$sent = (int)($project->modified_timestamp ?? 0);
+		$this->lockUpload('project', $id, $ownerPkey);
+		$found = $this->neodb->getNode("match (p:Project) where p.id = $id and p.userpkey = $ownerPkey return p");
+		$stored = (int)($found['modified_timestamp'] ?? 0);
+
+		$code = '';
+		if($expected !== null){
+			if(!$found) $code = 'missing';
+			elseif($stored !== $expected) $code = 'changed';
+			elseif($this->isFarFuture($sent)) $code = 'future';
+		}
+		if($code !== ''){
+			$out = array('type' => 'project', 'id' => $id, 'code' => $code, 'modified_timestamp' => $found ? $stored : null);
+			if($found){
+				$out['project'] = $this->getProject($id, $ownerPkey);
+				$out['project']->isOwner = !$isCollaborativeEdit;
+				$out['project']->isReadOnly = false;
+			}
+			$this->unlockUpload('project', $id, $ownerPkey);
+			return array('refused' => $out);
+		}
+
+		if($makeVersion) $this->createVersion($id);
+		if($short){
+			// (A collaborator's save never moves the project's time, as in insertProject.)
+			if($found && !$isCollaborativeEdit && $sent > $stored){
+				$this->neodb->query("match (p:Project) where p.id = $id and p.userpkey = $ownerPkey set p.modified_timestamp = $sent, p.uploaddate = " . time());
+			}
+			$data = $this->getProject($id, $ownerPkey);
+		}else{
+			$data = $this->insertProject(json_encode($project), null, $isCollaborativeEdit, $ownerPkey, $uploaderPkey);
+		}
+		$this->unlockUpload('project', $id, $ownerPkey);
+		return array('data' => $data);
+	}
+
+	/**
+	 * Saves one spot sent under a dataset (POST /db/projectdatasetsspots, /db/datasetsinglespot)
+	 * and says when it was not taken. $this->userpkey must be the project's owner.
+	 *
+	 * Refused, with a code:
+	 *   older          the server's copy is newer (an equal time is taken, as before)
+	 *   deleted        last changed at or before its recorded delete (projectDeletions)
+	 *   other_dataset  the server has the spot in another dataset only
+	 *   changed        expected_modified_timestamp is not the stored time
+	 *   missing        expected_modified_timestamp was sent and the server has no such spot
+	 *   future         modified more than a day from now
+	 *   bad_id         no usable id
+	 * changed, missing and future come only to a sender that uses expected_modified_timestamp.
+	 * A sender that does not cannot read a refusal either: the released web app says "Changes
+	 * saved" whatever the reply is. So its edit of a spot that sits in another dataset is saved
+	 * where the spot is, when the sender may change that dataset; the spot stays in one dataset.
+	 *
+	 * @param object $feature       the spot
+	 * @param array  $o  projectid, datasetid, uploader (pkey), checked (the sender uses expected_...),
+	 *                   deleted (recorded spot deletes, id => ms; changed in place), mayEdit (callable: maker pkey => bool)
+	 * @return array ['data' => insertSpot's answer, 'dataset' => dataset it is in] or ['refused' => entry for the reply]
+	 */
+	public function saveDatasetSpot($feature, &$o){
+		$owner = (int)$this->userpkey;
+		$key = $this->idKey($feature->properties->id ?? '');
+		$refuse = function($code, $stored = null, $more = array()) use ($key){
+			return array('refused' => array('type' => 'spot', 'id' => ctype_digit($key) ? (int)$key : $key, 'code' => $code, 'modified_timestamp' => $stored) + $more);
+		};
+		if(!preg_match('/^[0-9]{1,18}$/', $key)) return $refuse('bad_id');
+		$datasetid = (int)$o['datasetid'];
+		$sent = (int)($feature->properties->modified_timestamp ?? 0);
+		$expected = $this->expectedTimestamp($feature->properties);
+		$checked = $o['checked'] || $expected !== null;
+
+		// Look and save as one step; insertSpot and moveSpotToDataset take the same lock.
+		$this->lockUpload('spot', $key, $owner);
+		try{
+			$rows = $this->neodb->get_results("match (s:Spot) where s.id = $key and s.userpkey = $owner
+				optional match (d:Dataset)-[:HAS_SPOT]->(s) optional match (p:Project)-[:HAS_DATASET]->(d)
+				return s.modified_timestamp as mt, d.id as did, d.created_by as cb, p.id as pid");
+			$stored = null;
+			$homes = array();
+			foreach(($rows ?: array()) as $r){
+				$stored = (int)$r->value('mt');
+				if($r->value('did') != "") $homes[$this->idKey($r->value('did'))] = array('maker' => (int)($r->value('cb') ?: $owner), 'project' => $this->idKey($r->value('pid')));
+			}
+
+			if($checked && $this->isFarFuture($sent)) return $refuse('future', $stored);
+			if(isset($o['deleted'][$key]) && $sent <= $o['deleted'][$key]) return $refuse('deleted', $stored, array('deleted_at' => $o['deleted'][$key]));
+
+			$into = $datasetid;
+			if($homes && !isset($homes[(string)$datasetid])){
+				$into = (int)array_key_first($homes);
+				$may = !$checked;
+				foreach($homes as $home){
+					if($home['project'] !== (string)$o['projectid'] && (int)$o['uploader'] !== $owner) $may = false;
+					elseif(!$o['mayEdit']($home['maker'])) $may = false;
+				}
+				if(!$may) return $refuse('other_dataset', $stored, array('dataset_id' => $into));
+			}
+
+			if($expected !== null && $stored === null) return $refuse('missing');
+			if($expected !== null && $stored !== $expected) return $refuse('changed', $stored);
+			if($stored > 0 && $sent > 0 && $stored > $sent){
+				// (A spot in no dataset is linked again, as before; its newer copy stays.)
+				if(!$homes) $this->addSpotToDataset($datasetid, $key);
+				return $refuse('older', $stored);
+			}
+
+			$project = $into === $datasetid ? $o['projectid'] : $homes[(string)$into]['project'];
+			$this->setSampleSyncContext($project, $into);
+			$data = $this->insertSpot(json_encode($feature, JSON_PRETTY_PRINT), null, $owner, $o['uploader']);
+			$this->clearSampleSyncContext();
+			if($into === $datasetid) $this->addSpotToDataset($datasetid, $key, "HAS_SPOT");
+
+			if(isset($o['deleted'][$key])){
+				$this->clearFieldDeletions($o['projectid'], $owner, array(array('type' => 'spot', 'id' => $key)));
+				unset($o['deleted'][$key]);
+			}
+			return array('data' => $data, 'dataset' => $into);
+		}finally{
+			$this->unlockUpload('spot', $key, $owner);
+		}
+	}
+
+	// Ids and times of a project's datasets and their spots, without the records.
+	// $dataset_id: only that dataset.
+	public function getSpotTimestamps($project_id, $owner_pkey, $dataset_id = null){
+		$project_id = (int)$project_id;
+		$owner_pkey = (int)$owner_pkey;
+		$one = $dataset_id === null ? "" : " and d.id = " . (int)$dataset_id;
+		$rows = $this->neodb->get_results("match (p:Project)-[:HAS_DATASET]->(d:Dataset) where p.id = $project_id and p.userpkey = $owner_pkey$one
+			optional match (d)-[:HAS_SPOT]->(s:Spot) return d.id as did, d.modified_timestamp as dmt, s.id as sid, s.modified_timestamp as smt");
+		$out = array();
+		foreach(($rows ?: array()) as $r){
+			$did = $this->idKey($r->value('did'));
+			if(!isset($out[$did])) $out[$did] = array('id' => (int)$did, 'modified_timestamp' => $r->value('dmt') === null ? null : (int)$r->value('dmt'), 'spots' => array());
+			if($r->value('sid') !== null) $out[$did]['spots'][$this->idKey($r->value('sid'))] = array('id' => $r->value('sid'), 'modified_timestamp' => $r->value('smt') === null ? null : (int)$r->value('smt'));
+		}
+		foreach($out as $k => $d) $out[$k]['spots'] = array_values($d['spots']);
+		return array_values($out);
+	}
+
+	// Some of a dataset's spots, as getDatasetSpots gives them all.
+	public function getSomeDatasetSpots($dataset_id, $owner_pkey, $ids){
+		$dataset_id = (int)$dataset_id;
+		$owner_pkey = (int)$owner_pkey;
+		$list = implode(',', array_map('intval', $ids));
+		if($list === '') return "";
+		return $this->getFeatureCollection("match (a:Dataset)-[r:HAS_SPOT]->(s:Spot) where a.userpkey=$owner_pkey and a.id=$dataset_id and s.id in [$list] optional match (s)-[c:HAS_IMAGE]-(i:Image) with s, collect(i) as i RETURN s,i;");
 	}
 
 	// Records spot delete marks; the newest sent for a spot replaces the one
@@ -4918,7 +5165,7 @@ public function getSpotName($id){
 	// the project they downloaded; they are never stored from an upload.
 	const PROJECT_SERVER_KEYS = array('self', 'isReadOnly', 'isOwner', 'owner_name', 'owner_email',
 		'owner_straboUserId', 'isCollaborativeProject', 'isCollaborationHalted', 'Error', 'userpkey', 'public',
-		'projecttype', 'uploaddate', 'centroid', 'datecreated', 'projectname');
+		'projecttype', 'uploaddate', 'centroid', 'datecreated', 'projectname', 'expected_modified_timestamp');
 
 	// Largest size of all extra keys of one project together, as JSON.
 	const PROJECT_EXTRA_MAX_BYTES = 1048576;
@@ -4981,6 +5228,7 @@ public function getSpotName($id){
 		//$injson = $this->combineNormalProject($injson);
 
 		$upload = json_decode($injson);
+		unset($upload->expected_modified_timestamp);   // part of the request, never stored
 
 		$dbaction="new";
 
@@ -5164,6 +5412,7 @@ public function getSpotName($id){
 		// a key sent as null is removed.
 		$extra = json_decode((string)$server_json_extra);
 		if(!is_object($extra)){ $extra = new stdClass(); }
+		unset($extra->expected_modified_timestamp);   // kept as an extra key until 2026-12-22
 		foreach($incoming_extra as $key=>$value){
 			if($value === null){
 				unset($extra->$key);

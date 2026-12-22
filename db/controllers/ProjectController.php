@@ -99,6 +99,13 @@ class ProjectController extends MyController
 		return $data;
 	}
 
+	/** 409: the project was not saved (expected_modified_timestamp). */
+	private function projectRefused($refused) {
+		header("Conflict", true, 409);
+		return array('Error' => $refused['code'] === 'missing' ? "The project is not on the server." : ($refused['code'] === 'future'
+			? "The project's modified_timestamp is more than a day in the future." : "The project was changed on the server since.")) + $refused;
+	}
+
 	public function postAction($request) {
 
 		$thisid = $request->url_elements[2];
@@ -139,6 +146,22 @@ class ProjectController extends MyController
 					$this->strabo->setuserpkey($ownerPkey);
 				}
 
+				// Optional expected_modified_timestamp: the project's time as the sender last
+				// got it from the server. Saved only while that is still the stored one; else
+				// 409 with the server's copy, and nothing is saved.
+				$sent = (object)$upload;
+				if($this->strabo->expectedTimestamp($sent) !== null){
+					$sent->id = $projectid;
+					$saved = $this->strabo->saveProjectChecked($sent, $isCollaborativeEdit, $ownerPkey, $originalUserpkey, true);
+					if ($ownerPkey !== $originalUserpkey) {
+						$this->strabo->setuserpkey($originalUserpkey);
+					}
+					if(isset($saved['refused'])) return $this->projectRefused($saved['refused']);
+					if($saved['data']->Error != "") header("Bad Request", true, 404);
+					else header("Feature created", true, 201);
+					return $saved['data'];
+				}
+
 				if($uuid = $this->strabo->createVersion($projectid)){
 					$this->strabo->logToFile("Version created: $uuid.");
 				}else{
@@ -155,6 +178,11 @@ class ProjectController extends MyController
 					$this->strabo->setuserpkey($originalUserpkey);
 				}
 			} else {
+				// The sender got this project from the server, and it is gone: said, not made again.
+				if($this->strabo->expectedTimestamp((object)$upload) !== null){
+					return $this->projectRefused(array('type' => 'project', 'id' => $projectid, 'code' => 'missing', 'modified_timestamp' => null));
+				}
+
 				// New project - anyone can create their own project
 
 				if($uuid = $this->strabo->createVersion($projectid)){

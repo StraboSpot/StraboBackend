@@ -56,6 +56,14 @@ class ProjectDatasetDeleteSpotController extends MyController
 			return $this->notFound("Project not found");
 		}
 
+		// Reading is not enough. With an empty dataset list a read-only collaborator got
+		// past the dataset check below and replaced the owner's project (2026-12-22).
+		if ($context->permissionLevel === 'readonly') {
+			return $this->forbidden("You don't have edit permission on this project");
+		}
+
+		$refused = array();
+
 		$originaluserpkey = $this->strabo->userpkey;
 
 		// Determine owner for side-effect functions
@@ -107,10 +115,12 @@ class ProjectDatasetDeleteSpotController extends MyController
 				$this->strabo->db->prepare_query("DELETE FROM vprojects WHERE userpkey=$1 AND projectid=$2", array($userpkey, $projectid));
 			}
 
-			$injson = json_encode($upload['project']);
 			// Determine if this is a collaborative edit (user is collaborator, not owner)
 			$isCollaborativeEdit = ($context->permissionLevel === 'edit' && !$context->isOwner());
-			$this->strabo->insertProject($injson, null, $isCollaborativeEdit, $ownerPkey, $originaluserpkey);
+			// (expected_modified_timestamp: see ProjectDatasetsSpotsController. The spot is
+			// deleted also when the project is refused.)
+			$saved = $this->strabo->saveProjectChecked($upload['project'], $isCollaborativeEdit, $ownerPkey, $originaluserpkey);
+			if(isset($saved['refused'])) $refused[] = $saved['refused'];
 
 			foreach($datasets as $d){
 				$datasetid = $d->id;
@@ -162,6 +172,7 @@ class ProjectDatasetDeleteSpotController extends MyController
 			$this->strabo->setProjectCenter($projectid, $ownerPkey);
 
 			$data = $upload;
+			$data['refused'] = $refused;
 		}else{
 			header("Bad Request", true, 400);
 			$data["Error"] = $errors;
