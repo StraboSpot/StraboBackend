@@ -98,7 +98,8 @@ if($_POST['accountsubmit'] != ""){
 		$db->prepare_query("UPDATE users SET deleted = true WHERE pkey = $1", array($pkey));
 
 		//Delete user from MailChimp
-		exec('curl -X DELETE https://us8.api.mailchimp.com/3.0/lists/693e23d78d/members/'.$email.' --user "key:'.$mailchimpAPIkey.'" > /dev/null 2>&1 &', $out);
+		require_once(__DIR__ . '/includes/MailingList.php');
+		MailingList::remove($mailchimpAPIkey, $email);
 
 		//Delete Account Here
 		?>

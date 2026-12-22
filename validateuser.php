@@ -107,7 +107,8 @@ if($count==0){
 }
 
 //Add user to MailChimp:
-exec('curl -X POST \'https://us8.api.mailchimp.com/3.0/lists/693e23d78d/members?skip_merge_validation=false\' --user "key:'.$mailchimpAPIkey.'" -d \'{"email_address":"'.$email.'","email_type":"html","status":"subscribed","merge_fields":{"FNAME": "'.$firstname.'", "LNAME": "'.$lastname.'", "BIRTHDAY": "", "ADDRESS": { "addr1": "", "city": "", "state": "", "zip": ""}}}\' > /dev/null 2>&1 &', $out);
+require_once(__DIR__ . '/includes/MailingList.php');
+MailingList::add($mailchimpAPIkey, $email, $firstname, $lastname);
 
 include("includes/mheader.php");
 ?>

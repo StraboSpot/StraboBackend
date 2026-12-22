@@ -92,6 +92,14 @@ class StraboMicro
 		return linked_reach_micro_project($this->db, $this->neodb, $caller, (int)$project->id, $ownerPkey) ? $project : null;
 	}
 
+	/**
+	 * Whether a project id sent by a client is nothing but an id. Ids go into SQL, file names and
+	 * shell commands in this class, so every way in checks this first.
+	 */
+	public static function isProjectId($id){
+		return is_scalar($id) && preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/D', (string)$id) === 1;
+	}
+
 	public function getProjectInfo($project_id, $owner = null){
 		$project = $this->findReadableProject($project_id, $owner);
 		$out = new stdClass();
@@ -1853,7 +1861,14 @@ class StraboMicro
 	public function insertProject($post,$files){
 
 		//First, check to see if project exists
-		$strabo_project_id = $post['project_id'];
+		$strabo_project_id = $post['project_id'] ?? '';
+
+		// The id goes into SQL, file names and shell commands below: nothing but an id may pass.
+		if($strabo_project_id !== '' && !self::isProjectId($strabo_project_id)){
+			$data = new stdClass();
+			$data->Error = "Invalid project id.";
+			return $data;
+		}
 
 		$count = $this->db->get_var("select count(*) from micro_projectmetadata where userpkey = $this->userpkey and strabo_id='$strabo_project_id'");
 		$overwrite = $post['overwrite'];
@@ -1934,7 +1949,14 @@ class StraboMicro
 	public function insertProjectWithoutFile($post){
 
 		//First, check to see if project exists
-		$strabo_project_id = $post['project_id'];
+		$strabo_project_id = $post['project_id'] ?? '';
+
+		// The id goes into SQL, file names and shell commands below: nothing but an id may pass.
+		if($strabo_project_id !== '' && !self::isProjectId($strabo_project_id)){
+			$data = new stdClass();
+			$data->Error = "Invalid project id.";
+			return $data;
+		}
 
 		$count = $this->db->get_var("select count(*) from micro_projectmetadata where userpkey = $this->userpkey and strabo_id='$strabo_project_id'");
 		$overwrite = $post['overwrite'];
