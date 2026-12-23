@@ -157,6 +157,13 @@ try {
 	foreach ($svc->enforceUserCaps() as $u) $log("expired (user cap): $u");
 
 	if ($MODE === 'sweep') {
+		// Compare with SESAR runs whose worker died share this minute's sweep. Never in the way of the exports.
+		try {
+			require_once 'includes/sesar/SesarCompareRun.php';
+			foreach (SesarCompareRun::recover($db) as $u) $log("Compare with SESAR run started again: $u");
+		} catch (Throwable $e) {
+			$log('Compare with SESAR sweep: ' . $e->getMessage());
+		}
 		$n = 0;
 		while (true) {
 			$res = ej_try_run($svc, $runner, $cfg, null, $log);

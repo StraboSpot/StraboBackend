@@ -327,9 +327,9 @@ function ih_fig($file, $w, $alt, $caption) {
 		<p><strong>You do not have to do it all at once.</strong> Your choices are saved as you make them. You can leave at any
 		time, and <strong>Continue</strong> brings you back to where you were. <strong>Skip this section for now</strong> leaves
 		out a whole section; you can still apply the rest. Click an IGSN to open its record at SESAR in a new tab.</p>
-		<p>While the changes are applied, keep the page open. You can use other tabs and windows meanwhile, but do not close the
-		page or let your computer go to sleep. If it is interrupted, the samples that were done stay done: open Compare with
-		SESAR again and continue.</p>
+		<p><strong>You do not have to wait.</strong> SESAR needs a while for each sample. After you click Apply these changes,
+		StraboSpot works through them by itself, and you can close the page or turn off your computer. The IGSNs page shows how
+		far it is, and you can ask for an email when it is finished.</p>
 		<p>A value that someone changed while you were deciding is left alone, and you are told. If something fails
 		halfway, the rest is still done, and <strong>Try again</strong> repeats only what is left.</p>
 		<p>SESAR records you own also get a link to the sample's StraboSpot page. People who may not see the sample are

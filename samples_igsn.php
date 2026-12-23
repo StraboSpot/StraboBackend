@@ -43,7 +43,7 @@ include("prepare_connections.php");
 require_once __DIR__ . "/includes/sesar/SesarOnboarding.php";
 require_once __DIR__ . "/includes/sesar/SesarMapper.php";
 require_once __DIR__ . "/includes/sesar/SesarPush.php";
-require_once __DIR__ . "/includes/sesar/SesarCompare.php";
+require_once __DIR__ . "/includes/sesar/SesarCompareRun.php";
 require_once __DIR__ . "/includes/sesar/SesarDeactivate.php";
 require_once __DIR__ . "/samplesdb/services/StraboSamplesService.php";
 
@@ -97,6 +97,7 @@ if ($allowed && $configured) {
 			$places[(string)$s['id']] = $at;
 		}
 	} catch (Throwable $e) { $places = array(); }   // the list still works without them
+	$compareRun = (new SesarCompareRun($db, $client->environment()))->view($userpkey, false);   // running, or its result not read yet
 	$orphans = (new SesarDeactivate($db, $client, $conn))->orphans($userpkey);   // no SESAR call
 	$linkedIgsns = array();
 	foreach ((is_array($res) ? $res : array()) as $r) {
@@ -294,6 +295,11 @@ body { overflow-x: clip; overflow-y: visible; }
 .si-cta { display: flex; flex-wrap: wrap; gap: 0.75em 1.5em; align-items: center; }
 .si-cta > div { flex: 1 1 22em; }
 .si-cta p { margin: 0; }
+#si-run[hidden] { display: none; }
+#si-run p { margin: 0; }
+.sc-mail { margin: 0 0 1em; }
+.sc-mail .sc-tick { border-top: 0; padding: 0; }
+.sc-nav.sc-last { margin: 1.25em 0 0; }
 .sc-steps { justify-content: center; margin-bottom: 1.75em; font-size: 0.95em; }
 .sc-nav { display: flex; justify-content: space-between; gap: 0.75em; margin: 1.5em 0 2em; }
 #si-cmp > .si-note { margin: 0 0 1.25em; }
@@ -377,6 +383,8 @@ a.sc-igsn:hover, .sc-igsn a:hover { color: #fff; }
             <?php if ($status['environment'] === 'sandbox'): ?>
             <div class="si-env" title="StraboSpot is connected to SESAR's test site. IGSNs registered here are for testing only.">SESAR test site (sandbox): IGSNs made here are for testing only</div>
             <?php endif; ?>
+
+            <div class="si-panel si-cta" id="si-run" hidden><div><p id="si-run-text"></p></div><button type="button" class="si-btn" id="si-run-open"></button></div>
 
             <div class="si-panel" id="si-conn" aria-live="polite"></div>
 
@@ -556,6 +564,7 @@ a.sc-igsn:hover, .sc-igsn a:hover { color: #fff; }
     'use strict';
     var STATUS = <?= json_encode($status, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     var ROWS = <?= json_encode($rows, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    var COMPARE_RUN = <?= json_encode(isset($compareRun) ? $compareRun : null, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     var ORPHANS = <?= json_encode(isset($orphans) ? $orphans : array(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     var PAGE = 100;
     var AUTO_CHECK_EVERY = 60 * 1000;   // re-check on tab return at most once a minute
@@ -1085,13 +1094,12 @@ a.sc-igsn:hover, .sc-igsn a:hover { color: #fff; }
     });
     var cmpBtn = document.getElementById('si-compare'), unlinked = ROWS.filter(function (r) { return r.state === 'unmanaged' && !r.gone; }).length;
     if (unlinked) document.getElementById('si-unlinked').innerHTML = ' <strong>' + unlinked + (unlinked === 1 ? ' sample has an IGSN that is' : ' samples have an IGSN that is') + ' not linked yet.</strong>';
-    cmpBtn.addEventListener('click', function () {
-        withConnection('Compare with SESAR', 'compare with SESAR', function () {
-            var hide = ['si-main', 'si-conn'], title = document.querySelector('#main header.major h2'), old = title.textContent, y = window.scrollY;
+    function openCompare() {
+            var hide = ['si-main', 'si-conn', 'si-run', 'si-gate'].filter(function (id) { return !document.getElementById(id).hidden; }), title = document.querySelector('#main header.major h2'), old = title.textContent, y = window.scrollY;
             hide.forEach(function (id) { document.getElementById(id).hidden = true; });
             document.getElementById('si-cmp').hidden = false;
             title.textContent = 'Compare with SESAR';
-            SesarCompare.open({ rows: ROWS, selected: Object.keys(selected), project: fProj.value === NO_PROJECT ? '' : fProj.value, apps: APP, landingBase: STATUS.links.landing_base,
+            SesarCompare.open({ rows: ROWS, selected: Object.keys(selected), project: fProj.value === NO_PROJECT ? '' : fProj.value, apps: APP, landingBase: STATUS.links.landing_base, run: !!COMPARE_RUN,
                 onClose: function (changed) {
                     if (changed) { window.location.reload(); return; }
                     document.getElementById('si-cmp').hidden = true;
@@ -1099,8 +1107,31 @@ a.sc-igsn:hover, .sc-igsn a:hover { color: #fff; }
                     title.textContent = old;
                     window.scrollTo(0, y);
                 } });
-        });
-    });
+    }
+    cmpBtn.addEventListener('click', function () { withConnection('Compare with SESAR', 'compare with SESAR', openCompare); });
+
+    // A background run of Compare with SESAR: working, or its result not read yet. No SESAR connection needed to look at it.
+    function runBanner() {
+        var r = COMPARE_RUN, open = r.status === 'queued' || r.status === 'running';
+        document.getElementById('si-run-text').innerHTML = '<strong>Compare with SESAR</strong> ' + (open
+            ? 'is working on your changes: ' + r.pos + ' of ' + r.total + (r.total === 1 ? ' sample' : ' samples') + ' done.'
+            : (r.status === 'done' ? 'is finished with your changes.' : 'stopped before all your changes were done.'));
+        document.getElementById('si-run-open').textContent = open ? 'Show progress' : 'See the result';
+        document.getElementById('si-run').hidden = !document.getElementById('si-cmp').hidden;
+        if (open) setTimeout(function () {
+            if (!document.getElementById('si-cmp').hidden) return;   // the run itself is on screen
+            SesarUi.post('/sesar_compare.php', { action: 'run' }).then(function (j) {
+                if (j.ok && j.run) COMPARE_RUN = j.run;
+                runBanner();
+            });
+        }, 10000);
+    }
+    document.getElementById('si-run-open').addEventListener('click', openCompare);
+    if (COMPARE_RUN) runBanner();
+    if (/[?&]compare=1(&|$)/.test(window.location.search)) {   // the link in the email
+        window.history.replaceState(null, '', window.location.pathname);
+        if (COMPARE_RUN) window.addEventListener('load', openCompare);   // sesar_compare.js comes after this script
+    }
     batchBtn.addEventListener('click', function () {
         SesarBatch.open({ samples: selectedRows(mintable).map(function (r) { return { id: r.id, name: r.name }; }),
                           appBase: STATUS.links.sesar, connected: STATUS.step === 'connected' });

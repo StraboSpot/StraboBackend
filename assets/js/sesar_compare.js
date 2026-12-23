@@ -4,9 +4,11 @@
  *              Takes the place of the page's list while it is open and
  *              walks through four steps: choose samples, link IGSNs (and
  *              say which copy is right), settle differences, review. Nothing
- *              is written before "Apply these changes", which sends one
- *              sample per call to /sesar_compare.php. The server checks
- *              every choice again and leaves alone what changed meanwhile.
+ *              is written before "Apply these changes", which hands the
+ *              choices to the server; it works through them in the background
+ *              (includes/sesar/SesarCompareRun.php) while this page watches.
+ *              The server checks every choice again and leaves alone what
+ *              changed meanwhile.
  *
  *              Choices are saved while they are made (Claire + Christine,
  *              12-23; includes/sesar/SesarCompareProgress.php lists the
@@ -21,6 +23,7 @@
  *                rows:     the page's samples {id, name, igsn, places[]}
  *                selected: ids selected in the list
  *                project:  the list's project filter ("app|project") or ''
+ *                run:      true = a background run is known: show it at once
  *              Needs assets/js/sesar_ui.js.
  *
  * @package    StraboSpot Web Site
@@ -225,8 +228,7 @@
             var back = r.at === 'own' && !r.link_back && !r.busy;
             if (back) p.back.push(label);
             if (x.isNew || back || side.o.length || side.t.length) {
-                p.jobs.push({ id: r.sample_id, label: label,
-                    body: { action: 'apply', sample_id: r.sample_id, igsn: r.igsn, move_from: x.from || '', add: !!x.add, choices: choices } });
+                p.jobs.push({ sample_id: r.sample_id, igsn: r.igsn, move_from: x.from || '', add: !!x.add, choices: choices });
             }
         });
         return p;
@@ -445,39 +447,49 @@
             + line(p.keep, 'difference kept', 'differences kept', 'You selected "Change neither". StraboSpot asks again only if one of the values changes.')
             + line(p.left, 'difference left for later', 'differences left for later', 'Not decided yet, in a section you skipped, or not possible to change from here. Both sides stay as they are.')
             + (p.jobs.length ? '' : '<p>Nothing to change.</p>') + '</div>'
-            + (p.jobs.length ? '<p class="si-muted">Nothing has been changed yet.</p>' : '')
-            + (p.jobs.length ? nav('Back', 'Apply these changes', 'apply') : nav('Back', 'Back to IGSNs', 'close'));
+            + (p.jobs.length ? mailTick(st.mail) + '<p class="si-muted">Nothing has been changed yet. After you click Apply these changes, StraboSpot works through the samples by itself. You can close the page meanwhile.</p>' : '')
+            + (st.error ? '<div class="si-note si-err">' + esc(st.error) + '</div>' : '')
+            + (p.jobs.length ? nav('Back', 'Apply these changes', 'apply', st.busy) : nav('Back', 'Back to IGSNs', 'close'));
     }
 
-    function timeLeft(run, n) {
-        if (run.pos < 2) return 'SESAR needs a while for each sample. ';
-        var min = Math.ceil((Date.now() - run.t0) / run.pos * (n - run.pos) / 60000);
-        return min > 1 ? 'About ' + min + ' minutes left. ' : 'About a minute left. ';
+    function timeLeft(run) {
+        if (run.pos < 2) return 'SESAR needs a while for each sample.';
+        var min = Math.ceil(run.seconds / run.pos * (run.total - run.pos) / 60);
+        return min > 1 ? 'About ' + min + ' minutes left.' : 'About a minute left.';
     }
+    function mailTick(on) { return '<div class="sc-mail">' + tick('sc-mail', '', on, 'Email me when it is finished') + '</div>'; }
+    function isOpen(run) { return run.status === 'queued' || run.status === 'running'; }
 
+    /** The background run: how far it is, or what came of it. */
     function runView() {
-        var run = st.run, n = run.jobs.length;
-        if (run.on) {
-            return '<div class="si-panel"><h3>Sample ' + Math.min(run.pos + 1, n) + ' of ' + n + '</h3><div class="sc-bar"><i style="width:' + Math.round(100 * run.pos / n) + '%"></i></div>'
-                + '<p>' + timeLeft(run, n) + 'Please keep this page open until it is finished. You can use other tabs and windows meanwhile, but do not close this page or let your computer go to sleep.</p>'
-                + '<button type="button" class="si-btn si-quiet" data-c="stop"' + (run.stop ? ' disabled>Stopping…' : '>Stop') + '</button></div>';
+        var run = st.run, n = run.total;
+        if (isOpen(run)) {
+            return '<div class="si-panel"><h3>' + (run.pos ? run.pos + ' of ' + pl(n, 'sample') + ' done' : 'Working on ' + pl(n, 'sample')) + '</h3><div class="sc-bar"><i style="width:' + Math.round(100 * run.pos / n) + '%"></i></div>'
+                + '<p>' + timeLeft(run) + ' You do not have to wait: StraboSpot goes on by itself, also when you close this page or turn off your computer. Come back to this page at any time to see how far it is.</p>'
+                + mailTick(run.email)
+                + (st.error ? '<div class="si-note si-err">' + esc(st.error) + '</div>' : '')
+                + '<div class="sc-nav sc-last"><button type="button" class="si-btn si-quiet" data-c="stop"' + (run.stopping ? ' disabled>Stopping after this sample\u2026' : '>Stop') + '</button>'
+                + '<button type="button" class="si-btn" data-c="leave">Back to IGSNs</button></div></div>';
         }
-        var t = { linked: 0, sent: 0, copied: 0 }, notes = [];
-        run.ok.forEach(function (j) {
-            var r = j.result;
+        var t = { linked: 0, sent: 0, copied: 0 }, notes = [], bad = [], left = 0;
+        run.items.forEach(function (it) {
+            var r = it.result, label = '<strong>' + esc(name(it.id)) + '</strong> ' + igsnLink(it.igsn);
+            if (it.ok === null) { left++; return; }
+            if (!it.ok) { bad.push('<li>' + label + ': ' + esc(it.message) + '</li>'); return; }
             if (r.linked) t.linked++;
             if (r.sent.length) t.sent++;
             if (r.copied.length) t.copied++;
-            r.skipped.forEach(function (k) { notes.push(j.label + ': ' + esc(k.field) + '. ' + esc(k.why)); });
-            r.notes.forEach(function (k) { notes.push(j.label + ': ' + esc(k)); });
+            r.skipped.forEach(function (k) { notes.push(label + ': ' + esc(k.field) + '. ' + esc(k.why)); });
+            r.notes.forEach(function (k) { notes.push(label + ': ' + esc(k)); });
         });
-        var left = n - run.ok.length - run.bad.length;
-        var h = '<div class="si-note ' + (run.bad.length ? '' : 'si-ok') + '"><strong>' + (left ? 'Stopped.' : (run.bad.length ? 'Finished, with some left over.' : 'All done.')) + '</strong> ' + pl(t.linked, 'IGSN') + ' linked, '
+        var h = '<div class="si-note ' + (run.status === 'failed' ? 'si-err' : (bad.length || left ? '' : 'si-ok')) + '"><strong>'
+            + (run.status === 'done' ? (bad.length ? 'Finished, with some left over.' : 'All done.') : 'Stopped.') + '</strong> ' + (run.message ? esc(run.message) + ' ' : '') + pl(t.linked, 'IGSN') + ' linked, '
             + pl(t.sent, 'SESAR record') + ' updated, ' + pl(t.copied, 'sample') + ' updated in StraboSpot.' + (left ? ' ' + pl(left, 'sample') + ' not done.' : '') + '</div>';
-        if (run.bad.length) h += '<div class="si-note si-err">' + pl(run.bad.length, 'sample') + ' could not be done:<ul class="sc-list">' + run.bad.map(function (j) { return '<li>' + j.label + ': ' + esc(j.message) + '</li>'; }).join('') + '</ul></div>';
+        if (bad.length) h += '<div class="si-note si-err">' + pl(bad.length, 'sample') + ' could not be done:<ul class="sc-list">' + bad.join('') + '</ul></div>';
         if (notes.length) h += '<div class="si-note">Good to know:<ul class="sc-list">' + notes.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></div>';
-        return h + '<div class="sc-nav">' + (run.bad.length + left ? '<button type="button" class="si-btn si-quiet" data-c="again">' + (left ? 'Continue' : 'Try again') + '</button>' : '<span></span>')
-            + '<button type="button" class="si-btn" data-c="close">Back to IGSNs</button></div>';
+        if (st.error) h += '<div class="si-note si-err">' + esc(st.error) + '</div>';
+        return h + '<div class="sc-nav">' + (bad.length + left ? '<button type="button" class="si-btn si-quiet" data-c="again">' + (left ? 'Continue' : 'Try again') + '</button>' : '<span></span>')
+            + '<button type="button" class="si-btn" data-c="read">Back to IGSNs</button></div>';
     }
 
     function draw(top) {
@@ -486,7 +498,7 @@
             sel = f.id ? '#' + CSS.escape(f.id) : ['c', 'k', 'v'].filter(function (k) { return f.hasAttribute('data-' + k); })
                 .map(function (k) { return '[data-' + k + '="' + CSS.escape(f.getAttribute('data-' + k)) + '"]'; }).join('');
         }
-        box.innerHTML = st.run ? runView() : (st.loading ? head() + '<div class="si-panel"><p>Reading your SESAR account. With many samples this can take a minute…</p></div>'
+        box.innerHTML = st.run ? runView() : (st.loading ? (st.o.run ? '<div class="si-panel"><p>One moment…</p></div>' : head() + '<div class="si-panel"><p>Reading your SESAR account. With many samples this can take a minute…</p></div>')
             : [null, stepChoose, stepLink, stepDiffs, stepReview][st.step]());
         if (top) {
             window.scrollTo(0, 0);
@@ -510,13 +522,13 @@
     }
     function go(step) {
         st.step = step;
+        st.error = null;
         at();
         window.history.pushState({ sesarCompare: step }, '');
         draw(true);
     }
     window.addEventListener('popstate', function (e) {
         if (!st) return;
-        if (st.run && st.run.on) { window.history.pushState({ sesarCompare: st.step }, ''); return; }
         var to = e.state && e.state.sesarCompare;
         if (st.run || !to || (to > 1 && !st.scan)) { close(); return; }
         st.step = to;
@@ -531,11 +543,12 @@
             headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'save', set: queue }) }).catch(function () {});
     });
     window.addEventListener('beforeunload', function (e) {
-        if (st && ((st.run && st.run.on) || saved.state === 'error')) { e.preventDefault(); e.returnValue = ''; }
+        if (st && saved.state === 'error') { e.preventDefault(); e.returnValue = ''; }
     });
 
     function close() {
         var changed = st.changed, cb = st.o.onClose;
+        clearTimeout(st.poll);
         st = null;
         box.innerHTML = '';
         flush().then(function () { cb(changed); });   // cb may load the page again
@@ -561,31 +574,37 @@
         });
     }
 
-    function start(jobs) {
-        st.run = { jobs: jobs, pos: 0, ok: st.run ? st.run.ok : [], bad: [], on: true, stop: false, t0: Date.now() };
-        st.run.base = st.run.ok.length;
-        next();
+    /** Shows a run and keeps looking at it while it is open. */
+    function watch(run) {
+        var old = st.run;
+        st.run = run;
+        st.changed = true;   // the list behind this page is out of date
+        // Only when something changed: a redraw is read aloud and moves the keyboard.
+        if (!old || old.uuid !== run.uuid || old.status !== run.status || old.pos !== run.pos || old.stopping !== run.stopping) draw(!old || old.status !== run.status);
+        clearTimeout(st.poll);
+        if (!isOpen(run)) return;
+        var mine = st;
+        st.poll = setTimeout(function () {
+            ui.post('/sesar_compare.php', { action: 'run' }).then(function (j) {
+                if (st !== mine || st.run !== run) return;
+                if (j.ok && !j.run) { leave(); return; }   // read and closed in another tab
+                watch(j.ok ? j.run : Object.assign({}, run));   // no answer: look again
+            });
+        }, 3000);
     }
-    function next() {
-        var run = st.run;
-        if (run.stop || run.pos >= run.jobs.length) {
-            run.on = false;
-            run.rest = run.jobs.slice(run.pos);
-            if (!run.bad.length && !run.rest.length) finished();
-            run.jobs = run.ok.concat(run.bad, run.rest);   // totals over every round
-            draw(true);
-            return;
-        }
-        draw(run.pos === 0);
-        var job = run.jobs[run.pos];
-        ui.post('/sesar_compare.php', job.body).then(function (j) {
-            if (j.ok) { job.result = j.result; run.ok.push(job); st.changed = true; }
-            else { job.message = j.message || 'Failed.'; run.bad.push(job); }
-            run.pos++;
-            if (ui.notConnected(j)) run.stop = true;   // every further sample would fail the same way
-            next();
+    /** start / retry / stop: the answer is the run, or why not. */
+    function order(body) {
+        var mine = st;
+        st.error = null;
+        flush().then(function () { return ui.post('/sesar_compare.php', body); }).then(function (j) {
+            if (st !== mine) return;
+            st.busy = false;
+            if (j.ok && j.run) { watch(j.run); return; }
+            st.error = j.message || 'Something went wrong.';
+            draw();
         });
     }
+    function leave() { window.history.go(-st.step); }
 
     function pick(p, id) {
         st.pick[p.key] = id;
@@ -602,7 +621,9 @@
         if (!b || b.disabled || !st) return;
         var c = b.getAttribute('data-c'), k = b.getAttribute('data-k'), v = b.getAttribute('data-v');
         if (c === 'back') { window.history.back(); return; }
-        if (c === 'close') { if (!st.run) finished(); window.history.go(-st.step); return; }
+        if (c === 'close') { finished(); leave(); return; }
+        if (c === 'leave') { leave(); return; }
+        if (c === 'read') { ui.post('/sesar_compare.php', { action: 'seen' }).then(function () { if (st) leave(); }); return; }
         if (c === 'next') { if (st.step === 1) scan(); else go(st.step + 1); return; }
         if (c === 'resave') { mark('saving'); flush(); return; }
         if (c === 'continue') {
@@ -628,10 +649,10 @@
             draw();
             return;
         }
-        if (c === 'apply') { start(plan().jobs); return; }
-        if (c === 'again') { start(st.run.bad.concat(st.run.rest)); return; }
-        if (c === 'stop') st.run.stop = true;
-        if (c !== 'stop') unskip(b);
+        if (c === 'apply') { st.busy = true; order({ action: 'start', jobs: plan().jobs, email: st.mail }); draw(); return; }
+        if (c === 'again') { order({ action: 'retry' }); return; }
+        if (c === 'stop') { order({ action: 'stop' }); return; }
+        unskip(b);
         if (c === 'pick') pick(st.g.pair.filter(function (p) { return p.key === k; })[0], v);
         if (c === 'allfrom') {
             st.g.pair.forEach(function (p) {
@@ -652,7 +673,11 @@
 
     function onChange(e) {
         var t = e.target, id;
-        if (t.id === 'sc-scope') { st.scope = t.value; st.scan = null; }
+        if (t.id === 'sc-mail') {
+            st.mail = t.checked;
+            if (st.run) { st.run.email = t.checked; ui.post('/sesar_compare.php', { action: 'email', on: t.checked }); }
+        }
+        else if (t.id === 'sc-scope') { st.scope = t.value; st.scan = null; }
         else if (t.hasAttribute('data-off')) {
             unskip(t);
             id = t.getAttribute('data-off');
@@ -677,13 +702,15 @@
             box.addEventListener('change', onChange);
             box.addEventListener('toggle', function (e) { if (st && st.open && e.target.hasAttribute('data-d')) st.open[e.target.getAttribute('data-d')] = e.target.open; }, true);
         }
-        st = { o: o, by: {}, step: 1, seq: 0, scope: o.selected.length ? 'sel' : (o.project ? 'p:' + o.project : 'all'), scan: null, run: null, changed: false, left: null, skip: {}, open: {} };
+        st = { o: o, by: {}, step: 1, seq: 0, scope: o.selected.length ? 'sel' : (o.project ? 'p:' + o.project : 'all'), scan: null, run: null, changed: false, left: null, skip: {}, open: {}, mail: true, loading: !!o.run };
         o.rows.forEach(function (r) { st.by[r.id] = r; });
         go(1);
         var mine = st;
         flush().then(function () { return ui.post('/sesar_compare.php', { action: 'left' }); }).then(function (j) {
-            if (st !== mine || st.step !== 1 || st.loading || st.scan || !j.ok || !j.left) return;
-            st.left = j.left;
+            if (st !== mine) return;
+            if (j.ok && j.run) { st.loading = false; watch(j.run); return; }
+            if (o.run) st.loading = false; else if (st.step !== 1 || st.loading || st.scan) return;
+            if (j.ok) st.left = j.left;
             draw();
         });
     }
