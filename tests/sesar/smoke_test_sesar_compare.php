@@ -24,6 +24,7 @@ $_SERVER['DOCUMENT_ROOT'] = '/srv/app/www';
 require_once 'includes/config.inc.php';
 require_once 'db.php';
 require_once 'includes/sesar/SesarCompare.php';
+require_once 'includes/sesar/SesarCompareProgress.php';
 require_once 'searchdb/sync/StraboSearchSync.php';
 require_once __DIR__ . '/FakeSesar.php';
 
@@ -313,8 +314,37 @@ try {
 	$e = err(function () use ($cmp, $A, $row, $pick) { $cmp->apply($A, 'sesarcmp-parent', array('igsn' => $row['igsn'], 'choices' => array('name' => $pick($row, 'name', 'o')))); });
 	check('SESAR answers without a record: nothing linked', $e !== null && reg('sesarcmp-parent', $A) === null, $e ? $e->getMessage() : null);
 
+	section('saved choices (SesarCompareProgress)');
+	$prog = new SesarCompareProgress($db, 'sandbox');
+	$bad = err(function () use ($prog, $A) { $prog->save($A, array('evil' => 1)); });
+	check('an unknown item is refused and nothing is saved', $bad !== null && $bad->status === 400 && $prog->load($A) === array());
+	check('nothing left off yet', $prog->left($A) === null);
+	$text = "It's \"quoted\" \\ caf\u{e9}\nline two";
+	$first = array('at' => array('scope' => 'sel', 'ids' => array('sesarcmp-a', 'b|c'), 'step' => 3), 'skip|likely' => true, 'off|sesarcmp-a' => '10.58052/IEFAK0D01',
+		'add|sesarcmp-a' => '10.58052/IEFAK0D01', 'pick|10.58052/IEFAK0D01' => array('id' => 'sesarcmp-a', 'held' => ''),
+		'ch|sesarcmp-a|name' => array('v' => 'o', 'ours' => $text, 'theirs' => null), 'ch|sesarcmp-a|location' => array('v' => 'l', 'ours' => '1, 2', 'theirs' => '3, 4'),
+		'ch|sesarcmp-ab|name' => array('v' => 't', 'ours' => 'x', 'theirs' => 'y'));
+	$prog->save($A, $first);
+	check('every value comes back exactly as it was saved', $prog->load($A) == $first && $prog->load($A)['ch|sesarcmp-a|name']['ours'] === $text, $prog->load($A));
+	$at = $prog->left($A);
+	check('where they left off, with a time', $at !== null && $at['step'] === 3 && $at['ids'] === array('sesarcmp-a', 'b|c') && strtotime($at['saved_at']) > time() - 60, $at);
+	check('nobody else sees them, nor the other SESAR site', $prog->load($B) === array() && (new SesarCompareProgress($db, 'production'))->load($A) === array());
+	$prog->save($A, array('ch|sesarcmp-ab|name' => array('v' => 'o', 'ours' => 'x', 'theirs' => 'y'), 'skip|likely' => null));
+	$x = $prog->load($A);
+	check('a later save changes only what it names', count($x) === count($first) - 1 && $x['ch|sesarcmp-ab|name']['v'] === 'o' && !isset($x['skip|likely']));
+	$prog->applied($A, 'sesarcmp-a', '10.58052/iefak0d01', false);
+	$x = $prog->load($A);
+	check('applied, but a value was left alone: the link choices go, the value choices stay',
+		!isset($x['off|sesarcmp-a'], $x['pick|10.58052/IEFAK0D01']) && !isset($x['add|sesarcmp-a']) && isset($x['ch|sesarcmp-a|name'], $x['ch|sesarcmp-a|location']), $x);
+	$prog->applied($A, 'sesarcmp-a', '10.58052/IEFAK0D01', true);
+	$x = $prog->load($A);
+	check('applied: "Change neither" stays, another sample with a similar id too', !isset($x['ch|sesarcmp-a|name']) && isset($x['ch|sesarcmp-a|location'], $x['ch|sesarcmp-ab|name'], $x['at']), $x);
+	$prog->clear($A);
+	check('start over keeps only "Change neither"', array_keys($prog->load($A)) === array('ch|sesarcmp-a|location'), $prog->load($A));
+
 	section('sesar_compare.php refusals');
-	foreach (array('scan' => array('sample_ids' => array('sesarcmp-old')), 'apply' => array('sample_id' => 'sesarcmp-old', 'igsn' => '10.58052/IEFAK0D03')) as $act => $extra) {
+	foreach (array('scan' => array('sample_ids' => array('sesarcmp-old')), 'apply' => array('sample_id' => 'sesarcmp-old', 'igsn' => '10.58052/IEFAK0D03'),
+		'left' => array(), 'save' => array('set' => array('skip|ask' => true)), 'clear' => array()) as $act => $extra) {
 		$ch = curl_init('http://localhost/sesar_compare.php');
 		curl_setopt_array($ch, array(CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => array('Content-Type: application/json'),
 			CURLOPT_POSTFIELDS => json_encode(array('action' => $act) + $extra)));

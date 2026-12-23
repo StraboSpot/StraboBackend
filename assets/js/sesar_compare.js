@@ -8,6 +8,14 @@
  *              sample per call to /sesar_compare.php. The server checks
  *              every choice again and leaves alone what changed meanwhile.
  *
+ *              Choices are saved while they are made (Claire + Christine,
+ *              12-23; includes/sesar/SesarCompareProgress.php lists the
+ *              items), so a run can be left and continued. They are filled
+ *              in again only where the samples and values are still the
+ *              same. A difference kept on purpose ("Change neither") is
+ *              then listed apart and not asked again. A section that is
+ *              skipped keeps its choices, but nothing in it is applied.
+ *
  *              SesarCompare.open({ rows, selected, project, apps,
  *                                  landingBase, onClose(changed) })
  *                rows:     the page's samples {id, name, igsn, places[]}
@@ -34,6 +42,44 @@
         unknown:   'SESAR did not answer when StraboSpot looked up this IGSN. Please compare again later.'
     };
 
+    // Saving: what is not on the server yet, the request under way, and how the last one went.
+    var queue = {}, sending = null, timer = null, saved = { state: 'saved', why: '' };
+
+    function keep(item, value) {
+        queue[item] = value;
+        mark('saving');
+        clearTimeout(timer);
+        timer = setTimeout(flush, 400);
+    }
+    /** Sends what waits; resolves when nothing is under way any more (also when saving failed: the choices stay in the queue). */
+    function flush() {
+        clearTimeout(timer);
+        if (sending) return sending.then(function () { return saved.state === 'error' ? null : flush(); });
+        if (!Object.keys(queue).length) return Promise.resolve();
+        var set = queue;
+        queue = {};
+        sending = ui.post('/sesar_compare.php', { action: 'save', set: set }).then(function (j) {
+            sending = null;
+            if (!j.ok) {
+                Object.keys(set).forEach(function (k) { if (!has(queue, k)) queue[k] = set[k]; });
+                mark('error', j.message);
+            } else if (!Object.keys(queue).length) mark('saved');
+        });
+        return sending;
+    }
+    function mark(state, why) {
+        saved = { state: state, why: why || '' };
+        var el = document.getElementById('sc-saved');
+        if (el) el.innerHTML = savedText();
+    }
+    function savedText() {
+        if (saved.state === 'saving') return 'Saving your choices\u2026';
+        if (saved.state === 'error') {
+            return '<span class="sc-unsaved">Your last choices are not saved. ' + esc(saved.why) + '</span> <button type="button" class="si-btn si-quiet sc-small" data-c="resave">Save again</button>';
+        }
+        return 'Your choices are saved as you go. You can leave this page and continue another time.';
+    }
+
     function pl(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
     function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
     function projKey(p) { return p.app + '|' + p.project; }
@@ -49,7 +95,7 @@
         if (r.at === 'other') return '<span class="sc-place">This record belongs to ' + (r.owner ? '<strong>' + esc(r.owner) + '</strong>' : 'another account') + ' at SESAR, and your SESAR account cannot edit it. You can link to it and copy values from it, but not change it.</span>';
         return r.at === 'own' && r.owner ? '<span class="sc-place">This record belongs to <strong>' + esc(r.owner) + '</strong> at SESAR. Your SESAR account can edit it.</span>' : '';
     }
-    function igsnLink(i) { return '<a class="sc-igsn" href="' + esc(st.o.landingBase + i) + '" target="_blank" rel="noopener">' + esc(i) + '</a>'; }
+    function igsnLink(i) { return '<a class="sc-igsn" href="' + esc(st.o.landingBase + i) + '" target="_blank" rel="noopener" title="Open this record at SESAR in a new tab">' + esc(i) + '<span class="sc-out" aria-hidden="true">\u2197\uFE0E</span></a>'; }
     function far(m) { return m === null ? 'no location to compare' : (m >= 1000 ? (m / 1000).toFixed(1) + ' km apart' : m + ' m apart'); }
     function more(list, label) {
         return list.length ? '<details class="sc-more"><summary>' + esc(label || 'Show them') + '</summary><ul>'
@@ -90,24 +136,53 @@
 
     /** A copy is chosen in advance only when the chosen samples hold exactly one, and no link would move. */
     function prefill() {
-        st.off = {}; st.pick = {}; st.add = {}; st.ch = {};
+        st.off = {}; st.pick = {}; st.add = {}; st.ch = {}; st.kept = {}; st.skip = {}; st.open = {};
         st.g = group();
         st.g.pair.forEach(function (p) {
             var mine = p.rows.filter(function (r) { return st.ids.indexOf(r.sample_id) >= 0; });
             if (p.settled) st.pick[p.key] = p.held.sample_id;
             else if (!p.held && mine.length === 1) st.pick[p.key] = mine[0].sample_id;
         });
+        restore();
     }
+
+    /** Fills in the saved choices that still fit what the scan found. */
+    function restore() {
+        var s = st.saved, taken = {};
+        ['clear', 'ask', 'likely', 'both', 'fill'].forEach(function (k) { if (s['skip|' + k]) st.skip[k] = true; });
+        st.g.clear.forEach(function (r) { if (s['off|' + r.sample_id] === r.igsn) st.off[r.sample_id] = true; });
+        st.g.pair.forEach(function (p) {
+            var v = s['pick|' + p.key];
+            if (!v || v.held !== heldId(p)) return;   // the link moved since: ask again
+            if ((v.id === '' && !p.settled) || p.rows.some(function (r) { return r.sample_id === v.id; })) st.pick[p.key] = v.id;
+        });
+        st.g.likely.forEach(function (l) {
+            var i = s['add|' + l.sample_id];
+            if (i && !taken[i] && l.options.some(function (o) { return o.igsn === i; })) { st.add[l.sample_id] = i; taken[i] = true; }
+        });
+        var each = function (id, diffs) {
+            diffs.forEach(function (d) {
+                var k = id + '|' + d.field, v = s['ch|' + k];
+                if (!v || !d.can || v.ours !== d.ours || v.theirs !== d.theirs || (v.v !== 'l' && d.can.indexOf(v.v) < 0)) return;
+                st.ch[k] = v.v;
+                if (v.v === 'l') st.kept[k] = true;
+            });
+        };
+        st.scan.rows.forEach(function (r) { each(r.sample_id, r.diffs); });
+        st.scan.likely.forEach(function (l) { l.options.forEach(function (o) { if (o.igsn === st.add[l.sample_id]) each(l.sample_id, o.diffs); }); });
+    }
+    function heldId(p) { return p.held ? p.held.sample_id : ''; }
 
     /** Every sample that is linked, or will be: {row, isNew, from, add}. */
     function links() {
         var out = st.g.done.map(function (r) { return { row: r }; });
-        st.g.clear.forEach(function (r) { if (!st.off[r.sample_id]) out.push({ row: r, isNew: true }); });
+        if (!st.skip.clear) st.g.clear.forEach(function (r) { if (!st.off[r.sample_id]) out.push({ row: r, isNew: true }); });
         st.g.pair.forEach(function (p) {
+            if (!p.settled && st.skip.ask) return;
             var r = p.rows.filter(function (x) { return x.sample_id === st.pick[p.key]; })[0];
             if (r) out.push({ row: r, isNew: r !== p.held, from: p.held && r !== p.held ? p.held.sample_id : null });
         });
-        st.g.likely.forEach(function (l) {
+        if (!st.skip.likely) st.g.likely.forEach(function (l) {
             var o = l.options.filter(function (x) { return x.igsn === st.add[l.sample_id]; })[0];
             if (o) out.push({ row: { sample_id: l.sample_id, igsn: o.igsn, at: 'own', linked: false, link_back: false, diffs: o.diffs }, isNew: true, add: true });
         });
@@ -120,27 +195,33 @@
         if (!d.can) return 'info';
         return (d.theirs === null && d.can === 'o') || (d.ours === null && d.can === 't') ? 'fill' : 'both';
     }
-    /** The choice: o (use StraboSpot's value), t (use SESAR's) or l (change neither). An empty side is filled, unless changed. */
-    function choice(x, d) {
-        if (!d.can) return 'l';
-        return has(st.ch, key(x, d)) ? st.ch[key(x, d)] : (kind(d) === 'fill' ? d.can : 'l');
+    /** As kind(), but what was kept on purpose before is listed apart. */
+    function sect(x, d) { return d.can && st.kept[key(x, d)] ? 'kept' : kind(d); }
+    /** The choice: o (use StraboSpot's value), t (use SESAR's), l (change neither) or null (not decided). An empty side is filled, unless changed. */
+    function picked(x, d) {
+        return has(st.ch, key(x, d)) ? st.ch[key(x, d)] : (kind(d) === 'fill' ? d.can : null);
+    }
+    /** What will be done: l also for what is undecided or in a skipped section. */
+    function choice(x, d) { return !d.can || st.skip[sect(x, d)] ? 'l' : (picked(x, d) || 'l'); }
+    function choose(x, d, v) {
+        st.ch[key(x, d)] = v;
+        keep('ch|' + key(x, d), { v: v, ours: d.ours, theirs: d.theirs });
     }
 
     function plan() {
-        var p = { link: [], add: [], move: [], send: [], back: [], copy: [], left: [], jobs: [] };
+        var p = { link: [], add: [], move: [], send: [], back: [], copy: [], keep: [], left: [], jobs: [] };
         links().forEach(function (x) {
             var r = x.row, label = '<strong>' + esc(name(r.sample_id)) + '</strong> ' + igsnLink(r.igsn);
-            var side = { o: [], t: [] }, left = [], choices = {};
+            var side = { o: [], t: [] }, choices = {};
             r.diffs.forEach(function (d) {
                 var c = choice(x, d);
                 if (c === 'o' || c === 't') { side[c].push(d.label.toLowerCase()); choices[d.field] = { side: c, ours: d.ours, theirs: d.theirs }; }
-                else left.push(d.label.toLowerCase());
+                else p[d.can && picked(x, d) === 'l' ? 'keep' : 'left'].push(label + ': ' + esc(d.label.toLowerCase()));
             });
             if (x.from) p.move.push(label); else if (x.isNew) p.link.push(label);
             if (x.add) p.add.push(label);
             if (side.o.length) p.send.push(label + ': ' + esc(side.o.join(', ')));
             if (side.t.length) p.copy.push(label + ': ' + esc(side.t.join(', ')));
-            left.forEach(function (f) { p.left.push(label + ': ' + esc(f)); });
             var back = r.at === 'own' && !r.link_back && !r.busy;
             if (back) p.back.push(label);
             if (x.isNew || back || side.o.length || side.t.length) {
@@ -161,7 +242,16 @@
     }
     function nav(back, next, act, off) {
         return '<div class="sc-nav"><button type="button" class="si-btn si-quiet" data-c="back">' + back + '</button>'
-            + '<button type="button" class="si-btn" data-c="' + (act || 'next') + '"' + (off ? ' disabled' : '') + '>' + next + '</button></div>';
+            + '<button type="button" class="si-btn" data-c="' + (act || 'next') + '"' + (off ? ' disabled' : '') + '>' + next + '</button></div>'
+            + (st.step > 1 ? '<p class="sc-saved" id="sc-saved" aria-live="off">' + savedText() + '</p>' : '');
+    }
+    /** A section that folds and can be skipped. status: how far it is; skip: false for one with nothing to skip. */
+    function section(k, title, status, body, skip) {
+        var off = !!st.skip[k], open = has(st.open, k) ? st.open[k] : (skip !== false && !off);
+        return '<div class="si-panel sc-sec' + (off ? ' sc-off' : '') + '" data-sec="' + k + '"><details data-d="' + k + '"' + (open ? ' open' : '') + '>'
+            + '<summary><h3>' + title + '</h3><span class="sc-state">' + (off ? 'Skipped for now' : status) + '</span></summary>' + body + '</details>'
+            + (skip === false ? '' : '<div class="sc-skip">' + (off ? '<span>Nothing in this section will change.</span>' : '')
+                + '<button type="button" class="si-btn si-quiet sc-small" data-c="skip" data-k="' + k + '">' + (off ? 'Do this section now' : 'Skip this section for now') + '</button></div>') + '</div>';
     }
     function tick(id, attrs, on, html) {
         return '<div class="sc-tick"><input type="checkbox" id="' + esc(id) + '" ' + attrs + (on ? ' checked' : '') + '><label for="' + esc(id) + '">' + html + '</label></div>';
@@ -176,7 +266,7 @@
         });
         var list = Object.keys(seen).sort(function (a, b) { return seen[a].localeCompare(seen[b], undefined, { numeric: true, sensitivity: 'base' }); });
         var opt = function (v, t) { return '<option value="' + esc(v) + '"' + (st.scope === v ? ' selected' : '') + '>' + esc(t) + '</option>'; };
-        return head() + '<div class="si-panel"><h3>Which samples do you want to compare?</h3>'
+        return head() + leftHtml() + '<div class="si-panel"><h3>Which samples do you want to compare?</h3>'
             + '<p>StraboSpot looks up the samples you choose in your SESAR account. The next steps show which ones can be linked to a SESAR record, '
             + 'and where StraboSpot and SESAR say different things. You decide what to do about each one, and nothing changes until you apply it at the end.</p>'
             + '<div class="si-filters sc-scope"><select id="sc-scope" aria-label="Samples to compare">'
@@ -188,6 +278,22 @@
                 + (list.length > 1 ? ' If the same samples are in several projects, choose the project you want to keep using: its copies are then suggested for linking.' : '') + '</p>' : '')
             + (st.error ? '<div class="si-note si-err">' + esc(st.error) + '</div>' : '') + '</div>'
             + nav('Cancel', 'Next');
+    }
+
+    /** "Continue where you left off", when an earlier run was not finished. */
+    function leftHtml() {
+        var a = st.left;
+        if (!a) return '';
+        var what = a.scope === 'all' ? 'all your samples' : (a.scope === 'sel' ? pl((a.ids || []).length, 'sample') : 'the project ' + esc(projLabel(a.scope.slice(2))));
+        return '<div class="si-panel"><h3>Continue where you left off?</h3><p>On ' + esc(new Date(a.saved_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }))
+            + ' you were at <strong>' + esc(STEPS[a.step - 1]) + '</strong> with ' + what + '. Your choices are saved. StraboSpot reads SESAR again, and asks you again only about values that have changed.</p>'
+            + '<div class="si-actions"><button type="button" class="si-btn" data-c="continue">Continue</button><button type="button" class="si-btn si-quiet" data-c="over">Start over</button></div>'
+            + '<p class="si-muted sc-tight">Start over forgets the choices you have not applied yet. Differences you kept with "Change neither" stay remembered.</p></div>';
+    }
+    function projLabel(k) {
+        var out = '';
+        st.o.rows.some(function (r) { return r.places.some(function (p) { if (projKey(p) !== k) return false; out = projName(p); return true; }); });
+        return out || k.slice(k.indexOf('|') + 1);
     }
 
     /** One card per IGSN that several samples hold, with the project buttons that answer them all. */
@@ -217,8 +323,8 @@
     }
 
     function stepLink() {
-        var g = st.g, h = head(), open = g.pair.filter(function (p) { return !p.held && !st.pick[p.key]; }).length,
-            ask = g.pair.filter(function (p) { return !p.settled; }), settled = g.pair.filter(function (p) { return p.settled; });
+        var g = st.g, h = head(), ask = g.pair.filter(function (p) { return !p.settled; }), settled = g.pair.filter(function (p) { return p.settled; }),
+            open = st.skip.ask ? 0 : ask.filter(function (p) { return !p.held && !st.pick[p.key]; }).length;
         h += chosenLine();
         if (st.scan.truncated) h += '<div class="si-note si-err">Your SESAR account has more samples than StraboSpot can read at once, so some may be missing here.</div>';
         if (g.done.length) {
@@ -226,34 +332,35 @@
                 + more(g.done.map(function (r) { return esc(name(r.sample_id)) + ' ' + igsnLink(r.igsn) + (r.busy ? ' (another SESAR action is not finished, so it is not compared)' : ''); })) + '</div>';
         }
         if (g.clear.length) {
-            h += '<div class="si-panel"><h3>Ready to link (' + g.clear.length + ')</h3><p>These samples already have an IGSN in StraboSpot, and StraboSpot found the record with that IGSN at SESAR. '
+            h += section('clear', 'Ready to link (' + g.clear.length + ')', g.clear.filter(function (r) { return !st.off[r.sample_id]; }).length + ' of ' + g.clear.length + ' selected',
+                '<p>These samples already have an IGSN in StraboSpot, and StraboSpot found the record with that IGSN at SESAR. '
                 + 'The two are not linked yet. Once they are, StraboSpot can show you where they differ and help you keep them the same. Deselect any you do not want to link.</p>'
                 + g.clear.map(function (r, i) {
-                    return tick('sc-l' + i, 'data-off="' + esc(r.sample_id) + '"', !st.off[r.sample_id], '<strong>' + esc(name(r.sample_id)) + '</strong> <span class="sc-igsn">' + esc(r.igsn) + '</span>'
+                    return tick('sc-l' + i, 'data-off="' + esc(r.sample_id) + '"', !st.off[r.sample_id], '<strong>' + esc(name(r.sample_id)) + '</strong> ' + igsnLink(r.igsn)
                         + place(r.sample_id) + '<span class="sc-place">SESAR record: ' + (r.sesar_name ? esc(r.sesar_name) : '(no name)') + '</span>'
                         + owned(r));
-                }).join('') + '</div>';
+                }).join(''));
         }
         if (ask.length) {
-            h += '<div class="si-panel"><h3>Which copy is right? (' + ask.length + ')</h3>'
-                + '<p>These IGSNs are each in more than one of your samples, but a SESAR record can be linked to only one sample. Select the one you want to keep using. The others are not changed or deleted; the IGSN list will show them as "Another copy is linked".</p>'
-                + pairsHtml(ask, 'ask') + '</div>';
+            h += section('ask', 'Which copy is right? (' + ask.length + ')', open ? open + ' still to decide' : 'All decided',
+                '<p>These IGSNs are each in more than one of your samples, but a SESAR record can be linked to only one sample. Select the one you want to keep using. The others are not changed or deleted; the IGSN list will show them as "Another copy is linked".</p>'
+                + pairsHtml(ask, 'ask'));
         }
         if (settled.length) {
-            h += '<div class="si-panel"><details class="sc-more" data-d="settled"' + (st.unfolded ? ' open' : '') + '><summary>'
-                + (settled.length === 1 ? '1 IGSN is in ' + settled[0].rows.length + ' of your samples and linked to one of them.' : settled.length + ' IGSNs are each in more than one of your samples and linked to one of them.')
-                + ' Show them to choose another copy.</summary>' + pairsHtml(settled, 'settled') + '</details></div>';
+            h += section('settled', settled.length === 1 ? 'Copies that are settled (1)' : 'Copies that are settled (' + settled.length + ')', 'Show them to choose another copy',
+                '<p>' + (settled.length === 1 ? 'This IGSN is in ' + settled[0].rows.length + ' of your samples and linked to one of them.' : 'These IGSNs are each in more than one of your samples and linked to one of them.')
+                + ' You only need this section if you want to link another copy instead.</p>' + pairsHtml(settled, 'settled'), false);
         }
         if (g.likely.length) {
-            h += '<div class="si-panel"><h3>Possibly registered already (' + g.likely.length + ')</h3>'
-                + '<p>These samples have no IGSN in StraboSpot, but your SESAR account has a record with the same or a similar name, so they may have been registered at SESAR already. Select a record only if it is the same physical sample. Its IGSN is then added to your sample, and the two are linked.</p>'
+            h += section('likely', 'Possibly registered already (' + g.likely.length + ')', g.likely.filter(function (l) { return st.add[l.sample_id]; }).length + ' of ' + g.likely.length + ' selected',
+                '<p>These samples have no IGSN in StraboSpot, but your SESAR account has a record with the same or a similar name, so they may have been registered at SESAR already. Select a record only if it is the same physical sample. Its IGSN is then added to your sample, and the two are linked.</p>'
                 + g.likely.map(function (l, i) {
                     return '<div class="sc-card"><strong>' + esc(name(l.sample_id)) + '</strong>' + place(l.sample_id) + l.options.map(function (o, j) {
                         return tick('sc-a' + i + '-' + j, 'data-add="' + esc(l.sample_id) + '" data-igsn="' + esc(o.igsn) + '"', st.add[l.sample_id] === o.igsn,
-                            'At SESAR: <strong>' + esc(o.name) + '</strong> <span class="sc-igsn">' + esc(o.igsn) + '</span> <span class="si-pill ' + (o.same_name && o.distance_m !== null && o.distance_m <= 100 ? 'unmanaged' : 'requested') + '">'
+                            'At SESAR: <strong>' + esc(o.name) + '</strong> ' + igsnLink(o.igsn) + ' <span class="si-pill ' + (o.same_name && o.distance_m !== null && o.distance_m <= 100 ? 'unmanaged' : 'requested') + '">'
                             + (o.same_name ? 'same name' : 'similar name') + ', ' + far(o.distance_m) + '</span>');
                     }).join('') + '</div>';
-                }).join('') + '</div>';
+                }).join(''));
         }
         if (g.stuck.length) {
             h += '<div class="si-note">' + pl(g.stuck.length, 'IGSN') + ' already linked to another copy of the sample. That link cannot be moved, because the IGSN was registered from that copy or another SESAR action on it is not finished.'
@@ -271,52 +378,56 @@
     }
 
     function diffHtml(x, d) {
-        var c = choice(x, d), k = esc(key(x, d)), fill = kind(d) === 'fill';
+        var c = d.can ? picked(x, d) : 'l', k = esc(key(x, d)), fill = kind(d) === 'fill';
         var side = function (v, who, text) {
             return '<button type="button" data-c="side" data-k="' + k + '" data-v="' + v + '" aria-pressed="' + (c === v) + '"' + (d.can.indexOf(v) < 0 ? ' disabled' : '') + '><small>' + who + '</small>'
                 + (text === null ? '<span class="sc-empty">empty</span>' : esc(text)) + '</button>';
         };
         var says = c === 'o' ? (fill ? 'StraboSpot\'s value will be added to the SESAR record.' : 'The SESAR record will be changed to match StraboSpot.')
             : (c === 't' ? (fill ? 'SESAR\'s value will be added to the sample in StraboSpot.' : 'The sample in StraboSpot will be changed to match SESAR.')
-                : (fill ? 'Nothing changes. One side stays empty.' : 'Nothing changes. The two stay different.'));
+                : (c === null ? 'Not decided yet. Nothing changes until you choose.' : (fill ? 'Nothing changes. One side stays empty.' : 'Nothing changes. The two stay different.')));
         return '<div class="sc-diff"><strong>' + esc(d.label) + '</strong><div class="sc-pick">' + side('o', 'StraboSpot', d.ours) + side('t', 'SESAR', d.theirs)
             + (d.can ? '<button type="button" class="sc-leave" data-c="side" data-k="' + k + '" data-v="l" aria-pressed="' + (c === 'l') + '">Change neither</button>' : '') + '</div>'
-            + (d.can ? '<p class="' + (c === 'l' ? 'sc-stay' : 'sc-fx') + '">' + says + '</p>' : '')
+            + (d.can ? '<p class="' + (c === 'l' || c === null ? 'sc-stay' : 'sc-fx') + '">' + says + '</p>' : '')
             + (d.note ? '<p class="sc-why">' + esc(d.note) + '</p>' : '') + '</div>';
     }
 
     function stepDiffs() {
-        var L = links(), h = head(), n = { both: 0, fill: 0, info: 0 }, cards = { both: '', fill: '', info: '' }, stay = 0;
+        var L = links(), h = head(), n = { both: 0, fill: 0, kept: 0, info: 0 }, cards = { both: '', fill: '', kept: '', info: '' }, todo = 0, copies = 0;
         L.forEach(function (x) {
-            ['both', 'fill', 'info'].forEach(function (g) {
-                var list = x.row.diffs.filter(function (d) { return kind(d) === g; });
+            Object.keys(n).forEach(function (g) {
+                var list = x.row.diffs.filter(function (d) { return sect(x, d) === g; });
                 if (!list.length) return;
                 n[g] += list.length;
-                if (g === 'both') stay += list.filter(function (d) { return choice(x, d) === 'l'; }).length;
+                if (g === 'both') todo += list.filter(function (d) { return picked(x, d) === null; }).length;
+                if (g === 'fill') copies += list.filter(function (d) { return picked(x, d) !== 'l'; }).length;
                 cards[g] += '<div class="sc-card"><strong>' + esc(name(x.row.sample_id)) + '</strong> ' + igsnLink(x.row.igsn) + place(x.row.sample_id)
                     + list.map(function (d) { return diffHtml(x, d); }).join('') + '</div>';
             });
         });
         var all = function (g, v, t) { return '<button type="button" class="si-btn si-quiet sc-small" data-c="all" data-k="' + g + '" data-v="' + v + '">' + t + '</button>'; };
-        if (!n.both && !n.fill && !n.info) {
+        if (!n.both && !n.fill && !n.kept && !n.info) {
             return h + '<div class="si-note si-ok">' + (L.length ? 'No differences. These samples and their SESAR records say the same.' : 'No sample is linked, so there is nothing to compare.') + '</div>' + nav('Back', 'Next');
         }
-        h += '<p>Your samples in StraboSpot and their records at SESAR should normally say the same. Here is everything where they do not.</p>';
+        if (!n.both && !n.fill && n.kept) h += '<div class="si-note si-ok">Nothing new to decide.</div>';
         if (n.both) {
-            h += '<div class="si-panel"><h3>The two sides say different things (' + n.both + ')</h3>'
-                + '<p>Select the value that is right, and it replaces the one on the other side. StraboSpot cannot tell which is right, so nothing changes until you choose. '
-                + 'You can also keep a difference on purpose: select "Change neither".</p>'
-                + '<div class="si-actions">' + all('both', 'o', 'Use StraboSpot for all') + all('both', 't', 'Use SESAR for all') + all('both', 'l', 'Change neither for all') + '</div>' + cards.both + '</div>';
+            h += section('both', 'The StraboSpot and SESAR records have differences (' + n.both + ')', todo ? todo + ' still to decide' : 'All decided',
+                '<p>Select the sample field that is correct to update the corresponding field in the other sample record. No changes are made until you select an option. '
+                + 'To retain both values, select "Change neither". StraboSpot remembers that, and does not ask again unless one of the values changes.</p>'
+                + '<div class="si-actions">' + all('both', 'o', 'Use StraboSpot for all') + all('both', 't', 'Use SESAR for all') + all('both', 'l', 'Change neither for all') + '</div>' + cards.both);
         }
         if (n.fill) {
-            h += '<div class="si-panel"><h3>Only one side has a value (' + n.fill + ')</h3>'
-                + '<p>The value will be copied to the side that is empty. If you do not want that, for example because SESAR records are public, select "Change neither".</p>'
-                + '<div class="si-actions">' + all('fill', 'copy', 'Copy all') + all('fill', 'l', 'Change neither for all') + '</div>' + cards.fill + '</div>';
+            h += section('fill', 'Only one side has a value (' + n.fill + ')', copies + ' of ' + n.fill + ' will be copied',
+                '<p>The value will be copied to the side that is empty. If you do not want that, for example because SESAR records are public, select "Change neither".</p>'
+                + '<div class="si-actions">' + all('fill', 'copy', 'Copy all') + all('fill', 'l', 'Change neither for all') + '</div>' + cards.fill);
+        }
+        if (n.kept) {
+            h += section('kept', 'Kept as they are (' + n.kept + ')', 'Decided before', '<p>You selected "Change neither" for these before, and the values are still the same, so there is nothing to decide. You can choose differently here.</p>' + cards.kept, false);
         }
         if (n.info) {
             h += '<div class="si-panel"><h3>Cannot be changed from here (' + n.info + ')</h3><p>These are different too. The reason is given under each one.</p>' + cards.info + '</div>';
         }
-        return h + (stay ? '<p class="si-muted">' + pl(stay, 'difference stays as it is', 'differences stay as they are') + ', because "Change neither" is selected. You can go on and compare again at any time.</p>' : '') + nav('Back', 'Next');
+        return h + (todo && !st.skip.both ? '<p class="si-muted">' + pl(todo, 'difference') + ' still to decide. You can go on and come back to ' + (todo === 1 ? 'it' : 'them') + ' at any time.</p>' : '') + nav('Back', 'Next');
     }
 
     function stepReview() {
@@ -331,17 +442,25 @@
             + line(p.send, 'SESAR record updated', 'SESAR records updated', 'SESAR records are public, so others will see these values.')
             + line(p.back, 'SESAR record gets a link to StraboSpot', 'SESAR records get a link to StraboSpot', 'It opens the sample\'s StraboSpot page. People who may not see the sample are asked to log in there.')
             + line(p.copy, 'sample updated in StraboSpot', 'samples updated in StraboSpot', 'The old values stay in each sample\'s history.')
-            + line(p.left, 'difference stays', 'differences stay', 'StraboSpot and SESAR keep their own values. You can compare again at any time.')
+            + line(p.keep, 'difference kept', 'differences kept', 'You selected "Change neither". StraboSpot asks again only if one of the values changes.')
+            + line(p.left, 'difference left for later', 'differences left for later', 'Not decided yet, in a section you skipped, or not possible to change from here. Both sides stay as they are.')
             + (p.jobs.length ? '' : '<p>Nothing to change.</p>') + '</div>'
             + (p.jobs.length ? '<p class="si-muted">Nothing has been changed yet.</p>' : '')
             + (p.jobs.length ? nav('Back', 'Apply these changes', 'apply') : nav('Back', 'Back to IGSNs', 'close'));
+    }
+
+    function timeLeft(run, n) {
+        if (run.pos < 2) return 'SESAR needs a while for each sample. ';
+        var min = Math.ceil((Date.now() - run.t0) / run.pos * (n - run.pos) / 60000);
+        return min > 1 ? 'About ' + min + ' minutes left. ' : 'About a minute left. ';
     }
 
     function runView() {
         var run = st.run, n = run.jobs.length;
         if (run.on) {
             return '<div class="si-panel"><h3>Sample ' + Math.min(run.pos + 1, n) + ' of ' + n + '</h3><div class="sc-bar"><i style="width:' + Math.round(100 * run.pos / n) + '%"></i></div>'
-                + '<p>Please keep this page open.</p><button type="button" class="si-btn si-quiet" data-c="stop"' + (run.stop ? ' disabled>Stopping…' : '>Stop') + '</button></div>';
+                + '<p>' + timeLeft(run, n) + 'Please keep this page open until it is finished. You can use other tabs and windows meanwhile, but do not close this page or let your computer go to sleep.</p>'
+                + '<button type="button" class="si-btn si-quiet" data-c="stop"' + (run.stop ? ' disabled>Stopping…' : '>Stop') + '</button></div>';
         }
         var t = { linked: 0, sent: 0, copied: 0 }, notes = [];
         run.ok.forEach(function (j) {
@@ -380,8 +499,18 @@
     // ------------------------------------------------------------------
     // Moving between steps (the browser's Back button goes one step back)
     // ------------------------------------------------------------------
+    /** Remembers the step; choosing samples again (step 1) leaves it as it was. */
+    function at() {
+        if (st.step > 1) keep('at', { scope: st.scope, ids: st.scope === 'sel' ? st.ids : null, step: st.step });
+    }
+    /** Nothing is left to continue; skipped sections are asked again next time. */
+    function finished() {
+        keep('at', null);
+        Object.keys(st.skip).forEach(function (k) { if (st.skip[k]) keep('skip|' + k, null); });
+    }
     function go(step) {
         st.step = step;
+        at();
         window.history.pushState({ sesarCompare: step }, '');
         draw(true);
     }
@@ -393,37 +522,47 @@
         st.step = to;
         st.loading = false;
         st.seq++;
+        at();
         draw(true);
     });
+    window.addEventListener('pagehide', function () {   // choices of the last moment
+        if (!Object.keys(queue).length) return;
+        fetch('/sesar_compare.php', { method: 'POST', credentials: 'same-origin', keepalive: true,
+            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'save', set: queue }) }).catch(function () {});
+    });
     window.addEventListener('beforeunload', function (e) {
-        if (st && st.run && st.run.on) { e.preventDefault(); e.returnValue = ''; }
+        if (st && ((st.run && st.run.on) || saved.state === 'error')) { e.preventDefault(); e.returnValue = ''; }
     });
 
     function close() {
         var changed = st.changed, cb = st.o.onClose;
         st = null;
         box.innerHTML = '';
-        cb(changed);
+        flush().then(function () { cb(changed); });   // cb may load the page again
     }
 
-    function scan() {
+    /** @param {number} [to] the step to go on to (continuing an earlier run) */
+    function scan(to) {
         var ids = scopeIds(), seq = ++st.seq;
         st.loading = true;
         st.error = null;
         draw(true);
-        ui.post('/sesar_compare.php', { action: 'scan', sample_ids: ids }).then(function (j) {
+        flush().then(function () { return ui.post('/sesar_compare.php', { action: 'scan', sample_ids: ids }); }).then(function (j) {
             if (!st || seq !== st.seq) return;
             st.loading = false;
             if (!j.ok) { st.error = j.message || 'Something went wrong.'; draw(true); return; }
             st.scan = j.scan;
             st.ids = ids;
+            st.saved = Object.assign({}, j.saved, queue);   // queue: what could not be saved
+            st.left = null;
             prefill();
             go(2);
+            while (to && st.step < to) go(st.step + 1);
         });
     }
 
     function start(jobs) {
-        st.run = { jobs: jobs, pos: 0, ok: st.run ? st.run.ok : [], bad: [], on: true, stop: false };
+        st.run = { jobs: jobs, pos: 0, ok: st.run ? st.run.ok : [], bad: [], on: true, stop: false, t0: Date.now() };
         st.run.base = st.run.ok.length;
         next();
     }
@@ -432,6 +571,7 @@
         if (run.stop || run.pos >= run.jobs.length) {
             run.on = false;
             run.rest = run.jobs.slice(run.pos);
+            if (!run.bad.length && !run.rest.length) finished();
             run.jobs = run.ok.concat(run.bad, run.rest);   // totals over every round
             draw(true);
             return;
@@ -447,29 +587,64 @@
         });
     }
 
+    function pick(p, id) {
+        st.pick[p.key] = id;
+        keep('pick|' + p.key, { id: id, held: heldId(p) });
+    }
+    /** Choosing something in a skipped section takes the section up again. */
+    function unskip(el) {
+        var s = el.closest('[data-sec]'), k = s && s.getAttribute('data-sec');
+        if (k && st.skip[k]) { st.skip[k] = false; keep('skip|' + k, null); }
+    }
+
     function onClick(e) {
         var b = e.target.closest('[data-c]');
         if (!b || b.disabled || !st) return;
         var c = b.getAttribute('data-c'), k = b.getAttribute('data-k'), v = b.getAttribute('data-v');
         if (c === 'back') { window.history.back(); return; }
-        if (c === 'close') { window.history.go(-st.step); return; }
+        if (c === 'close') { if (!st.run) finished(); window.history.go(-st.step); return; }
         if (c === 'next') { if (st.step === 1) scan(); else go(st.step + 1); return; }
+        if (c === 'resave') { mark('saving'); flush(); return; }
+        if (c === 'continue') {
+            st.scope = st.left.scope;
+            if (st.scope === 'sel') st.o.selected = (st.left.ids || []).filter(function (id) { return !!st.by[id]; });
+            if (!scopeIds().length) { st.scope = 'all'; st.left = null; st.error = 'The samples from last time are not in your list any more. Please choose again.'; draw(true); return; }
+            scan(Math.min(4, Math.max(2, st.left.step | 0)));
+            return;
+        }
+        if (c === 'over') {
+            queue = {};
+            ui.post('/sesar_compare.php', { action: 'clear' }).then(function (j) {
+                if (!st) return;
+                if (j.ok) st.left = null; else st.error = j.message;
+                draw();
+            });
+            return;
+        }
+        if (c === 'skip') {
+            st.skip[k] = !st.skip[k];
+            st.open[k] = !st.skip[k];
+            keep('skip|' + k, st.skip[k] || null);
+            draw();
+            return;
+        }
         if (c === 'apply') { start(plan().jobs); return; }
         if (c === 'again') { start(st.run.bad.concat(st.run.rest)); return; }
         if (c === 'stop') st.run.stop = true;
-        if (c === 'pick') st.pick[k] = v;
+        if (c !== 'stop') unskip(b);
+        if (c === 'pick') pick(st.g.pair.filter(function (p) { return p.key === k; })[0], v);
         if (c === 'allfrom') {
             st.g.pair.forEach(function (p) {
                 if (p.settled !== (v === 'settled')) return;
                 var r = p.rows.filter(function (x) { return (st.by[x.sample_id] ? st.by[x.sample_id].places : []).some(function (q) { return projKey(q) === k; }); });
-                if (r.length === 1) st.pick[p.key] = r[0].sample_id;   // two copies in one project: still to decide
+                if (r.length === 1) pick(p, r[0].sample_id);   // two copies in one project: still to decide
             });
         }
-        if (c === 'side') st.ch[k] = v;
+        if (c === 'side') links().forEach(function (x) { x.row.diffs.forEach(function (d) { if (key(x, d) === k) choose(x, d, v); }); });
         if (c === 'all') {
             links().forEach(function (x) { x.row.diffs.forEach(function (d) {
                 var to = v === 'copy' ? d.can : v;
-                if (kind(d) === k && (to === 'l' || (d.can.indexOf(to) >= 0 && (to === 'o' ? d.ours : d.theirs) !== null))) st.ch[key(x, d)] = to;
+                if (sect(x, d) === k && (to === 'l' || (d.can.indexOf(to) >= 0 && (to === 'o' ? d.ours : d.theirs) !== null))) choose(x, d, to);
             }); });
         }
         draw();
@@ -478,12 +653,19 @@
     function onChange(e) {
         var t = e.target, id;
         if (t.id === 'sc-scope') { st.scope = t.value; st.scan = null; }
-        else if (t.hasAttribute('data-off')) { id = t.getAttribute('data-off'); if (t.checked) delete st.off[id]; else st.off[id] = true; }
+        else if (t.hasAttribute('data-off')) {
+            unskip(t);
+            id = t.getAttribute('data-off');
+            if (t.checked) delete st.off[id]; else st.off[id] = true;
+            keep('off|' + id, t.checked ? null : st.g.clear.filter(function (r) { return r.sample_id === id; })[0].igsn);
+        }
         else if (t.hasAttribute('data-add')) {
+            unskip(t);
             id = t.getAttribute('data-add');
             var igsn = t.getAttribute('data-igsn');
-            Object.keys(st.add).forEach(function (o) { if (st.add[o] === igsn) delete st.add[o]; });   // one IGSN, one sample
+            Object.keys(st.add).forEach(function (o) { if (st.add[o] === igsn) { delete st.add[o]; keep('add|' + o, null); } });   // one IGSN, one sample
             if (t.checked) st.add[id] = igsn; else delete st.add[id];
+            keep('add|' + id, t.checked ? igsn : null);
         } else return;
         draw();
     }
@@ -493,11 +675,17 @@
             box = document.getElementById('si-cmp');
             box.addEventListener('click', onClick);
             box.addEventListener('change', onChange);
-            box.addEventListener('toggle', function (e) { if (st && e.target.getAttribute('data-d') === 'settled') st.unfolded = e.target.open; }, true);
+            box.addEventListener('toggle', function (e) { if (st && st.open && e.target.hasAttribute('data-d')) st.open[e.target.getAttribute('data-d')] = e.target.open; }, true);
         }
-        st = { o: o, by: {}, step: 1, seq: 0, scope: o.selected.length ? 'sel' : (o.project ? 'p:' + o.project : 'all'), scan: null, run: null, changed: false };
+        st = { o: o, by: {}, step: 1, seq: 0, scope: o.selected.length ? 'sel' : (o.project ? 'p:' + o.project : 'all'), scan: null, run: null, changed: false, left: null, skip: {}, open: {} };
         o.rows.forEach(function (r) { st.by[r.id] = r; });
         go(1);
+        var mine = st;
+        flush().then(function () { return ui.post('/sesar_compare.php', { action: 'left' }); }).then(function (j) {
+            if (st !== mine || st.step !== 1 || st.loading || st.scan || !j.ok || !j.left) return;
+            st.left = j.left;
+            draw();
+        });
     }
 
     window.SesarCompare = { open: open };
