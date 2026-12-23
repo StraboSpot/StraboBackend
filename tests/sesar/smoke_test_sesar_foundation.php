@@ -31,6 +31,7 @@ require_once 'includes/sesar/SesarClient.php';
 require_once 'includes/sesar/SesarConnection.php';
 require_once 'includes/sesar/SesarMapper.php';
 require_once 'includes/sesar/SesarVocab.php';
+require_once 'samplesdb/lib/vocab.php';
 require_once __DIR__ . '/FakeSesar.php';
 
 $U1 = 94710; $U2 = 94711; $U3 = 94712;
@@ -291,6 +292,20 @@ check('name trimmed', $o['name'] === 'KS-001');
 check('coordinates are 6-place decimal strings', $o['latitude'] === '38.957178' && $o['longitude'] === '-95.2552', $o);
 check('LineString end coordinates included', $o['latitude_end'] === '38.96' && $o['longitude_end'] === '-95.25');
 check('purpose sent as the Field LABEL, not the stored name', $o['purpose'] === 'fabric / microstructure', $o['purpose']);
+$purposeOf = function ($spine, $fd) use ($sample) {
+	$o = SesarMapper::ownedFields(array_merge($sample, array('display_sample_purpose' => $spine, 'field_data' => $fd)));
+	return isset($o['purpose']) ? $o['purpose'] : null;
+};
+$typed = array('main_sampling_purpose' => 'other', 'other_sampling_purpose' => ' Pollen and biomarkers ');
+check('purpose "other": the typed text is sent', $purposeOf('other', $typed) === 'Pollen and biomarkers', $purposeOf('other', $typed));
+check('purpose "other" with nothing typed stays "other"', $purposeOf('other', array('main_sampling_purpose' => 'other', 'other_sampling_purpose' => ' ')) === 'other'
+	&& $purposeOf('other', array('main_sampling_purpose' => 'other')) === 'other' && $purposeOf('other', null) === 'other');
+check('typed text left over from an earlier choice is not sent', $purposeOf('petrology', array('main_sampling_purpose' => 'petrology', 'other_sampling_purpose' => 'old')) === 'petrology'
+	&& $purposeOf('other', array('main_sampling_purpose' => 'petrology', 'other_sampling_purpose' => 'old')) === 'other');
+check('a purpose changed on the website wins over the typed text', $purposeOf('Teaching', $typed) === 'Teaching');
+$raw = array();
+foreach (array_keys(samples_vocab_sample_purposes()) as $k) if (strpos((string)$purposeOf($k, null), '_') !== false) $raw[] = $k;
+check('every purpose choice is sent as its label', $raw === array() && $purposeOf('active_eruptio', null) === 'active eruption', $raw);
 check('collection date -> SESAR date-time + precision', $o['sampling_start_date'] === '2025-07-12T04:45:10Z' && $o['sampling_date_precision'] === 'time');
 check('external_sample_id truncated to 100', strlen($o['external_sample_id']) === 100);
 check('parent IGSN carried', $o['parent_sample'] === '10.58052/IEFAK0001');

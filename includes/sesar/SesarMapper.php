@@ -498,11 +498,21 @@ class SesarMapper
 		return null;
 	}
 
-	/** Purpose as a label: Field choice names translated, free text kept. */
+	/**
+	 * Purpose as a label: Field choice names translated, free text kept.
+	 * "other" gives the text typed with it in the app (other_sampling_purpose),
+	 * or stays "other" when nothing was typed.
+	 */
 	private static function purposeLabel(array $s)
 	{
 		$v = isset($s['display_sample_purpose']) ? trim((string)$s['display_sample_purpose']) : '';
 		if ($v === '') return null;
+		$fd = isset($s['field_data']) && is_array($s['field_data']) ? $s['field_data'] : array();
+		if ($v === 'other' && isset($fd['main_sampling_purpose'], $fd['other_sampling_purpose'])
+			&& $fd['main_sampling_purpose'] === 'other' && is_string($fd['other_sampling_purpose'])
+			&& trim($fd['other_sampling_purpose']) !== '') {
+			return trim($fd['other_sampling_purpose']);
+		}
 		return (string)FieldVocab::label(FieldVocab::formsFor('samples'), 'main_sampling_purpose', $v);
 	}
 
