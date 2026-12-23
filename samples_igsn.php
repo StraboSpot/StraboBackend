@@ -301,7 +301,21 @@ body { overflow-x: clip; overflow-y: visible; }
 .si-filters.sc-scope select { flex: 1 1 100%; width: 100%; }
 .si-btn.sc-small { padding: 0.35em 0.85em; font-size: 0.9em; height: auto; white-space: normal; }
 .sc-igsn { font-family: monospace; font-size: 0.95em; white-space: nowrap; }
-a.sc-igsn, .sc-igsn a { color: rgba(255,255,255,0.75); }
+a.sc-igsn, .sc-igsn a { color: #b6d6f4; text-decoration: underline; border-bottom: 0; }
+a.sc-igsn:hover, .sc-igsn a:hover { color: #fff; }
+.sc-out { display: inline-block; margin-left: 0.25em; font-family: sans-serif; text-decoration: none; }
+.sc-saved { margin: -1em 0 2em; text-align: right; font-size: 0.88em; color: rgba(255,255,255,0.6); }
+.sc-unsaved { color: #f5a3b3; }
+.sc-sec summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25em 0.75em; }
+.sc-sec summary::-webkit-details-marker { display: none; }
+.sc-sec summary:before { content: "\25B8"; color: #e44c65; }
+.sc-sec details[open] > summary:before { content: "\25BE"; }
+.sc-sec summary h3 { flex: 1 1 auto; margin: 0; }
+.sc-sec details[open] > summary { margin-bottom: 0.8em; }
+.sc-state { font-size: 0.88em; color: rgba(255,255,255,0.68); }
+.sc-skip { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.5em 1em; margin-top: 1em; font-size: 0.93em; color: rgba(255,255,255,0.68); }
+.sc-off details { opacity: 0.65; }
+.si-panel p.sc-tight { margin: 0.8em 0 0; }
 .sc-place { display: block; font-size: 0.85em; color: rgba(255,255,255,0.68); line-height: 1.5; word-break: break-word; }
 .sc-tick { border-top: 1px solid rgba(255,255,255,0.1); padding: 0.7em 0 0.6em; }
 .sc-card .sc-tick:first-of-type { margin-top: 0.6em; }
@@ -339,7 +353,7 @@ a.sc-igsn, .sc-igsn a { color: rgba(255,255,255,0.75); }
     .si-table td.si-cb { grid-row: 1; }
     .si-table #si-orphan-rows tr { display: block; }
 }
-@media (max-width: 640px) { .sc-pick, .sc-diff .sc-pick { grid-template-columns: 1fr; } .sc-steps { justify-content: flex-start; } }
+@media (max-width: 640px) { .sc-pick, .sc-diff .sc-pick { grid-template-columns: 1fr; } .sc-steps { justify-content: flex-start; } .sc-sec summary h3 { flex: 1 1 calc(100% - 2.5em); } }
 @media (max-width: 640px) {
     .si-form { grid-template-columns: 1fr; }
     .si-panel { padding: 1.1em; }

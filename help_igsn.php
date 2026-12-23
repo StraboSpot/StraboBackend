@@ -310,19 +310,26 @@ function ih_fig($file, $w, $alt, $caption) {
 			link. Where several of your samples have the same IGSN, select the one you want to keep using; a SESAR record can be linked
 			to only one sample. Samples with no IGSN that look
 			like a record in your SESAR account are pointed out too: select the record only if it is the same physical sample.</li>
-			<li><strong>Settle differences.</strong> The two sides should normally say the same. Where both have a value,
-			select the one that is right, and it replaces the other. Where only one side has a value, it is copied to the empty
-			side. <em>Change neither</em> keeps a difference, for example when you do not want a value on SESAR's public page.</li>
+			<li><strong>Settle differences.</strong> The fields that differ between StraboSpot and SESAR. Where both have a value,
+			select the one that is correct, and it replaces the other. Where only one side has a value, it is copied to the empty
+			side. <em>Change neither</em> keeps a difference, for example when you do not want a value on SESAR's public page.
+			StraboSpot remembers that, and does not ask again unless one of the two values changes.</li>
 			<li><strong>Review.</strong> A list of everything that will happen. Nothing changes, here or at SESAR, until you
 			click <strong>Apply these changes</strong>.</li>
 		</ol>
 
 		<?php ih_fig('compare_link', 900, 'Two IGSNs that are each in two samples, with one copy selected for each', 'Link IGSNs: each of these IGSNs is in two projects. The copy to keep using is selected; the second one takes the link over from the old copy.'); ?>
 
-		<?php ih_fig('compare_differences', 900, 'A different name and a different location, side by side', 'Settle differences: this name will be corrected at SESAR, and the two locations stay as they are.'); ?>
+		<?php ih_fig('compare_differences', 900, 'A different name and a different location, side by side', 'Settle differences: this name will be corrected at SESAR, and the two locations stay as they are. StraboSpot does not ask about them again.'); ?>
 
-		<?php ih_fig('compare_review', 924, 'The review, with a count for each kind of change', 'Review: Show them lists the samples behind each number.'); ?>
+		<?php ih_fig('compare_review', 900, 'The review, with a count for each kind of change', 'Review: Show them lists the samples behind each number.'); ?>
 
+		<p><strong>You do not have to do it all at once.</strong> Your choices are saved as you make them. You can leave at any
+		time, and <strong>Continue</strong> brings you back to where you were. <strong>Skip this section for now</strong> leaves
+		out a whole section; you can still apply the rest. Click an IGSN to open its record at SESAR in a new tab.</p>
+		<p>While the changes are applied, keep the page open. You can use other tabs and windows meanwhile, but do not close the
+		page or let your computer go to sleep. If it is interrupted, the samples that were done stay done: open Compare with
+		SESAR again and continue.</p>
 		<p>A value that someone changed while you were deciding is left alone, and you are told. If something fails
 		halfway, the rest is still done, and <strong>Try again</strong> repeats only what is left.</p>
 		<p>SESAR records you own also get a link to the sample's StraboSpot page. People who may not see the sample are
