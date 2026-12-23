@@ -320,9 +320,9 @@ function ih_fig($file, $w, $alt, $caption) {
 
 		<?php ih_fig('compare_link', 900, 'Two IGSNs that are each in two samples, with one copy selected for each', 'Link IGSNs: each of these IGSNs is in two projects. The copy to keep using is selected; the second one takes the link over from the old copy.'); ?>
 
-		<?php ih_fig('compare_differences', 900, 'A different name and a different location, side by side', 'Settle differences: this name will be corrected at SESAR, and the two locations stay as they are.'); ?>
+		<?php ih_fig('compare_differences', 900, 'A different name and a different location, side by side', 'Settle differences: this name will be corrected at SESAR, and the two locations stay as they are. StraboSpot does not ask about them again.'); ?>
 
-		<?php ih_fig('compare_review', 924, 'The review, with a count for each kind of change', 'Review: Show them lists the samples behind each number.'); ?>
+		<?php ih_fig('compare_review', 900, 'The review, with a count for each kind of change', 'Review: Show them lists the samples behind each number.'); ?>
 
 		<p><strong>You do not have to do it all at once.</strong> Your choices are saved as you make them. You can leave at any
 		time, and <strong>Continue</strong> brings you back to where you were. <strong>Skip this section for now</strong> leaves
