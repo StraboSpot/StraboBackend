@@ -118,6 +118,13 @@ class SesarCompareProgress
 		);
 	}
 
+	/** A run did everything: there is nothing to continue, and skipped sections are asked again next time. */
+	public function finished($userpkey)
+	{
+		$this->db->prepare_query("DELETE FROM strabosamples.sesar_compare_choices WHERE userpkey = $1 AND environment = $2 AND (item = 'at' OR left(item, 5) = 'skip|')",
+			array((int)$userpkey, $this->env));
+	}
+
 	/** Start over: forgets everything but the differences kept on purpose. */
 	public function clear($userpkey)
 	{

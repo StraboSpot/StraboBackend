@@ -3,11 +3,16 @@
  * File: sesar_compare.php
  * Description: JSON endpoint behind "Compare with SESAR" on the IGSN page.
  *              POST, JSON body {action, ...}; session-authenticated and
- *              gated by SesarAccess::canUse. The browser applies one sample
- *              per call; SesarCompare checks everything again.
+ *              gated by SesarAccess::canUse. What the user applies is done
+ *              in the background (SesarCompareRun); SesarCompare checks
+ *              everything again.
  *
  *              Actions:
- *                scan   {sample_ids[]}                          -> {ok, scan}
+ *                left   {}                -> {ok, left|null, run|null}
+ *                scan   {sample_ids[]}    -> {ok, scan, saved{}}
+ *                save   {set{item: value}} | clear {}  -> {ok}
+ *                start  {jobs[], email} | retry {} | run {} | stop {} -> {ok, run}
+ *                email  {on} | seen {}    -> {ok}
  *                apply  {sample_id, igsn, move_from, add,
  *                        choices{field: {side, ours, theirs}}}  -> {ok, result}
  *              Errors: {ok:false, error, message, fields}
@@ -26,16 +31,13 @@ $input = SesarEndpoint::json();
 include_once __DIR__ . '/includes/config.inc.php';
 include __DIR__ . '/db.php';
 include __DIR__ . '/neodb.php';
-require_once __DIR__ . '/includes/sesar/SesarCompare.php';
-require_once __DIR__ . '/includes/sesar/SesarCompareProgress.php';
+require_once __DIR__ . '/includes/sesar/SesarCompareRun.php';
 SesarEndpoint::gate($userpkey);
 
 $client = new SesarClient();
 $conn = new SesarConnection($db, $client);
-$views = new SesarSampleView($db, $neodb);
-$mint = new SesarMint($db, $client, $conn, new SesarVocab($db, $client), $views, SesarMint::serviceSpineWriter($db, $neodb));
-$pull = new SesarPull($db, $client, $conn, $views, $neodb);
-$compare = new SesarCompare($db, $client, $conn, $views, $mint, $pull, new SesarPush($db, $client, $conn, $views, $mint, $pull));
+$compare = SesarCompareRun::compare($db, $neodb, $client, $conn);
+$run = new SesarCompareRun($db, $client->environment());
 $progress = new SesarCompareProgress($db, $client->environment());
 $str = SesarEndpoint::reader($input);
 
@@ -46,6 +48,7 @@ try {
 			if (empty($ids)) SesarEndpoint::out(400, array('ok' => false, 'error' => 'validation', 'message' => 'Choose at least one sample.'));
 			SesarEndpoint::out(200, array('ok' => true, 'scan' => $compare->scan($userpkey, $ids), 'saved' => (object)$progress->load($userpkey)));
 			break;
+		// One sample, now. Pages opened before 12-23 still send this; the page itself uses 'start'.
 		case 'apply':
 			$result = $compare->apply($userpkey, $str('sample_id'), array(
 				'igsn'      => $str('igsn'),
@@ -58,7 +61,32 @@ try {
 			break;
 		// The choices of a run that is not applied yet (SesarCompareProgress). None of these calls SESAR.
 		case 'left':
-			SesarEndpoint::out(200, array('ok' => true, 'left' => $progress->left($userpkey)));
+			SesarEndpoint::out(200, array('ok' => true, 'left' => $progress->left($userpkey), 'run' => $run->view($userpkey)));
+			break;
+		// The background run (SesarCompareRun).
+		case 'start':
+		case 'retry':
+			$conn->accessToken($userpkey);   // says so now when SESAR has to be connected again
+			$uuid = $input['action'] === 'retry' ? $run->retry($userpkey)
+				: $run->start($userpkey, isset($input['jobs']) && is_array($input['jobs']) ? $input['jobs'] : array(), !empty($input['email']));
+			SesarCompareRun::kick($uuid);
+			SesarEndpoint::out(200, array('ok' => true, 'run' => $run->view($userpkey)));
+			break;
+		case 'run':
+			SesarCompareRun::recover($db, $userpkey);
+			SesarEndpoint::out(200, array('ok' => true, 'run' => $run->view($userpkey)));
+			break;
+		case 'stop':
+			$run->stop($userpkey);
+			SesarEndpoint::out(200, array('ok' => true, 'run' => $run->view($userpkey)));
+			break;
+		case 'email':
+			$run->email($userpkey, !empty($input['on']));
+			SesarEndpoint::out(200, array('ok' => true));
+			break;
+		case 'seen':
+			$run->seen($userpkey);
+			SesarEndpoint::out(200, array('ok' => true));
 			break;
 		case 'save':
 			$progress->save($userpkey, isset($input['set']) && is_array($input['set']) ? $input['set'] : array());
