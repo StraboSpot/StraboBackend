@@ -25,6 +25,14 @@ if($strat_spot_id == "" || $dataset_id == ""){
 	exit("no parameters given");
 }
 
+require_once("includes/dataset_files.php");
+// A section of the named dataset only: past this point $strabo reads as the dataset's owner.
+$files = DatasetFiles::open($strabo, $neodb, array('did' => (string)$dataset_id, 'owner' => $_GET['owner'] ?? 0));
+if(!$files || !ctype_digit((string)$strat_spot_id) || !$files->section($strat_spot_id)){
+	http_response_code(404);
+	exit("Strat section not found.");
+}
+
 $parent_spot = $strabo->getSingleSpot($strat_spot_id);
 
 $file = $parent_spot->properties->name;

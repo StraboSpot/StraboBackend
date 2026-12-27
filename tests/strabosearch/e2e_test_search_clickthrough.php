@@ -113,6 +113,10 @@ function findProject($keyword, $subsystems = null) {
 
 /** results.js CFG.landing click-through URL for a project result row. */
 function landingUrl($r) {
+	if ($r['project_subsystem'] === 'field') {
+		return '/fpl/' . rawurlencode($r['project_id']) . '?owner=' . (int)$r['project_userpkey']
+			. (!empty($r['dataset_ids']) ? '&match=' . implode(',', $r['dataset_ids']) : '');
+	}
 	$map = array('field' => '/fpl/', 'micro' => '/mpl/', 'exp' => '/epl/');
 	$base = isset($map[$r['project_subsystem']]) ? $map[$r['project_subsystem']] : '/fpl/';
 	return $base . rawurlencode($r['project_id']);
@@ -161,14 +165,11 @@ foreach (array(
 	$db->query("INSERT INTO spot (dataset_pkey, project_pkey, user_pkey, strabo_spot_id, date_created)
 		VALUES ($dpk, $ppk, $UPK, '{$f['proj']}_s1', now())");
 	if ($f['pub'] === 'TRUE') {
-		// Second dataset on the public project: /fpl/ 302s single-dataset
-		// projects straight into /fieldland/ — two datasets exercise the
-		// dataset-list page instead.
+		// Second dataset on the public project.
 		$db->query("INSERT INTO dataset (project_pkey, user_pkey, strabo_dataset_id, dataset_name)
 			VALUES ($ppk, $UPK, '{$f['proj']}_ds2', 'spse2e Field DS2 {$f['proj']}')");
 	}
-	// dataset_ids mirrors the PG-mirror datasets: public project = 2 (list
-	// page + /fpl/ chooser path), private = 1 (deep-link + redirect path).
+	// dataset_ids mirrors the PG-mirror datasets: public project = 2, private = 1.
 	$dsArr = ($f['pub'] === 'TRUE')
 		? "{{$f['proj']}_ds,{$f['proj']}_ds2}" : "{{$f['proj']}_ds}";
 	$db->query("INSERT INTO strabosearch.item_hit
@@ -297,6 +298,13 @@ $neodb->query("MATCH (p:Project {id: '{$PFX}_np'})
 		strat_section_id: $NEO_STRAT_SECID, sed: '$sedChild'})
 	CREATE (d)-[:HAS_SPOT]->(sc)");
 
+// The field projects above exist in Neo4j too (what the /fpl/ page reads).
+foreach (array('_fp_pub' => array('_ds', '_ds2'), '_fp_priv' => array('_ds')) as $k => $dss) {
+	$neodb->query("CREATE (:Project {id: '{$PFX}$k', userpkey: $UPK, desc_project_name: 'spse2e field {$PFX}$k'})");
+	foreach ($dss as $ds) $neodb->query("MATCH (p:Project {id: '{$PFX}$k', userpkey: $UPK})
+		CREATE (p)-[:HAS_DATASET]->(:Dataset {id: '{$PFX}$k$ds', userpkey: $UPK, name: 'spse2e Field DS {$PFX}$k$ds'})");
+}
+
 $sid = forgeSession($UPK);
 check('fixtures seeded', true);
 
@@ -306,7 +314,7 @@ section('1. FIELD — search → result → /fpl/ click-through');
 list($st, $j, $r) = findProject('UNIQE2E_fpub');
 check('anon search finds public field project', $r !== null
 	&& $r['project_id'] === $PFX . '_fp_pub', 'total=' . ($j ? $j['total'] : "st=$st"));
-check('result subsystem drives /fpl/ landing', $r !== null && landingUrl($r) === '/fpl/' . $PFX . '_fp_pub');
+check('result subsystem drives /fpl/ landing', $r !== null && strpos(landingUrl($r), '/fpl/' . $PFX . '_fp_pub?owner=' . $UPK) === 0);
 
 check('field result carries dataset_ids (drives the UI deep-link)',
 	isset($r['dataset_ids']) && $r['dataset_ids'] === array($PFX . '_fp_pub_ds', $PFX . '_fp_pub_ds2'),
@@ -315,8 +323,8 @@ check('field result carries dataset_ids (drives the UI deep-link)',
 list($st, $h, $body) = http_raw('GET', $BASE . landingUrl($r), null);
 check('anon /fpl/ click-through 200', $st === 200, "got $st");
 check('landing shows the dataset list', strpos($body, 'spse2e Field DS') !== false);
-check('landing links into StraboFieldDatasetDetail',
-	strpos($body, '/StraboFieldDatasetDetail/?dataset_id=') !== false);
+check('landing is the project page with both datasets',
+	strpos($body, 'project-page') !== false && strpos($body, $PFX . '_fp_pub_ds2') !== false);
 
 // private: invisible in anon search AND gated on direct click-through
 list($st, $j, $r) = findProject('UNIQE2E_fpriv');
@@ -325,9 +333,8 @@ check('anon search: private field project invisible', $j && $j['total'] === 0,
 list($st, $h, $body) = http_raw('GET', $BASE . '/fpl/' . $PFX . '_fp_priv', null);
 check('anon /fpl/ private → Not Found page', strpos($body, 'Project Not Found') !== false);
 list($st, $h, $body) = http_raw('GET', $BASE . '/fpl/' . $PFX . '_fp_priv', $sid);
-check('owner /fpl/ private (1 dataset) → 302 into StraboFieldDatasetDetail', $st === 302
-	&& strpos(locationHeader($h), '/StraboFieldDatasetDetail/?dataset_id=' . $PFX . '_fp_priv_ds') !== false,
-	"st=$st " . locationHeader($h));
+check('owner /fpl/ private (1 dataset) → the project page', $st === 200
+	&& strpos($body, 'project-page') !== false && strpos($body, $PFX . '_fp_priv_ds') !== false, "st=$st");
 
 // ---------------------------------------------------------------------------
 section('1b. FIELD — dataset detail API joins project json_tags to spots');

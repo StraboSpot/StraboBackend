@@ -186,7 +186,6 @@ function ss_asset($path) {
 						exp:   '/strabosearch/images/beaker.png'
 					},
 					landing: { field: '/fpl/', micro: '/mpl/', exp: '/epl/' },
-					fieldDataset: '/StraboFieldDatasetDetail/?dataset_id=',
 					cesium: {
 						base: '/assets/js/cesium/',
 						js:   '/assets/js/cesium/Cesium.js',

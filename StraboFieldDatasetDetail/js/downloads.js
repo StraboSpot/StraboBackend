@@ -48,7 +48,7 @@
 			case 'fieldbook':
 				return '/searchdownload?type=fieldbook&userpkey=' + up + '&dsids=' + id;
 			case 'strat_sections':
-				return '/dataset_strat_sections?dataset_id=' + id;
+				return '/dataset_strat_sections?dataset_id=' + id + '&owner=' + up;
 			case 'download_images':
 				return '/searchdownload?type=download_images&userpkey=' + up + '&dsids=' + id;
 			case 'sample_list':
@@ -60,9 +60,9 @@
 			case 'geojson':
 				return '/searchdownload?type=geojson&userpkey=' + up + '&dsids=' + id;
 			case 'gems':
-				return '/gems_export?dsids=' + id;
+				return '/gems_export?userpkey=' + up + '&dsids=' + id;
 			case 'image_basemaps':
-				return '/image_basemaps?dataset_id=' + id;
+				return '/image_basemaps?dataset_id=' + id + '&owner=' + up;
 		}
 		return null;
 	}

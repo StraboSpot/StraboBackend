@@ -16,19 +16,13 @@ include_once('includes/straboClasses/basemapClass.php');
 
 $credentials = $_SESSION['credentials'];
 
-$dataset_id=$_GET['dataset_id'];
+require_once("includes/dataset_files.php");
+session_write_close();
+set_time_limit(1800);
 
-$spots = $strabo->getDatasetSpots($dataset_id);
-
-$image_basemaps = [];
-
-foreach($spots['features'] as $spot){
-	if($spot['properties']['image_basemap']!=""){
-		if(!in_array($spot['properties']['image_basemap'],$image_basemaps)){
-			$image_basemaps[] = $spot['properties']['image_basemap'];
-		}
-	}
-}
+$files = DatasetFiles::open($strabo, $neodb, $_GET);
+$image_basemaps = $files ? array_values(array_unique(array_column($files->basemaps(), 'id'))) : array();
+if(!$image_basemaps) exit("No image basemaps found.");
 
 $zipfolder = $strabo->generateRandomString();
 

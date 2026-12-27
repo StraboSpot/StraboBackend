@@ -807,15 +807,15 @@
 		['micrograph', 'micrograph', 'micrographs']
 	];
 
-	/** Project link target, identical routing to results.js projectCard
-	 *  (field single-dataset deep-links to the dataset viewer). */
+	/** Project link target, identical routing to results.js projectCard. */
 	function projectHref(hit) {
-		if (hit.project_subsystem === 'field' && hit.dataset_ids && hit.dataset_ids.length === 1) {
-			return CFG.fieldDataset + encodeURIComponent(hit.dataset_ids[0]) +
-				(hit.project_userpkey ? '&owner=' + encodeURIComponent(hit.project_userpkey) : '');
-		}
-		return (CFG.landing[hit.project_subsystem] || CFG.landing.field) +
+		var href = (CFG.landing[hit.project_subsystem] || CFG.landing.field) +
 			encodeURIComponent(hit.project_id);
+		if (hit.project_subsystem === 'field' && hit.project_userpkey) {
+			href += '?owner=' + encodeURIComponent(hit.project_userpkey) +
+				(hit.dataset_ids && hit.dataset_ids.length ? '&match=' + hit.dataset_ids.map(encodeURIComponent).join(',') : '');
+		}
+		return href;
 	}
 
 	/** Popup card: list-row parity, i.e. the same fields, meta rules and

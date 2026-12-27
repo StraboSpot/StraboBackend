@@ -18,17 +18,9 @@ $credentials = $_SESSION['credentials'];
 
 include 'includes/mheader.php';
 
-$dataset_id=$_GET['dataset_id'];
-
-$spots = $strabo->getDatasetSpots($dataset_id);
-
-$strat_spots = [];
-
-foreach($spots['features'] as $spot){
-	if($spot['properties']['sed']->strat_section){
-		$strat_spots[]=$spot;
-	}
-}
+require_once("includes/dataset_files.php");
+$files = DatasetFiles::open($strabo, $neodb, $_GET);
+$sections = $files ? $files->sections() : array();
 
 ?>
 
@@ -43,7 +35,7 @@ foreach($spots['features'] as $spot){
 
 <?php
 
-if(count($strat_spots)>0){
+if($sections){
 	?>
 
 			<div class="strabotable" style="margin-left:0px;">
@@ -55,19 +47,19 @@ if(count($strat_spots)>0){
 				<td>Strat Section</td>
 			</tr>
 	<?php
-	foreach($strat_spots as $spot){
-		$name = $spot['properties']['name'];
-		$strat_spot_id = $spot['properties']['id'];
+	foreach($sections as $n => $section){
+		$link = 'id=' . $section['id'] . '&amp;did=' . $section['dataset_id'] . '&amp;owner=' . $files->owner;
+		echo DatasetFiles::heading($sections, $n, 2);
 	?>
 			<tr>
 				<td nowrap>
 					<div align="center">
-						<a href="strat_section?id=<?php echo $strat_spot_id?>&did=<?php echo $dataset_id?>" target="_blank">SVG</a>
+						<a href="strat_section?<?php echo $link?>" target="_blank">SVG</a>
 						&nbsp;&nbsp;&nbsp;
-						<a href="strat_section_csv?id=<?php echo $strat_spot_id?>&did=<?php echo $dataset_id?>" target="_blank">CSV</a>
+						<a href="strat_section_csv?<?php echo $link?>" target="_blank">CSV</a>
 					</div>
 				</td>
-				<td><?php echo $name?></td>
+				<td><?php echo htmlspecialchars($section['name'])?></td>
 			</tr>
 	<?php
 	}
@@ -79,7 +71,7 @@ if(count($strat_spots)>0){
 	<?php
 }else{
 	?>
-	Sorry. No Strat Section data exists in this dataset.
+	Sorry. No Strat Section data exists here.
 	<?php
 }
 

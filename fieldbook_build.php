@@ -50,7 +50,7 @@ if ($viaCamp) {
 }
 // Project door: every dataset of a project this session may export, as the project's owner.
 elseif ($viaProject) {
-	$access = $strabo->exportProjectParams((string)$_GET['projectid']);
+	$access = $strabo->exportProjectParams((string)$_GET['projectid'], $params['userpkey']);
 	$list = $access['dsids'] === '0' ? array() : array_map('strval', explode(',', $access['dsids']));
 	sort($list, SORT_NUMERIC);   // FieldbookBuild::params order, so the key matches the dsids door's
 	$params['dsids'] = implode(',', $list);
@@ -59,7 +59,7 @@ elseif ($viaProject) {
 // Access check (2026-10-21, docs/Export_Access_Fix.md): run only on the datasets this session may
 // export, as their owner; the URL's userpkey is never trusted.
 elseif ($params['dsids'] !== '') {
-	$access = $strabo->exportDatasetParams($params['dsids']);
+	$access = $strabo->exportDatasetParams($params['dsids'], $params['userpkey']);
 	$params['dsids'] = $access['dsids'] === '0' ? '' : $access['dsids'];
 	$params['userpkey'] = (int)$access['userpkey'];
 }

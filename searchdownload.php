@@ -32,16 +32,18 @@ unset($getParams['export_scope']);
 // same way, and the manifest records the project scope (docs/GeoPackage/GeoPackage_RoundTrip_Design.md 3.1)
 // Project Sample List (2026-11-03): same project check, one sheet for all its datasets
 if(in_array(($getParams['type'] ?? ''), array('gpkg', 'sample_list'), true) && isset($getParams['projectid']) && !isset($getParams['dsids'])){
-	$getParams = array_merge($getParams, $strabo->exportProjectParams($getParams['projectid']));
+	$getParams = array_merge($getParams, $strabo->exportProjectParams($getParams['projectid'], $getParams['userpkey'] ?? 0));
 	$getParams['export_scope'] = 'project';
 }elseif(isset($getParams['dsids'])){
-	$access = $strabo->exportDatasetParams($getParams['dsids']);
+	$access = $strabo->exportDatasetParams($getParams['dsids'], $getParams['userpkey'] ?? 0);
 	foreach($access as $k => $v){
 		$getParams[$k] = $v;
 		if(isset($_GET[$k])) $_GET[$k] = $v;
 		if(isset($_POST[$k])) $_POST[$k] = $v;
 	}
 }
+
+$strabo->nameExport(array('dsids' => $getParams['dsids'] ?? '', 'userpkey' => $getParams['userpkey'] ?? 0));
 
 $straboOut = new straboOutputClass($strabo,$getParams);
 
