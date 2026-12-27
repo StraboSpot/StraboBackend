@@ -70,6 +70,7 @@
 	// The same indexes and the same rules as the dataset page (spots.js).
 	function add(d, data) {
 		var geographic = [];
+		d.photos = [];
 		(data.features || []).forEach(function (spot) {
 			var p = spot && spot.properties;
 			if (!p) return;
@@ -78,7 +79,9 @@
 				spotDataset[p.id] = d;
 			}
 			(Array.isArray(p.images) ? p.images : []).forEach(function (img) {
-				if (img && img.id != null) detail.imagesById[String(img.id)] = img;
+				if (!img || img.id == null) return;
+				detail.imagesById[String(img.id)] = img;
+				d.photos.push(String(img.id));
 			});
 			detail.spotsData.features.push(spot);
 			if (!spot.geometry || p.image_basemap || p.strat_section_id) return;
@@ -338,6 +341,13 @@
 	$('pp-open').addEventListener('click', function () { setList(true); });
 	$('pp-fold').addEventListener('click', function () { setList(false); });
 	$('pp-done').addEventListener('click', function () { setList(false); });
+
+	// For the downloads: the ticked datasets, with their photo ids once loaded.
+	detail.shownDatasets = function () {
+		return full.filter(function (d) { return d.on; }).map(function (d) {
+			return { id: d.id, photos: d.state === 'ready' ? d.photos : null };
+		});
+	};
 
 	/* -------------------------------- start ------------------------------ */
 

@@ -1,5 +1,6 @@
 /**
- * Downloads of the project page: the whole project or one dataset, in every
+ * Downloads of the project page: the whole project, the datasets ticked in the
+ * list beside the map, or one dataset, in every
  * format of the dataset page. The links name the owner, so the files hold the
  * copy on the page; the server checks the access again. Photos are packed in
  * the background (exportjobs) and wait in My Exports.
@@ -14,7 +15,11 @@
 	var title = document.getElementById('pp-dialog-title');
 	var body = document.getElementById('pp-dialog-body');
 	var datasets = cfg.datasets.filter(function (d) { return d.spots > 0; });
-	var chosen = '';      // '' = the whole project, else a dataset id
+	var SHOWN = 'shown';
+	var chosen = '';      // '' = the whole project, SHOWN = the ticked datasets, else a dataset id
+	var shown = window.DatasetDetail.shownDatasets || function () { return []; };
+	function ticks() { return shown().map(function (d) { return d.id; }).sort().join(','); }
+	var lastTicks = ticks();
 
 	// [name, address], address(ids, whole project?)
 	var up = '&userpkey=' + encodeURIComponent(cfg.owner_pkey);
@@ -50,14 +55,42 @@
 		if (text != null) e.textContent = text;
 		return e;
 	}
-	function picked() { return datasets.filter(function (d) { return !chosen || d.id === chosen; }); }
-	function photoCount() { return !chosen ? cfg.photos : picked().reduce(function (n, d) { return n + d.photos; }, 0); }
+	function picked() {
+		var ids = chosen === SHOWN ? shown().map(function (d) { return d.id; }) : [chosen];
+		return datasets.filter(function (d) { return !chosen || ids.indexOf(d.id) >= 0; });
+	}
+	function photoCount() {
+		if (!chosen) return cfg.photos;
+		// A spot can sit in two datasets: count its photos once.
+		if (chosen === SHOWN && shown().every(function (d) { return d.photos; })) {
+			var seen = {};
+			shown().forEach(function (d) { d.photos.forEach(function (id) { seen[id] = 1; }); });
+			return Object.keys(seen).length;
+		}
+		return picked().reduce(function (n, d) { return n + d.photos; }, 0);
+	}
+	function scopeName() {
+		return !chosen ? 'the whole project' : chosen === SHOWN ? picked().length + ' datasets' : picked()[0].name;
+	}
 	function photosText(n) { return n.toLocaleString('en-US') + (n === 1 ? ' photo' : ' photos'); }
 
 	function show(heading) {
 		title.textContent = heading;
 		body.textContent = '';
 		if (!dialog.open) dialog.showModal();
+	}
+
+	// Two or more ticked, but not all: a choice of its own.
+	function someShown() { var n = shown().length; return n > 1 && n < datasets.length; }
+
+	// The download follows the checkboxes when they changed since the last time.
+	function start() {
+		var now = ticks();
+		if (now !== lastTicks) {
+			lastTicks = now;
+			chosen = someShown() ? SHOWN : shown().length === 1 && datasets.length > 1 ? shown()[0].id : '';
+		}
+		menu();
 	}
 
 	function menu() {
@@ -68,13 +101,14 @@
 			select.id = 'pp-scope';
 			label.htmlFor = 'pp-scope';
 			select.appendChild(new Option('Whole project (' + datasets.length + ' datasets with spots)', ''));
+			if (someShown()) select.appendChild(new Option('Selected on the map (' + shown().length + ' datasets)', SHOWN));
 			datasets.forEach(function (d) { select.appendChild(new Option(d.name + ' (' + d.spots.toLocaleString('en-US') + ')', d.id)); });
 			select.value = chosen;
 			select.addEventListener('change', function () { chosen = select.value; formats(); });
 			body.appendChild(label);
 			body.appendChild(select);
 		}
-		body.appendChild(el('p', 'pp-note', 'This project is too large for one file. Choose a dataset above to download its data.')).hidden = true;
+		body.appendChild(el('p', 'pp-note', 'This is too large for one file. Choose fewer datasets or a single one to download the data.')).hidden = true;
 		body.appendChild(el('div', 'pp-formats'));
 		if (!cfg.signed_in) body.appendChild(el('p', 'pp-hint', 'You will be asked to sign in first.'));
 		formats();
@@ -85,7 +119,8 @@
 		var note = body.querySelector('.pp-note');
 		var ids = picked().map(function (d) { return d.id; }).join(',');
 		box.textContent = '';
-		var tooLarge = !chosen && datasets.length > 1 && cfg.spots > MAX_WHOLE;
+		var spots = chosen ? picked().reduce(function (n, d) { return n + d.spots; }, 0) : cfg.spots;
+		var tooLarge = picked().length > 1 && spots > MAX_WHOLE;
 		note.hidden = !tooLarge;
 		FORMATS.forEach(function (f) {
 			if (tooLarge && !ANY_SIZE[f[0]]) {
@@ -119,9 +154,8 @@
 
 	function photos() {
 		if (!cfg.signed_in) return signIn();
-		var one = chosen ? picked()[0] : null;
 		show('Photos');
-		body.appendChild(el('p', null, photosText(photoCount()) + ' from ' + (one ? one.name : 'the whole project') +
+		body.appendChild(el('p', null, photosText(photoCount()) + ' from ' + scopeName() +
 			'. They are packed in the background, and you get an email when the file is ready.'));
 		var go = el('button', 'pp-primary', 'Prepare the photos');
 		go.type = 'button';
@@ -130,7 +164,7 @@
 		go.addEventListener('click', function () {
 			go.disabled = true;
 			say.textContent = 'Starting…';
-			create(one).then(function (uuid) {
+			create().then(function (uuid) {
 				show('Preparing your photos');
 				body.appendChild(el('p', null, 'You can keep working or leave this page. The file will be waiting in My Exports.'));
 				var a = el('a', 'pp-primary', 'Open My Exports');
@@ -157,14 +191,15 @@
 		body.appendChild(back());
 	}
 
-	function create(one) {
+	function create() {
+		var list = picked();
 		var scope = { projects: [{ id: cfg.project_id, owner: cfg.owner_pkey }], datasets: [] };
-		if (one) scope.datasets.push({ id: one.id, project_id: cfg.project_id, owner: cfg.owner_pkey });
+		if (chosen) scope.datasets = list.map(function (d) { return { id: d.id, project_id: cfg.project_id, owner: cfg.owner_pkey }; });
 		return fetch('/exportjobs/api.php?action=create', {
 			method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({
-				recipe: { scope: scope, formats: ['images'], layout: one || datasets.length < 2 ? 'merged' : 'split_dataset' },
-				summary: (cfg.project_name || 'Untitled project') + (one ? ', ' + one.name : ''),
+				recipe: { scope: scope, formats: ['images'], layout: list.length < 2 ? 'merged' : 'split_dataset' },
+				summary: (cfg.project_name || 'Untitled project') + (chosen ? ', ' + scopeName() : ''),
 				email_on_done: true
 			})
 		}).then(function (res) {
@@ -177,7 +212,7 @@
 		}, function () { throw new Error('No connection. Please try again.'); });
 	}
 
-	button.addEventListener('click', menu);
+	button.addEventListener('click', start);
 	document.getElementById('pp-dialog-close').addEventListener('click', function () { dialog.close(); });
 	dialog.addEventListener('click', function (e) { if (e.target === dialog) dialog.close(); });
 })();
