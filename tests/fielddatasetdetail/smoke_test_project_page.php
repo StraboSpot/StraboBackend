@@ -31,7 +31,8 @@ function clean() {
 		$neodb->query("MATCH (n:Dataset {userpkey: $u}) DETACH DELETE n");
 		$neodb->query("MATCH (n:Project {userpkey: $u}) DETACH DELETE n");
 		$db->prepare_query("DELETE FROM collaborators WHERE project_owner_user_pkey = $1", array($u));
-		$db->prepare_query("DELETE FROM landing_pages WHERE datasetid LIKE $1", array('project:%:' . $u));
+		$db->prepare_query("DELETE FROM landing_pages WHERE datasetid LIKE $1", array('%:%:' . $u));
+		$db->prepare_query("DELETE FROM landing_pages WHERE datasetid IN ($1, $2)", array(PUB . '2', PRIV . '2'));
 		$db->prepare_query("DELETE FROM project WHERE user_pkey = $1", array($u));
 		$db->prepare_query("DELETE FROM users WHERE pkey = $1", array($u));
 	}
@@ -132,6 +133,24 @@ check('a public project: opens for everyone, the right copy', $d !== '' && $c2 &
 check('  without the note', strpos(page('/field_project_link?p=' . PUB . '&owner=' . OWNER, $asOwner), 'privatenote') === false);
 $html = page('/my_field_data', $asOwner);
 check('My Field Data offers both, for the owner', strpos($html, 'data-owner="' . OWNER . '"') !== false && strpos($html, 'value="view_page"') !== false && strpos($html, 'value="landing_link"') !== false);
+
+echo "A dataset's landing page link\n";
+$did = PUB . '2';
+$html = '';
+$link = function ($sid, $did, $owner) use (&$html) { $html = page("/landingpage?dsid=$did&owner=$owner", $sid); return preg_match('~strabospot\.org(/d/[a-z0-9]+)~', $html, $m) ? $m[1] : ''; };
+$goes = function ($path) { $c = curl_init('http://localhost' . $path); curl_setopt_array($c, array(CURLOPT_RETURNTRANSFER => true, CURLOPT_NOBODY => true)); curl_exec($c); return (string)curl_getinfo($c, CURLINFO_REDIRECT_URL); };
+$d = $link($asOwner, $did, OWNER);
+check('a public dataset gets one, naming the owner', $d !== '' && strpos($goes($d), "dataset_id=$did&owner=" . OWNER) !== false, $goes($d));
+check('  the same one every time', $d === $link($asOwner, $did, OWNER));
+$db->prepare_query("INSERT INTO landing_pages (hash, datasetid) VALUES ('ppageold1', $1)", array($did));
+check('a link made before keeps being the one', $link($asOwner, $did, OWNER) === '/d/ppageold1' && preg_match("/dataset_id=$did$/", $goes('/d/ppageold1')) === 1);
+check('nobody else gets one', $link($asFriend, $did, OWNER) === '' && $link(null, $did, OWNER) === '');
+check('a private dataset gets none, only the page and the reason', $link($asOwner, PRIV . '2', OWNER) === '' && strpos($html, 'privatenote') !== false && strpos($html, 'View Dataset Page') !== false);
+check('  nor does the private copy of a public one', $link($asCopier, $did, COPIER) === '' && strpos($html, 'privatenote') !== false);
+check('  a collaborator sees the same', $link($asFriend, PRIV . '2', OWNER) === '' && strpos($html, 'privatenote') !== false);
+check('unknown dataset', $link($asOwner, '999999999999999', OWNER) === '' && strpos($html, 'Dataset not found') !== false);
+$html = page('/my_field_data', $asOwner);
+check('My Field Data names the owner on datasets too', preg_match('/id="dl-' . $did . '" data-owner="' . OWNER . '"/', $html) === 1);
 
 echo "The dataset page's link back\n";
 $did = PUB . '2';

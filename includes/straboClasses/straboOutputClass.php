@@ -1227,6 +1227,13 @@ class straboOutputClass
 
 	}
 
+	// The name of a website download: the project's or dataset's name (StraboSpot::nameExport) and this
+	// ending, or the fallback when there is no name, or none of its letters can stand in a file name.
+	public function downloadName($fallback, $ending){
+		$name = trim($this->fixFileName((string)$this->strabo->exportName), '_-');
+		return $name === '' ? $fallback : substr($name, 0, 100) . $ending;
+	}
+
 	public function fixFileName($filename){
 		$filename = str_replace(" ", "_", $filename);
 		$filename = preg_replace('/[^A-Za-z0-9\-_]/', '', $filename);
@@ -1960,7 +1967,7 @@ class straboOutputClass
 					$filedate = date("m_d_Y");
 					$outname="StraboSpot_Search_$filedate.txt";
 
-					header("Content-disposition: attachment; filename=$outname");
+					header("Content-disposition: attachment; filename=" . $this->downloadName($outname, "_Stereonet_$filedate.txt"));
 					header('Content-type: text/plain');
 
 					if($this->capturing()){ $this->captureString($out, $outname); }else{ echo $out; }
@@ -19193,7 +19200,7 @@ $html.='
 
 				//force download of file
 				header("Content-Type: application/kmz");
-				header("Content-Disposition: attachment; filename=strabo_$filedate.kmz");
+				header("Content-Disposition: attachment; filename=" . $this->downloadName("strabo_$filedate.kmz", "_$filedate.kmz"));
 				header("Content-Length: " . filesize("ogrtemp/$randnum/data/strabo_$filedate.kmz"));
 
 				if($this->capturing()){ $this->captureFile("ogrtemp/$randnum/data/strabo_$filedate.kmz", "strabo_$filedate.kmz"); }else{ readfile("ogrtemp/$randnum/data/strabo_$filedate.kmz"); }
@@ -21966,7 +21973,7 @@ $html.='
 			$filedate = date("m_d_Y");
 
 			// It will be called file.xls
-			header('Content-Disposition: attachment; filename="'."StraboSpot_Output_".$filedate.".xlsx".'"');
+			header('Content-Disposition: attachment; filename="'.$this->downloadName("StraboSpot_Output_$filedate.xlsx", "_$filedate.xlsx").'"');
 
 			// Write file to the browser
 			if($this->capturing()){ $this->captureWriter($objWriter, "StraboSpot_Output_".$filedate.".xlsx"); }else{ $objWriter->save('php://output'); }
@@ -24919,7 +24926,7 @@ $html.='
 			//force download of file
 
 			header("Content-Type: application/zip");
-			header("Content-Disposition: attachment; filename=search_download.zip");
+			header("Content-Disposition: attachment; filename=" . $this->downloadName("search_download.zip", "_Expanded_Shapefile_" . date("m_d_Y") . ".zip"));
 			header("Content-Length: " . filesize("ogrtemp/$randnum/strabo$randnum.zip"));
 
 			if($this->capturing()){ $this->captureDirCopy("ogrtemp/$randnum/data", "shapefile"); }else{ readfile("ogrtemp/$randnum/strabo$randnum.zip"); }
@@ -27338,7 +27345,7 @@ QML;
 
 				//force download of file
 				header("Content-Type: application/zip");
-				header("Content-Disposition: attachment; filename=search_download.zip");
+				header("Content-Disposition: attachment; filename=" . $this->downloadName("search_download.zip", "_Shapefile_" . date("m_d_Y") . ".zip"));
 				header("Content-Length: " . filesize("ogrtemp/$randnum/strabo$randnum.zip"));
 
 				readfile("ogrtemp/$randnum/strabo$randnum.zip");
