@@ -39,6 +39,11 @@
 	// These open a page of their own; the others are files, and the map stays.
 	var PAGES = { 'Shapefile': 1, 'Field Book': 1, 'USGS GeMS': 1, 'Strat Section(s)': 1, 'Image Basemaps': 1 };
 
+	// One file of more spots than this can use up the server's memory (12-27: 29,000
+	// spots took 1.3 GB, 58,000 did not finish). These lists only read a few of them.
+	var MAX_WHOLE = 30000;
+	var ANY_SIZE = { 'Strat Section(s)': 1, 'Image Basemaps': 1 };
+
 	function el(tag, cls, text) {
 		var e = document.createElement(tag);
 		if (cls) e.className = cls;
@@ -69,6 +74,7 @@
 			body.appendChild(label);
 			body.appendChild(select);
 		}
+		body.appendChild(el('p', 'pp-note', 'This project is too large for one file. Choose a dataset above to download its data.')).hidden = true;
 		body.appendChild(el('div', 'pp-formats'));
 		if (!cfg.signed_in) body.appendChild(el('p', 'pp-hint', 'You will be asked to sign in first.'));
 		formats();
@@ -76,9 +82,19 @@
 
 	function formats() {
 		var box = body.querySelector('.pp-formats');
+		var note = body.querySelector('.pp-note');
 		var ids = picked().map(function (d) { return d.id; }).join(',');
 		box.textContent = '';
+		var tooLarge = !chosen && datasets.length > 1 && cfg.spots > MAX_WHOLE;
+		note.hidden = !tooLarge;
 		FORMATS.forEach(function (f) {
+			if (tooLarge && !ANY_SIZE[f[0]]) {
+				var off = el('button', null, f[0]);
+				off.type = 'button';
+				off.disabled = true;
+				box.appendChild(off);
+				return;
+			}
 			var a = el('a', null, f[0]);
 			a.href = f[1](ids, !chosen);
 			// Signed out, every link goes through the sign-in page.

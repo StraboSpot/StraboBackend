@@ -157,6 +157,7 @@
 #pp-dialog #pp-dialog-close { width: 40px; height: 40px; padding: 0; background: none; color: #fff !important; font-size: 24px; }
 #pp-dialog-body { padding: 16px 18px 18px; }
 #pp-dialog p { margin: 0 0 14px; color: #222; }
+#pp-dialog p[hidden] { display: none; }
 #pp-dialog .pp-scope { display: block; margin: 0 0 4px; font-size: 13px; font-weight: 600; color: #222; }
 #pp-dialog select {
 	-webkit-appearance: auto;

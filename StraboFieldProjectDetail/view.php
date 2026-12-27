@@ -83,6 +83,7 @@ window.DATASET_DETAIL_CONFIG = <?= json_encode(array(
 	'is_public'    => $project['is_public'],
 	'datasets'     => $project['datasets'],
 	'photos'       => $project['photos'],
+	'spots'        => $project['spots'],
 	'matched'      => $matched_ids ?? array(),
 	'signed_in'    => ($_SESSION['loggedin'] ?? '') === 'yes' && (int)($_SESSION['userpkey'] ?? 0) > 0,
 ), JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
