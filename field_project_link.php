@@ -65,7 +65,7 @@ if($link === ''){
 							<p>Use this link in letters and publications:</p>
 							<input id="copybox" type="text" value="<?php echo $link?>" readonly aria-label="Landing page link" onclick="this.select();" style="text-align:center;">
 							<ul class="actions special" style="margin-top:20px;">
-								<li><button type="button" class="button primary" id="copylink" data-clipboard-text="<?php echo $link?>">Copy Link</button></li>
+								<li><a class="button primary" role="button" href="#" id="copylink" data-clipboard-text="<?php echo $link?>">Copy Link</a></li>
 								<li><a class="button" href="<?php echo htmlspecialchars($page)?>" target="_blank">View Project Page</a></li>
 							</ul>
 <?php if(!$project['is_public']){ ?>
@@ -73,6 +73,7 @@ if($link === ''){
 <?php } ?>
 						</div>
 						<script>
+							document.getElementById('copylink').addEventListener('click', function(e){ e.preventDefault(); });
 							new ClipboardJS('#copylink').on('success', function(e){
 								e.clearSelection();
 								e.trigger.textContent = 'Copied';

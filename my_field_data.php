@@ -466,8 +466,6 @@ if($collaboration_rows != ""){
 											<li>
 												<select class="myDataSelect" id="pdl-<?php echo $projectid?>" data-owner="<?php echo (int)$collab->project_owner_user_pkey?>" onChange="doProjectDownload(<?php echo $projectid?>,'<?php echo $dropdown_projectname?>');">
 													<option value="" style="display:none">Options...</option>
-													<option value="view_page">View Project Page</option>
-													<option value="landing_link">Get Landing Page Link</option>
 <?php
 if($collaboration_level == "editttt"){ //Turn this option off for now per request from Jessica Novak 20260831
 ?>
@@ -476,6 +474,8 @@ if($collaboration_level == "editttt"){ //Turn this option off for now per reques
 <?php } ?><?php
 }
 ?>
+													<option value="view_page">View Project Page</option>
+													<option value="landing_link">Get Landing Page Link</option>
 													<option value="field">Download/Share StraboMobile Project File</option>
 													<option value="json">Download Project in Strabo JSON Format</option>
 													<option value="gpkg">Download Project as GeoPackage</option>
@@ -666,8 +666,6 @@ if(empty($projectrows)){
 											<li>
 												<select class="myDataSelect" id="pdl-<?php echo $projectid?>" data-owner="<?php echo (int)$userpkey?>" onChange="doProjectDownload(<?php echo $projectid?>,'<?php echo $dropdown_projectname?>');">
 													<option value="" style="display:none">Options...</option>
-													<option value="view_page">View Project Page</option>
-													<option value="landing_link">Get Landing Page Link</option>
 <?php
 if($collabcount == 0){ // the web app has no collaboration rules: owners of a project with active collaborators would edit everyone's data (Field app devs 2026-11-05)
 ?>
@@ -676,6 +674,8 @@ if($collabcount == 0){ // the web app has no collaboration rules: owners of a pr
 <?php } ?><?php
 }
 ?>
+													<option value="view_page">View Project Page</option>
+													<option value="landing_link">Get Landing Page Link</option>
 													<option value="template_wizard">Add Data with Template Wizard</option>
 													<option value="field">Download/Share StraboMobile Project File</option>
 													<option value="doi">Get DOI for Project</option>
