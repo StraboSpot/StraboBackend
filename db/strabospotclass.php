@@ -6788,6 +6788,60 @@ public function getSpotName($id){
 
 	}
 
+	/**
+	 * A version of the project as it is now, before a change by the web app (which sends every edit as
+	 * its own request). $this->userpkey must be the project's owner. Saves one
+	 * - at the first change after a website sign-in (table vprojects, filled there), as it always did;
+	 * - unless the project's last version was saved here, less than WEB_VERSION_MINUTES ago. Any other
+	 *   version since (an upload from a device saves one) means the project holds more than that copy.
+	 * $spotid: a spot about to be deleted or moved. It must then stand in that last version exactly as
+	 * it is now, in the same dataset, or a new one is saved: a deleted spot can always be brought back.
+	 */
+	const WEB_VERSION_MINUTES = 10;
+
+	public function createVersionBeforeWebEdit($projectid, $spotid = null){
+		if(!preg_match('/^[0-9]{1,18}$/', (string)$projectid)) return false;
+		$owner = array((string)$projectid, (int)$this->userpkey);
+
+		$signedin = (int)$this->db->get_var_prepared("SELECT count(*) FROM vprojects WHERE projectid = $1 AND userpkey = $2", $owner);
+		if($signedin === 0){
+			$last = $this->db->get_row_prepared("SELECT uuid, origin, (datecreated > now() - interval '".self::WEB_VERSION_MINUTES." minutes') AS recent FROM versions WHERE projectid = $1 AND userpkey = $2 ORDER BY pkey DESC LIMIT 1", $owner);
+			if($last && $last->origin === 'web' && ($last->recent === 't' || $last->recent === true)
+				&& ($spotid === null || $this->versionHoldsSpot($last->uuid, $spotid))) return false;
+		}
+
+		if(!$this->projectExists((int)$projectid)) return false;
+		$uuid = $this->createVersion($projectid);
+		if(!$uuid) return false;
+		$this->db->prepare_query("UPDATE versions SET origin = 'web' WHERE uuid = $1 AND userpkey = $2", array($uuid, (int)$this->userpkey));
+		if($signedin > 0) $this->db->prepare_query("DELETE FROM vprojects WHERE projectid = $1 AND userpkey = $2", $owner);
+		return $uuid;
+	}
+
+	// Does this version hold the spot exactly as it is now, in every dataset it is in now?
+	private function versionHoldsSpot($uuid, $spotid){
+		$path = "/srv/app/www/versions/$uuid";
+		if(!preg_match('/^[0-9]{1,18}$/', (string)$spotid) || !is_file($path)) return false;
+		$spotid = (int)$spotid;
+		$u = (int)$this->userpkey;
+		$now = $this->getFeatureCollection("match (s:Spot) where s.id = $spotid and s.userpkey = $u optional match (s)-[:HAS_IMAGE]-(i:Image) with s, collect(i) as i RETURN s,i;");
+		if(empty($now['features'])) return true;   // no such spot: nothing to lose
+		$now = json_decode(json_encode($now['features'][0]), true);
+
+		$version = json_decode((string)@gzdecode((string)file_get_contents($path)), true);
+		$held = array();
+		foreach(($version['versiondatasets'] ?? array()) as $d){
+			foreach(($d['versionspots']['features'] ?? array()) as $f){
+				if((string)($f['properties']['id'] ?? '') === (string)$spotid && $f == $now) $held[(string)$d['id']] = true;
+			}
+		}
+		if(!$held) return false;
+		foreach(($this->neodb->get_results("match (d:Dataset {userpkey: $u})-[:HAS_SPOT]->(s:Spot) where s.id = $spotid and s.userpkey = $u return d.id as id") ?: array()) as $r){
+			if(!isset($held[(string)$r->value('id')])) return false;
+		}
+		return true;
+	}
+
 	// The spots drawn on a photo (image basemap), as features. They can sit in another dataset than the
 	// photo. $datasetids "1,2": those of the projects holding these datasets; "" = any of this user's.
 	public function getImageBasemapSpots($imageid, $datasetids = ""){

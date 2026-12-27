@@ -116,11 +116,7 @@ class ProjectDatasetsSpotsController extends MyController
 		if(!$errors){
 
 			$userpkey = $this->strabo->userpkey;
-			$pcount = $this->strabo->db->get_var_prepared("SELECT count(*) FROM vprojects WHERE userpkey=$1 AND projectid=$2", array($userpkey, $projectid));
-			if($pcount > 0){
-				$this->strabo->createVersion($projectid);
-				$this->strabo->db->prepare_query("DELETE FROM vprojects WHERE userpkey=$1 AND projectid=$2", array($userpkey, $projectid));
-			}
+			$this->strabo->createVersionBeforeWebEdit($projectid);
 
 			$datasets = $upload['project']->datasets;
 

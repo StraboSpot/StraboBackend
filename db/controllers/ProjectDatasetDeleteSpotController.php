@@ -109,11 +109,7 @@ class ProjectDatasetDeleteSpotController extends MyController
 
 			$userpkey = $this->strabo->userpkey;
 
-			$pcount = $this->strabo->db->get_var_prepared("SELECT count(*) FROM vprojects WHERE userpkey=$1 AND projectid=$2", array($userpkey, $projectid));
-			if($pcount > 0){
-				$this->strabo->createVersion($projectid);
-				$this->strabo->db->prepare_query("DELETE FROM vprojects WHERE userpkey=$1 AND projectid=$2", array($userpkey, $projectid));
-			}
+			$this->strabo->createVersionBeforeWebEdit($projectid, $spotid);
 
 			// Determine if this is a collaborative edit (user is collaborator, not owner)
 			$isCollaborativeEdit = ($context->permissionLevel === 'edit' && !$context->isOwner());
