@@ -1,0 +1,109 @@
+/* StraboField project page. Sits on top of StraboFieldDatasetDetail/css/detail.css.
+   main.css restyles every button, label and checkbox, so the controls here
+   state their own look in full. */
+
+.project-page .pp-facts { font-size: 13px; line-height: 1.4; color: #c9cbd3; font-weight: 500; }
+
+#pp-main { flex: 1 1 auto; display: flex; position: relative; min-height: 0; }
+.project-page #dataset-detail-body { min-width: 0; }
+
+#pp-panel {
+	flex: 0 0 310px;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	background: #fff;
+	color: #222;
+	border-right: 1px solid #ccc;
+	font-size: 14px;
+	font-weight: 500;
+	line-height: 1.35;
+}
+.pp-panel-head { flex: none; padding: 8px 14px; border-bottom: 1px solid #e4e4e8; }
+.pp-panel-title { display: flex; align-items: center; gap: 6px; }
+.pp-panel-title strong { font-size: 15px; font-weight: 700; color: #222; margin-right: auto; }
+.pp-note { font-size: 13px; background: #fff4d6; color: #222; border-radius: 4px; padding: 7px 10px; margin: 6px 0 4px; }
+
+#pp-panel button, #pp-open {
+	-webkit-appearance: none;
+	appearance: none;
+	box-shadow: none;
+	border: 0;
+	border-radius: 4px;
+	height: auto;
+	min-width: 0;
+	margin: 0;
+	font: inherit;
+	letter-spacing: normal;
+	text-transform: none;
+	white-space: normal;
+	cursor: pointer;
+}
+#pp-panel button:focus-visible, #pp-open:focus-visible, #pp-panel input:focus-visible {
+	outline: 2px solid #ffb300;
+	outline-offset: 2px;
+}
+#pp-panel .pp-link { background: none; color: #1a4a8a; padding: 6px 0; font-size: 13px; text-decoration: underline; text-underline-offset: 2px; }
+#pp-panel #pp-fold { display: grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; margin-right: -8px; background: none; color: #222; }
+#pp-panel #pp-fold:hover { background: #eef0f4; }
+
+#pp-list { flex: 1 1 auto; overflow-y: auto; min-height: 0; padding-bottom: 12px; }
+.pp-group { font-size: 13px; color: #5f6270; padding: 12px 14px 4px; }
+.pp-empty { font-size: 13px; color: #5f6270; padding: 7px 14px; overflow-wrap: anywhere; }
+.pp-row { display: flex; align-items: center; border-bottom: 1px solid #f0f0f3; padding-right: 12px; }
+.pp-row:hover { background: #f5f6f9; }
+.pp-row label { flex: none; display: grid; place-items: center; width: 42px; min-height: 48px; margin: 0; padding: 0; cursor: pointer; }
+.pp-row label:before { display: none !important; }
+#pp-panel .pp-row input[type="checkbox"] {
+	-webkit-appearance: auto;
+	appearance: auto;
+	position: static;
+	z-index: auto;
+	float: none;
+	opacity: 1;
+	display: block;
+	width: 17px;
+	height: 17px;
+	margin: 0;
+	accent-color: #e44c65;
+	cursor: pointer;
+}
+#pp-panel .pp-name { flex: 1 1 auto; text-align: left; background: none; color: #222; padding: 8px 0; line-height: 1.3; overflow-wrap: anywhere; }
+.pp-count { flex: none; padding-left: 8px; font-size: 13px; color: #5f6270; font-variant-numeric: tabular-nums; }
+.pp-hit { display: inline-block; margin-top: 3px; padding: 0 6px; border-radius: 3px; background: #ffb300; color: #222; font-size: 12px; font-weight: 700; }
+.pp-err { display: block; font-size: 12px; color: #b3261e; }
+.pp-row.pp-off .pp-name, .pp-row.pp-off .pp-count { opacity: 0.55; }
+#pp-panel #pp-done { display: none; margin: 10px; min-height: 46px; background: #e44c65; color: #fff; }
+
+#pp-open { display: none; position: absolute; z-index: 5; top: 8px; left: 48px; min-height: 36px; padding: 0 14px; background: rgba(39, 40, 51, 0.965); color: #fff; font-size: 14px; font-weight: 500; }
+.pp-single #pp-open { display: none !important; }
+.ds-pixel-mode #pp-open { display: none !important; }
+#pp-status {
+	position: absolute;
+	z-index: 4;
+	left: 0;
+	right: 0;
+	bottom: 24px;
+	width: max-content;
+	max-width: 90%;
+	margin: 0 auto;
+	padding: 8px 16px;
+	border-radius: 4px;
+	background: rgba(39, 40, 51, 0.965);
+	color: #fff;
+	font-size: 14px;
+	font-weight: 500;
+}
+#pp-status[hidden], .pp-note[hidden] { display: none; }
+.project-page .dataset-sidebar .pp-only { color: #1a4a8a; text-decoration: underline; border: 0; }
+
+@media (min-width: 761px) {
+	#pp-main.pp-shut #pp-panel { display: none; }
+	#pp-main.pp-shut #pp-open { display: block; }
+}
+@media (max-width: 760px) {
+	#pp-panel { display: none; position: absolute; inset: 0; z-index: 20; border: 0; }
+	#pp-main.pp-list-open #pp-panel { display: flex; }
+	#pp-panel #pp-done { display: block; }
+	#pp-open { display: block; }
+}

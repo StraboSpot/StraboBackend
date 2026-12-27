@@ -16,6 +16,7 @@
 chdir(dirname(__FILE__) . '/..');
 include("includes/mheader.php");
 require_once(__DIR__ . "/lib/DatasetCopy.php");
+require_once(__DIR__ . "/../exportjobs/lib/ExportAccess.php");
 
 // mtime cache-buster: statics ship no Cache-Control headers, so browsers
 // heuristic-cache CSS/JS and a plain reload serves stale assets after a
@@ -177,6 +178,9 @@ endif;
 			</h2>
 		</div>
 		<div class="ddh-actions">
+			<?php if (ExportAccess::canExport($db, (int)($_SESSION['userpkey'] ?? 0), $project_id, $owner_pkey)): ?>
+			<a class="ddh-whole" href="/fpl/<?= rawurlencode((string)$project_id) ?>?owner=<?= (int)$owner_pkey ?>">View whole project</a>
+			<?php endif; ?>
 			<select class="myDataSelect ddh-download" id="ddh-download-select" aria-label="Download dataset">
 				<option value="" style="display:none;">Download</option>
 				<option value="shapefile">Shapefile</option>

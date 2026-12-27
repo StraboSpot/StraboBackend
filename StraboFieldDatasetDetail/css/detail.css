@@ -51,6 +51,15 @@
 	cursor: pointer;
 	margin-bottom: 0;
 }
+#dataset-detail-header .ddh-whole {
+	color: #fff;
+	font-size: 14px;
+	padding: 5px 12px;
+	border: 1px solid rgba(255, 255, 255, 0.35);
+	border-radius: 4px;
+	white-space: nowrap;
+}
+#dataset-detail-header .ddh-whole:hover { border-color: #fff; }
 #dataset-detail-header .ddh-download option {
 	background: #fff;
 	color: #222;
