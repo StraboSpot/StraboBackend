@@ -106,6 +106,13 @@ foreach (array('geojson', 'gpkg', 'sample_list') as $t) {
 	check("two of three datasets: $t says so in its name", strpos($r->head, 'Ppdl_pub_2_datasets') !== false, $r->head);
 }
 $neodb->query("MATCH (n {userpkey: " . OWNER . "}) WHERE n.name = 'C' DETACH DELETE n");
+$neodb->query("MATCH (s:Spot {id: {$A}0, userpkey: " . OWNER . "}) SET s.json_orientation_data = '[{\"type\":\"planar_orientation\",\"id\":1,\"strike\":10,\"dip\":20}]'");
+foreach (array('kml' => '\.kmz', 'xls' => '\.xlsx', 'stereonet' => '_Stereonet.*\.txt', 'shapefile' => '_Shapefile.*\.zip', 'expandedShapefile' => '_Expanded_Shapefile.*\.zip') as $t => $end) {
+	foreach (array("$A,$B" => 'Ppdl_pub', $A => 'A_pub') as $ds => $n) {
+		$r = page("/searchdownload?type=$t$o&dsids=$ds", $stranger);
+		check("$t is named $n", preg_match("/filename=\"?{$n}_[A-Za-z_]*[0-9_]+[^\r\n]*/i", $r->head, $m) === 1 && preg_match("/$end\"?$/", trim($m[0])) === 1, $r->head . substr($r->body, 0, 100));
+	}
+}
 foreach (array('gpkg', 'sample_list') as $t) {
 	$r = page("/searchdownload?type=$t$o&projectid=" . PUB, $stranger);
 	check("$t of the project", $r->code === 200 && strpos($r->head, 'Ppdl_pub') !== false, substr($r->body, 0, 200));
