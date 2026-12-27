@@ -572,7 +572,8 @@
 		// dataset viewer; multi-dataset go through /fpl/ (the named dataset
 		// chooser, whose own links now target the same viewer).
 		if (r.project_subsystem === 'field' && r.dataset_ids && r.dataset_ids.length === 1) {
-			link.href = CFG.fieldDataset + encodeURIComponent(r.dataset_ids[0]);
+			link.href = CFG.fieldDataset + encodeURIComponent(r.dataset_ids[0]) +
+				(r.project_userpkey ? '&owner=' + encodeURIComponent(r.project_userpkey) : '');
 		} else {
 			link.href = (CFG.landing[r.project_subsystem] || CFG.landing.field) +
 				encodeURIComponent(r.project_id);

@@ -811,7 +811,8 @@
 	 *  (field single-dataset deep-links to the dataset viewer). */
 	function projectHref(hit) {
 		if (hit.project_subsystem === 'field' && hit.dataset_ids && hit.dataset_ids.length === 1) {
-			return CFG.fieldDataset + encodeURIComponent(hit.dataset_ids[0]);
+			return CFG.fieldDataset + encodeURIComponent(hit.dataset_ids[0]) +
+				(hit.project_userpkey ? '&owner=' + encodeURIComponent(hit.project_userpkey) : '');
 		}
 		return (CFG.landing[hit.project_subsystem] || CFG.landing.field) +
 			encodeURIComponent(hit.project_id);

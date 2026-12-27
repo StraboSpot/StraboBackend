@@ -15,6 +15,7 @@
 
 chdir(dirname(__FILE__) . '/..');
 include("includes/mheader.php");
+require_once(__DIR__ . "/lib/DatasetCopy.php");
 
 // mtime cache-buster: statics ship no Cache-Control headers, so browsers
 // heuristic-cache CSS/JS and a plain reload serves stale assets after a
@@ -30,6 +31,9 @@ $dataset_id = isset($_GET['dataset_id']) ? (int)$_GET['dataset_id'] : 0;
 // what makes the value safe to hand to the lookups below.
 $sample_id  = isset($_GET['sample_id']) ? trim((string)$_GET['sample_id']) : '';
 if(!preg_match('/^[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}$/', $sample_id)) $sample_id = '';
+
+// ?owner= names whose copy of the dataset is meant (DatasetCopy).
+$wanted_owner = (isset($_GET['owner']) && ctype_digit((string)$_GET['owner'])) ? (int)$_GET['owner'] : 0;
 
 $error_message = null;
 $owner_pkey = null;
@@ -63,7 +67,7 @@ if(!$dataset_id && $sample_id !== ''){
 		$link_upk  = (int)$link->reference_userpkey;
 		$sample_rows = $neodb->get_results("
 			MATCH (d:Dataset)-[:HAS_SPOT]->(s:Spot {id:$link_spot, userpkey:$link_upk})
-			RETURN d.id AS dataset_id, s.id AS spot_id
+			RETURN d.id AS dataset_id, s.id AS spot_id, d.userpkey AS owner_pkey
 			LIMIT 1
 		");
 	}
@@ -73,7 +77,7 @@ if(!$dataset_id && $sample_id !== ''){
 		$sample_rows = $neodb->get_results("
 			MATCH (d:Dataset)-[:HAS_SPOT]->(s:Spot)-[:HAS_SAMPLE]->(smp:Sample)
 			WHERE smp.id = $sample_id
-			RETURN d.id AS dataset_id, s.id AS spot_id
+			RETURN d.id AS dataset_id, s.id AS spot_id, d.userpkey AS owner_pkey
 			LIMIT 1
 		");
 	}
@@ -82,6 +86,7 @@ if(!$dataset_id && $sample_id !== ''){
 	}else{
 		$dataset_id        = (int)$sample_rows[0]->value('dataset_id');
 		$highlight_spot_id = $sample_rows[0]->value('spot_id');
+		$wanted_owner      = (int)$sample_rows[0]->value('owner_pkey');
 	}
 }
 
@@ -98,7 +103,7 @@ if(!$dataset_id && !$error_message && $sample_id === '' && isset($_GET['spot_id'
 		$spot_rows = $neodb->get_results("
 			MATCH (p:Project)-[:HAS_DATASET]->(d:Dataset)-[:HAS_SPOT]->(s:Spot)
 			WHERE s.id = $only_spot_id
-			RETURN d.id AS dataset_id, s.id AS spot_id,
+			RETURN d.id AS dataset_id, s.id AS spot_id, d.userpkey AS owner_pkey,
 			       CASE WHEN exists(s.rockd_checkin_id) THEN 1 ELSE 0 END AS checked_in,
 			       coalesce(s.modified_timestamp, 0) AS modified
 			ORDER BY checked_in DESC, modified DESC
@@ -110,6 +115,7 @@ if(!$dataset_id && !$error_message && $sample_id === '' && isset($_GET['spot_id'
 	}else{
 		$dataset_id        = (int)$spot_rows[0]->value('dataset_id');
 		$highlight_spot_id = $spot_rows[0]->value('spot_id');
+		$wanted_owner      = (int)$spot_rows[0]->value('owner_pkey');
 	}
 }
 
@@ -125,27 +131,17 @@ if($error_message){
 }elseif(!$dataset_id){
 	$error_message = 'No dataset id provided. Use ?dataset_id=XXXXXXXX, ?spot_id=XXXXXXXX or ?sample_id=XXXXXXXX.';
 }else{
-	$records = $neodb->get_results("
-		MATCH (p:Project)-[:HAS_DATASET]->(d:Dataset)
-		WHERE d.id = $dataset_id
-		RETURN p.userpkey AS owner_pkey,
-		       p.id AS project_id,
-		       coalesce(p.desc_project_name, p.name, '') AS project_name,
-		       coalesce(d.name, '') AS dataset_name,
-		       p.public AS is_public
-		LIMIT 1
-	");
+	// One id can exist under several accounts: show exactly one copy.
+	$copy = DatasetCopy::find($neodb, $dataset_id, $wanted_owner, (int)($_SESSION['userpkey'] ?? 0));
 
-	if(!$records || empty($records)){
+	if(!$copy){
 		$error_message = 'Dataset not found.';
 	}else{
-		$row = $records[0];
-		$owner_pkey   = (int)$row->value('owner_pkey');
-		$project_id   = $row->value('project_id');
-		$project_name = (string)$row->value('project_name');
-		$dataset_name = (string)$row->value('dataset_name');
-		$public_val   = $row->value('is_public');
-		$is_public    = ($public_val === true || $public_val === 1 || $public_val === '1' || $public_val === 'true');
+		$owner_pkey   = $copy['owner_pkey'];
+		$project_id   = $copy['project_id'];
+		$project_name = $copy['project_name'];
+		$dataset_name = $copy['dataset_name'];
+		$is_public    = $copy['is_public'];
 	}
 }
 

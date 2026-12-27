@@ -41,6 +41,7 @@ include 'db/strabospotclass.php';
 include_once 'includes/geophp/geoPHP.inc';
 include_once 'includes/UUID.php';
 include_once 'includes/fieldvocab/FieldVocab.php';
+require_once __DIR__ . '/../lib/DatasetCopy.php';
 
 $geoPHP = new geoPHP;
 
@@ -52,39 +53,37 @@ if (!$dataset_id) {
 	exit;
 }
 
-// Resolve dataset → project → owner. Used as the $userpkey for StraboSpot
+// One id can exist under several accounts: serve exactly one copy, the one the
+// page resolved (?owner=). Its owner is the $userpkey for the StraboSpot
 // helpers (which otherwise default to 99999 for anonymous).
-// json_tags rides along because tags (incl. geologic units / rock type)
-// live ONLY in this project-level blob — Spot nodes carry no tag data and
-// the IS_TAGGED edges are dead (writer disabled 2025-07-08). The 1MB
-// substring bound matches the search extractors (worst prod blob ~200KB).
-$meta_rows = $neodb->get_results("
-	MATCH (p:Project)-[:HAS_DATASET]->(d:Dataset)
-	WHERE d.id = $dataset_id
-	RETURN p.userpkey AS owner_pkey,
-	       p.id AS project_id,
-	       coalesce(p.desc_project_name, p.name, '') AS project_name,
-	       coalesce(d.name, '') AS dataset_name,
-	       p.public AS is_public,
-	       substring(toString(p.json_tags), 0, 1000000) AS json_tags
-	LIMIT 1
-");
+$wanted_owner = (isset($_GET['owner']) && ctype_digit((string)$_GET['owner'])) ? (int)$_GET['owner'] : 0;
+$copy = DatasetCopy::find($neodb, $dataset_id, $wanted_owner);
 
-if (!$meta_rows || empty($meta_rows)) {
+if (!$copy) {
 	http_response_code(404);
 	echo json_encode(['error' => 'Dataset not found']);
 	exit;
 }
 
-$meta_row    = $meta_rows[0];
-$owner_pkey  = (int)$meta_row->value('owner_pkey');
-$project_id  = $meta_row->value('project_id');
-$project_name = (string)$meta_row->value('project_name');
-$dataset_name = (string)$meta_row->value('dataset_name');
-$public_val  = $meta_row->value('is_public');
-$is_public   = ($public_val === true || $public_val === 1 || $public_val === '1' || $public_val === 'true');
+$owner_pkey   = $copy['owner_pkey'];
+$project_id   = $copy['project_id'];
+$project_name = $copy['project_name'];
+$dataset_name = $copy['dataset_name'];
+$is_public    = $copy['is_public'];
 
-$tag_map = spotTagMapFromJsonTags($meta_row->value('json_tags'));
+// Tags (incl. geologic units / rock type) live ONLY in the project-level
+// json_tags blob: Spot nodes carry no tag data and the IS_TAGGED edges are
+// dead (writer disabled 2025-07-08). The 1MB substring bound matches the
+// search extractors (worst prod blob ~200KB).
+$project_node = $copy['project_node'];
+$tag_rows = $neodb->get_results("
+	MATCH (p:Project)
+	WHERE id(p) = $project_node
+	RETURN substring(toString(p.json_tags), 0, 1000000) AS json_tags
+	LIMIT 1
+");
+
+$tag_map = spotTagMapFromJsonTags($tag_rows ? $tag_rows[0]->value('json_tags') : null);
 
 $strabo = new StraboSpot($neodb, $owner_pkey, $db);
 $strabo->setuuid(new UUID());
@@ -93,7 +92,7 @@ $strabo->setuuid(new UUID());
 // loading a single dataset worth of spots, which is bounded.
 $spot_rows = $neodb->get_results("
 	MATCH (d:Dataset)-[:HAS_SPOT]->(s:Spot)
-	WHERE d.id = $dataset_id
+	WHERE d.id = $dataset_id AND d.userpkey = $owner_pkey AND s.userpkey = $owner_pkey
 	OPTIONAL MATCH (s)-[:HAS_IMAGE]->(i:Image)
 	RETURN s, collect(i) AS images
 ");
