@@ -145,8 +145,8 @@ foreach (array('strat_section', 'strat_section_csv') as $p) {
 echo "Image basemaps\n";
 $img = PUB . '90'; $pimg = PRIV . '90';
 $r = page("/image_basemaps?dataset_ids=$A,$B$w", $stranger);
-check('listed for the project, once', substr_count($r->body, "download_basemap?i=$img") === 1 && strpos($r->body, 'ppdl_pub_0.jpg') !== false);
-check('nothing of a private project', strpos(page("/image_basemaps?dataset_ids=$PA$w", $stranger)->body, 'ppdl_priv') === false);
+check('listed for the project, once', substr_count($r->body, "download_basemap?i=$img") === 1);
+check('nothing of a private project', strpos(page("/image_basemaps?dataset_ids=$PA$w", $stranger)->body, 'download_basemap?') === false);
 foreach (array('image_basemap', 'download_basemap', 'basemap_image') as $p) {
 	check("$p opens", page("/$p?i=$img&dataset_id=$A$w", $stranger)->code === 200);
 	check('  not the private one through the public dataset', page("/$p?i=$pimg&dataset_id=$A$w", $stranger)->code === 404);
@@ -154,6 +154,40 @@ foreach (array('image_basemap', 'download_basemap', 'basemap_image') as $p) {
 }
 $r = page("/zip_basemaps?dataset_ids=$A,$B$w", $stranger);
 check('download all is a zip', substr($r->body, 0, 2) === 'PK', substr($r->body, 0, 100));
+
+echo "Spots drawn on the image basemaps\n";
+// The photos are black, 200 x 100. Is something drawn near a place (counted from the bottom left, as spots are)?
+$drawn = function ($jpeg, $x, $y, $r = 5) {
+	$im = @imagecreatefromstring($jpeg); if (!$im) return null;
+	for ($i = max(0, $x - $r); $i <= min(199, $x + $r); $i++) for ($j = max(0, 100 - $y - $r); $j <= min(99, 100 - $y + $r); $j++) {
+		$c = imagecolorsforindex($im, imagecolorat($im, $i, $j)); if ($c['red'] + $c['green'] + $c['blue'] > 60) return true;
+	}
+	return false;
+};
+$put = function ($did, $u, $n, $wkt, $image, $more = '') use ($neodb) {
+	$neodb->query("MATCH (d:Dataset {id: $did, userpkey: $u}) CREATE (d)-[:HAS_SPOT]->(:Spot {id: " . PUB . "77$n, userpkey: $u, name: '', image_basemap: $image, geometrytype: '" . strtok($wkt, ' ') . "', wkt: '$wkt', origwkt: '$wkt'$more})");
+};
+$get = function ($d) use (&$img, $w, $stranger) { return page("/download_basemap?i=$img&dataset_id=$d$w", $stranger)->body; };
+check('the spot on the photo is drawn, the rest is left alone', $drawn($get($A), 50, 50) === true && $drawn($get($A), 150, 80) === false);
+$put($B, OWNER, 1, 'POINT (150 80)', $img);
+check('so is a spot of another dataset of the project', $drawn($get($A), 150, 80) === true);
+check('  and through that dataset', $drawn($get($B), 150, 80) === true && $drawn($get($B), 50, 50) === true);
+$put($A, COPIER, 2, 'POINT (150 20)', $img);
+check('not one of another account\'s copy', $drawn($get($A), 150, 20) === false);
+$put($PA, OWNER, 3, 'POINT (100 20)', $img);
+check('not one of another project of the owner', $drawn($get($A), 100, 20) === false);
+$put($B, OWNER, 4, 'MULTILINESTRING ((10 10, 40 10), (170 50, 190 50))', $img);
+$put($B, OWNER, 5, 'POLYGON ((100 60, 120 60, 120 80, 100 80, 100 60))', $img);
+$j = $get($A);
+check('both parts of a line', $drawn($j, 25, 10, 2) === true && $drawn($j, 180, 50, 2) === true);
+check('an area, filled', $drawn($j, 110, 72, 2) === true);
+$t = page("/basemap_thumbnail?i=$img&dataset_id=$A$w", $stranger);
+check('the list shows it drawn', $drawn($t->body, 150, 80) === true && strpos(page("/image_basemaps?dataset_ids=$A,$B$w", $stranger)->body, "/basemap_thumbnail?i=$img") !== false);
+check('  not the private one through the public dataset', page("/basemap_thumbnail?i=$pimg&dataset_id=$A$w", $stranger)->code === 404);
+$zf = tempnam('/tmp', 'pp'); $files[] = $zf; file_put_contents($zf, page("/zip_basemaps?dataset_ids=$A$w", $stranger)->body);
+$z = new ZipArchive();
+check('Download All has them drawn', $z->open($zf) === true && $drawn($z->getFromName("$img.jpg"), 150, 80) === true);
+$neodb->query("MATCH (s:Spot) WHERE s.id IN [" . implode(',', array_map(function ($n) { return PUB . "77$n"; }, range(1, 5))) . "] DETACH DELETE s");
 
 echo "Photos in the background\n";
 $recipe = array('scope' => array('projects' => array(array('id' => PUB, 'owner' => OWNER)), 'datasets' => array()), 'formats' => array('images'), 'layout' => 'split_dataset');

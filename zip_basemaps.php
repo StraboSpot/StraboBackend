@@ -30,8 +30,8 @@ exec("mkdir /srv/app/www/ziptemp/$zipfolder");
 exec("mkdir /srv/app/www/ziptemp/$zipfolder/$zipfolder");
 
 foreach($image_basemaps as $ib){
-	$base = new straboBasemapClass($strabo, $ib);
-	$base->saveImage($_SERVER['DOCUMENT_ROOT']."/ziptemp/$zipfolder/$zipfolder/$ib.jpg");
+	$base = new straboBasemapClass($strabo, $ib, $files->ids);
+	if($base->ok()) $base->saveImage($_SERVER['DOCUMENT_ROOT']."/ziptemp/$zipfolder/$zipfolder/$ib.jpg");
 }
 
 $zipfile = $_SERVER['DOCUMENT_ROOT']."/ziptemp/$zipfolder/$zipfolder.zip";

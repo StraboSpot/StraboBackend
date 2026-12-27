@@ -1,7 +1,10 @@
 <?php
 /**
  * File: basemapClass.php
- * Description: straboBasemapClass class
+ * Description: straboBasemapClass: a photo with the spots drawn on it (image
+ *              basemap), as a JPEG. Symbols and colors follow the map viewer
+ *              (StraboFieldDatasetDetail/js/symbology.js and spots.js). Marks
+ *              are sized to the photo, with a light edge for dark rock.
  *
  * @package    StraboSpot Web Site
  * @author     Jason Ash <jasonash@ku.edu>
@@ -13,508 +16,349 @@
 
 class straboBasemapClass
 {
+	private $strabo;
+	private $image_id;
+	private $datasetids;
+	private $maxside;
+	private $font;
+	private $symbology;
+	private $baseimage = null;
+	private $basewidth;
+	private $baseheight;
+	private $sizeratio;      // photo pixels per pixel of the size the app reported: spots are in the latter
+	private $unit;           // 1 on a photo of 1200 pixels: every mark is sized in this
+	private $symbols = array();
+	private $black;
+	private $white;
 
-	 public function __construct($strabo, $image_id){
+	/**
+	 * $strabo reads as the photo's owner.
+	 * $datasetids "1,2": spots of the projects holding these datasets; '' = any of the owner's.
+	 * $maxside: shrink the photo to this many pixels first (0 = leave it).
+	 */
+	public function __construct($strabo, $image_id, $datasetids = '', $maxside = 0){
 
 		$this->font = $_SERVER['DOCUMENT_ROOT']."/includes/symbology/avenirlight.ttf";
+		$this->symbology = $_SERVER['DOCUMENT_ROOT']."/includes/symbology/";
 
 		$this->strabo = $strabo;
-		$this->image_id=$image_id;
+		$this->image_id = (int)$image_id;
+		$this->datasetids = $datasetids;
+		$this->maxside = (int)$maxside;
 
 		$this->buildImage();
 
-	 }
-
-	 public function buildImage(){
-
-		 $imageinfo = $this->strabo->getImageInfo($this->image_id);
-
-		 $filename = $imageinfo->filename;
-		 $reportedwidth = $imageinfo->width;
-		 $reportedheight = $imageinfo->height;
-
-		 $this->baseimage = imagecreatefromjpeg($_SERVER['DOCUMENT_ROOT']."/dbimages/$filename");
-		 $this->basewidth = imagesx($this->baseimage);
-		 $this->baseheight = imagesy($this->baseimage);
-
-		 $this->sizeratio = $this->basewidth / $reportedwidth;
-
-		 //Create color for font
-		 $this->black = imagecolorallocate($this->baseimage, 0, 0, 0);
-
-		imageinterlace($this->baseimage, true);
-		imagealphablending($this->baseimage, true);
-
-		 $features = $this->strabo->getDatasetWithImage($this->image_id);
-		 $features = $features['features'];
-
-		 foreach($features as $f){
-			 if($f['properties']['image_basemap'] == $this->image_id) $this->drawFeature($f);
-		 }
-
-	 }
-
-	 public function drawFeature($f){
-
-		if(strtolower($f['geometry']->type) == "point" || strtolower($f['geometry']->type) == "multipoint"){
-			$this->drawPoint($f);
-		}
-		if(strtolower($f['geometry']->type) == "linestring" || strtolower($f['geometry']->type) == "multilinestring"){
-			$this->drawLine($f);
-		}
-		if(strtolower($f['geometry']->type) == "polygon" || strtolower($f['geometry']->type) == "multipolygon"){
-			$this->drawPolygon($f);
-		}
-
-	 }
-
-	 public function drawPointLabel($f, $o, $multilabeloffset){
-
-		if($o->strike != ""){
-			$rot = $o->strike;
-		}elseif($o->dip_direction != ""){
-			$rot = ($o->dip_direction - 90) % 360;
-		}elseif($o->trend != ""){
-			$rot = $o->trend;
-		}else{
-			$rot = 0;
-		}
-
-		if(($rot >= 60 && $rot <= 120) || ($rot >= 240 || $rot <= 300)){
-			$offset = array(70,-15);
-		}else{
-			$offset = array(20,-15);
-		}
-
-		if($o == null){
-			$label = $f['properties']['name'];
-		}else{
-			if($o->plunge != ""){
-				$label = $o->plunge;
-			}elseif($o->dip != ""){
-				$label = $o->dip;
-			}else{
-				$label = $f['properties']['name'];
-			}
-
-		}
-
-		//Determine width of label and figure out if it will go off of right side of image. If so, move to left
-		$b = imagettfbbox(20, 0, $this->font, $label);
-		$labelwidth = abs($b[0] - $b[4]);
-
-		$pointx = $f['geometry']->coordinates[0] + $offset[0] + $multilabeloffset;
-
-		if( (($pointx * $this->sizeratio) + $labelwidth) > $this->basewidth ) $pointx = $f['geometry']->coordinates[0] - $offset[0] - $multilabeloffset - $labelwidth;
-
-		$pointy = $f['geometry']->coordinates[1] + $offset[1];
-
-		imagettftext($this->baseimage, 20, 0, ($pointx * $this->sizeratio) - ($height / 2), $this->baseheight - ($pointy * $this->sizeratio) - ($width / 2), $this->black, $this->font, $label);
-
-	 }
-
-	 public function drawPoint($f){
-
-		 if($f['properties']['orientation_data'] == ""){
-
-			//point imge
-			$featureImage = imagecreatefrompng($_SERVER['DOCUMENT_ROOT']."/includes/symbology/point.png");
-			$featureImage = imagescale( $featureImage, 100, 100 );
-
-			$pointx = $f['geometry']->coordinates[0];
-			$pointy = $f['geometry']->coordinates[1];
-
-			// Preserve transparency
-			imagesavealpha($featureImage , true);
-			$pngTransparency = imagecolorallocatealpha($featureImage , 0, 0, 0, 127);
-			imagefill($featureImage , 0, 0, $pngTransparency);
-
-			$width  = imagesx($featureImage); $height = imagesy($featureImage); //echo $width . " x " . $height;exit();
-			imagecopy($this->baseimage, $featureImage, ($pointx * $this->sizeratio) - ($height / 2), $this->baseheight - ($pointy * $this->sizeratio) - ($width / 2), 0, 0, $width, $height);
-
-			$this->drawPointLabel($f, null, 0);
-
-		 }else{
-
-			$pointx = $f['geometry']->coordinates[0];
-			$pointy = $f['geometry']->coordinates[1];
-
-			$multilabeloffset = 0;
-
-			foreach($f['properties']['orientation_data'] as $o){
-
-				//determine which image to pull
-				if($o->dip != ""){
-					$symbolorientation = $o->dip;
-				}elseif($o->plunge != ""){
-					$symbolorientation = $o->plunge;
-				}else{
-					$symbolorientation = 0;
-				}
-
-				$featuretype = $o->feature_type;
-
-				if($o->facing == "overturned" && $featuretype == "bedding"){
-					$featurefile = $_SERVER['DOCUMENT_ROOT']."/includes/symbology/bedding_overturned.png";
-				}elseif($symbolorientation == 0 && ($featuretype == "bedding" || $featuretype == "foliation") ){
-					$featurefile = $_SERVER['DOCUMENT_ROOT']."/includes/symbology/".$featuretype."_horizontal.png";
-				}elseif($symbolorientation > 0 && $symbolorientation < 90 && ($featuretype == "bedding" || $featuretype == "contact" || $featuretype == "foliation" || $featuretype == "shear_zone")){
-					$featurefile = $_SERVER['DOCUMENT_ROOT']."/includes/symbology/".$featuretype."_inclined.png";
-				}elseif($symbolorientation == 90 && ($featuretype == "bedding" || $featuretype == "contact" || $featuretype == "foliation" || $featuretype == "shear_zone")){
-					$featurefile = $_SERVER['DOCUMENT_ROOT']."/includes/symbology/".$featuretype."_vertical.png";
-				}elseif($featuretype == "fault" || $featuretype == "fracture" || $featuretype == "vein"){
-					$featurefile = $_SERVER['DOCUMENT_ROOT']."/includes/symbology/".$featuretype.".png";
-				}else{
-					$featurefile = $_SERVER['DOCUMENT_ROOT']."/includes/symbology/point.png";
-				}
-
-				$featureImage = imagecreatefrompng($featurefile);
-				$featureImage = imagescale( $featureImage, 100, 100 );
-
-				// Preserve transparency
-				imagesavealpha($featureImage , true);
-				$pngTransparency = imagecolorallocatealpha($featureImage , 0, 0, 0, 127);
-				imagefill($featureImage , 0, 0, $pngTransparency);
-
-				// Rotate the canvas including the required transparent "color"
-				
-				if($o->strike != ""){
-					$rot = $o->strike * -1;
-				}elseif($o->dip_direction != ""){
-					$rot = ($o->dip_direction - 90) % 360;
-				}elseif($o->trend != ""){
-					$rot = $o->trend * -1;
-				}else{
-					$rot = 0;
-				}
-
-				$featureImage = imagerotate($featureImage, $rot, $pngTransparency);
-
-				$width  = imagesx($featureImage); $height = imagesy($featureImage); //echo $width . " x " . $height;exit();
-				imagecopy($this->baseimage, $featureImage, ($pointx * $this->sizeratio) - ($height / 2), $this->baseheight - ($pointy * $this->sizeratio) - ($width / 2), 0, 0, $width, $height);
-
-				//Now add label
-				$this->drawPointLabel($f, $o, $multilabeloffset);
-				$multilabeloffset = $multilabeloffset + 70;
-
-			}
-
-		 }
-
-	 }
-
-	 public function drawLine($f){
-
-		$linecolor = imagecolorallocate($this->baseimage, 102, 51, 0);
-		$width = 2;
-		$pattern = "111";
-
-		if($f['properties']['trace'] != ""){
-			$trace = $f['properties']['trace'];
-			if($trace->trace_type == "geologic_struc"){
-				$linecolor = imagecolorallocate($this->baseimage, 255, 0, 0);
-				if($trace->geologic_structure_type=="" || $trace->geologic_structure_type=="" ){
-					$width = 4;
-				}
-			}elseif($trace->trace_type == "contact"){
-				$linecolor = imagecolorallocate($this->baseimage, 0, 0, 0);
-				if($trace->contact_type == "intrusive" && $trace->intrusive_contact_type == "dike"){
-					$width = 4;
-				}
-			}elseif($trace->trace_type == "geomorphic_fea"){
-				$linecolor = imagecolorallocate($this->baseimage, 0, 0, 255);
-				$width = 4;
-			}elseif($trace->trace_type == "anthropenic_fe"){
-				$linecolor = imagecolorallocate($this->baseimage, 128, 0, 128);
-				$width = 4;
-			}
-
-			$pattern = "1110000000000";
-			if($trace->trace_quality == "approximate" || $trace->trace_quality == "approximate(?)" ){
-				$pattern = "11111110000000000";
-			}elseif($trace->trace_quality == "other"){
-				$pattern = "110000000000111111110000000000";
-			}
-		}
-
-		$coords = $f['geometry']->coordinates;
-		for($x = 0; $x < count($coords) - 1; $x++){
-			$start = $coords[$x];
-			$end = $coords[$x+1];
-			$this->imagepatternedline($this->baseimage, $start[0] * $this->sizeratio, $this->baseheight - ($start[1] * $this->sizeratio), $end[0] * $this->sizeratio, $this->baseheight - ($end[1] * $this->sizeratio), $linecolor, $width, $pattern);
-		}
-
-		$label = $f['properties']['name'];
-
-		//Draw Label
-		$minx = 999999;
-		$maxx = -999999;
-		$miny = 999999;
-		$maxy = -999999;
-		foreach($f['geometry']->coordinates as $c){
-			if($c[0] < $minx) $minx = $c[0];
-			if($c[0] > $maxx) $maxx = $c[0];
-			if($c[1] < $miny) $miny = $c[1];
-			if($c[1] > $maxy) $maxy = $c[1];
-		}
-
-		$xlabelcenter = $minx + (($maxx - $minx) / 2);
-		$ylabelcenter = $miny + (($maxy - $miny) / 2);
-
-		$b = imagettfbbox(20, 0, $this->font, $label);
-		$widthdiff = abs($b[0] - $b[4]) / 2;
-		$heightdiff = abs($b[1] - $b[5]) / 2;
-
-		imagettftext($this->baseimage, 20, 0, ($xlabelcenter * $this->sizeratio) - $widthdiff, $this->baseheight - ($ylabelcenter * $this->sizeratio) + $heightdiff, $this->black, $this->font, $label);
-
-	 }
-
-	 public function drawPolygon($f){
-		//figure out color and draw polygon and label
-
-		$label = $f['properties']['name'];
-
-		$linecolor = imagecolorallocatealpha($this->baseimage, 0, 0, 0, 0);
-
-		if($f['properties']['surface_feature']->surface_feature == "rock_unit"){
-			$fillcolor = imagecolorallocatealpha($this->baseimage, 0, 255, 255, 85);
-			$testfill = "0, 255, 255";
-		}elseif($f['properties']['surface_feature']->surface_feature == "contiguous_outcrop"){
-			$fillcolor = imagecolorallocatealpha($this->baseimage, 240, 128, 128, 85);
-			$testfill = "240, 128, 128";
-		}elseif($f['properties']['surface_feature']->surface_feature == "geologic_structure"){
-			$fillcolor = imagecolorallocatealpha($this->baseimage, 0, 255, 255, 85);
-			$testfill = "0, 255, 255";
-		}elseif($f['properties']['surface_feature']->surface_feature == "geomorphic_feature"){
-			$fillcolor = imagecolorallocatealpha($this->baseimage, 0, 128, 0, 85);
-			$testfill = "0, 128, 0";
-		}elseif($f['properties']['surface_feature']->surface_feature == "anthropogenic_feature"){
-			$fillcolor = imagecolorallocatealpha($this->baseimage, 128, 0, 128, 85);
-			$testfill = "128, 0, 128";
-		}elseif($f['properties']['surface_feature']->surface_feature == "extent_of_mapping"){
-			$fillcolor = imagecolorallocatealpha($this->baseimage, 128, 0, 128, 85);
-			$testfill = "128, 0, 128";
-		}elseif($f['properties']['surface_feature']->surface_feature == "extent_of_biological_marker"){
-			$fillcolor = imagecolorallocatealpha($this->baseimage, 0, 128, 0, 85);
-			$testfill = "0, 128, 0";
-		}elseif($f['properties']['surface_feature']->surface_feature == "subjected_to_similar_process"){
-			$fillcolor = imagecolorallocatealpha($this->baseimage, 255, 165, 0, 85);
-			$testfill = "255, 165, 0";
-		}elseif($f['properties']['surface_feature']->surface_feature == "gradients"){
-			$fillcolor = imagecolorallocatealpha($this->baseimage, 255, 165, 0, 85);
-			$testfill = "255, 165, 0";
-		}else{
-			$fillcolor = imagecolorallocatealpha($this->baseimage, 0, 0, 255, 85);
-			$testfill = "0, 0, 255";
-		}
-
-		$polycoords = array();
-		//
-		for($x = 0; $x < count($f['geometry']->coordinates[0])-1; $x ++){
-
-			$c = $f['geometry']->coordinates[0][$x];
-
-			$polycoords[] = $c[0] * $this->sizeratio;
-			$polycoords[] = $this->baseheight - ($c[1] * $this->sizeratio);
-		}
-
-		imagefilledpolygon($this->baseimage, $polycoords, count($polycoords)/2, $fillcolor);
-		imagepolygon($this->baseimage, $polycoords, count($polycoords)/2, $linecolor);
-
-		//OK, now draw label at center of polygon
-		$minx = 999999;
-		$maxx = -999999;
-		$miny = 999999;
-		$maxy = -999999;
-		foreach($f['geometry']->coordinates[0] as $c){
-			if($c[0] < $minx) $minx = $c[0];
-			if($c[0] > $maxx) $maxx = $c[0];
-			if($c[1] < $miny) $miny = $c[1];
-			if($c[1] > $maxy) $maxy = $c[1];
-		}
-
-		$xlabelcenter = $minx + (($maxx - $minx) / 2);
-		$ylabelcenter = $miny + (($maxy - $miny) / 2);
-
-		$b = imagettfbbox(20, 0, $this->font, $label);
-		$widthdiff = abs($b[0] - $b[4]) / 2;
-		$heightdiff = abs($b[1] - $b[5]) / 2;
-
-		imagettftext($this->baseimage, 20, 0, ($xlabelcenter * $this->sizeratio) - $widthdiff, $this->baseheight - ($ylabelcenter * $this->sizeratio) + $heightdiff, $this->black, $this->font, $label);
-
-	 }
-
-	 public function testOverlay(){
-		 $featureImage = imagecreatefrompng($_SERVER['DOCUMENT_ROOT']."/includes/symbology/bedding_inclined.png");
-
-		$pointx = 1646.65;
-		$pointy = 1390.99;
-
-		// Preserve transparency
-		imagesavealpha($featureImage , true);
-		$pngTransparency = imagecolorallocatealpha($featureImage , 0, 0, 0, 127);
-		imagefill($featureImage , 0, 0, $pngTransparency);
-
-		// Rotate the canvas including the required transparent "color"
-		$featureImage = imagerotate($featureImage, 62+90, $pngTransparency);
-
-		$width  = imagesx($featureImage); $height = imagesy($featureImage); //echo $width . " x " . $height;exit();
-
-		 imagecopy($this->baseimage, $featureImage, ($pointx * $this->sizeratio) - ($height / 2), $this->baseheight - ($pointy * $this->sizeratio) - ($width / 2), 0, 0, $width, $height);
-	 }
-
-	public function dumpVar($var){
-		echo "<pre>";
-		print_r($var);
-		echo "</pre>";
 	}
 
-	public function makeThumbnail(){
-		$this->baseimage = imagescale($this->baseimage, 250);
+	/** false = the photo is missing or cannot be read; nothing to send. */
+	public function ok(){
+		return $this->baseimage !== null;
+	}
+
+	private function buildImage(){
+
+		$imageinfo = $this->strabo->getImageInfo($this->image_id);
+		$path = $_SERVER['DOCUMENT_ROOT']."/dbimages/".basename((string)$imageinfo->filename);
+		if((string)$imageinfo->filename === '' || !is_file($path)) return;
+
+		$image = @imagecreatefromstring((string)file_get_contents($path));
+		if(!$image) return;
+
+		$reportedwidth = (float)$imageinfo->width;
+		$reportedheight = (float)$imageinfo->height;
+
+		// A photo stored lying down with a "turn me" note: the app drew on it upright.
+		if($reportedwidth > 0 && $reportedheight > 0 && ($reportedwidth > $reportedheight) !== (imagesx($image) > imagesy($image)) && function_exists('exif_read_data')){
+			$exif = @exif_read_data($path);
+			$turn = array(6 => -90, 8 => 90)[$exif['Orientation'] ?? 0] ?? 0;
+			if($turn) $image = imagerotate($image, $turn, 0);
+		}
+
+		$longest = max(imagesx($image), imagesy($image));
+		if($this->maxside > 0 && $longest > $this->maxside){
+			$image = imagescale($image, max(1, (int)round(imagesx($image) * $this->maxside / $longest)));
+		}
+		imagepalettetotruecolor($image);
+
+		$this->baseimage = $image;
+		$this->basewidth = imagesx($image);
+		$this->baseheight = imagesy($image);
+		$this->sizeratio = $reportedwidth > 0 ? $this->basewidth / $reportedwidth : 1;
+		$this->unit = max($this->basewidth, $this->baseheight) / 1200;
+
+		$this->black = imagecolorallocate($image, 0, 0, 0);
+		$this->white = imagecolorallocate($image, 255, 255, 255);
+
+		imageinterlace($image, true);
+		imagealphablending($image, true);
+
+		// Areas at the bottom, then lines, then points.
+		$layers = array('polygon' => array(), 'linestring' => array(), 'point' => array());
+		foreach($this->strabo->getImageBasemapSpots($this->image_id, $this->datasetids) as $f){
+			foreach($this->parts($f['geometry'] ?? null) as $part) $layers[$part[0]][] = array($f, $part[1]);
+		}
+		foreach($layers['polygon'] as $p) $this->drawPolygon($p[0], $p[1]);
+		foreach($layers['linestring'] as $p) $this->drawLine($p[0], $p[1]);
+		foreach($layers['point'] as $p) $this->drawPoint($p[0], $p[1]);
+
+	}
+
+	/** A geometry as simple shapes: array of (kind, coordinates). Multi shapes are taken apart. */
+	private function parts($g){
+
+		if(is_array($g)) $g = json_decode(json_encode($g));
+		if(!is_object($g)) return array();
+		$type = strtolower((string)($g->type ?? ''));
+		$out = array();
+
+		if($type == 'geometrycollection'){
+			foreach(($g->geometries ?? array()) as $one) $out = array_merge($out, $this->parts($one));
+			return $out;
+		}
+
+		$coords = json_decode(json_encode($g->coordinates ?? null), true);
+		if(!is_array($coords) || !$coords) return array();
+		if(strpos($type, 'multi') === 0){ $type = substr($type, 5); } else { $coords = array($coords); }
+
+		foreach($coords as $c){
+			$first = $type == 'polygon' ? ($c[0][0] ?? null) : ($type == 'linestring' ? ($c[0] ?? null) : $c);
+			if(in_array($type, array('polygon', 'linestring', 'point'), true) && is_array($first) && count($first) > 1) $out[] = array($type, $c);
+		}
+		return $out;
+
+	}
+
+	/** Spots count upward from the bottom left, the photo downward from the top left. */
+	private function xy($c){
+		return array($c[0] * $this->sizeratio, $this->baseheight - ($c[1] * $this->sizeratio));
+	}
+
+	/** Text with a light edge, its middle left at x, y. Kept inside the photo. */
+	private function drawText($text, $x, $y){
+
+		$text = (string)$text;
+		if($text === '') return;
+		$size = 20 * $this->unit;
+		$b = imagettfbbox($size, 0, $this->font, $text);
+		$width = abs($b[4] - $b[0]);
+		$x = max(0, min($x, $this->basewidth - $width - 4 * $this->unit));
+		$y = $y + $size / 2;
+
+		$edge = max(1, 2 * $this->unit);
+		for($a = 0; $a < 360; $a += 45){
+			imagettftext($this->baseimage, $size, 0, (int)round($x + $edge * cos(deg2rad($a))), (int)round($y + $edge * sin(deg2rad($a))), $this->white, $this->font, $text);
+		}
+		imagettftext($this->baseimage, $size, 0, (int)round($x), (int)round($y), $this->black, $this->font, $text);
+
+	}
+
+	private function textWidth($text){
+		$b = imagettfbbox(20 * $this->unit, 0, $this->font, (string)$text);
+		return abs($b[4] - $b[0]);
+	}
+
+	/** The symbol's file: as getSymbolPath() of symbology.js, and overturned bedding. */
+	private function symbolFile($o){
+
+		$type = preg_replace('/[^a-z_]/', '', (string)($o->feature_type ?? ''));
+		$angle = is_numeric($o->dip ?? null) ? (float)$o->dip : (is_numeric($o->plunge ?? null) ? (float)$o->plunge : 0);
+
+		$names = array();
+		if($type != ''){
+			if($type == 'bedding' && ($o->facing ?? '') == 'overturned') $names[] = 'bedding_overturned';
+			if($angle == 0) $names[] = $type.'_horizontal';
+			if($angle >= 0 && $angle < 90) $names[] = $type.'_inclined';
+			if($angle == 90) $names[] = $type.'_vertical';
+			$names[] = $type;
+		}
+		$names[] = ($o->type ?? '') == 'linear_orientation' ? 'lineation_general' : 'point';
+
+		foreach($names as $n) if(is_file($this->symbology.$n.'.png')) return $this->symbology.$n.'.png';
+		return $this->symbology.'point.png';
+
+	}
+
+	/** Clockwise from up, in degrees. */
+	private function rotation($o){
+		if(is_numeric($o->strike ?? null)) return (float)$o->strike;
+		if(is_numeric($o->dip_direction ?? null)) return $o->dip_direction - 90;
+		if(is_numeric($o->trend ?? null)) return (float)$o->trend;
+		return 0;
+	}
+
+	private function drawSymbol($file, $rotation, $x, $y){
+
+		$size = max(12, (int)round(100 * $this->unit));
+		if(!isset($this->symbols[$file])){
+			$symbol = imagecreatefrompng($file);
+			imagepalettetotruecolor($symbol);
+			imagealphablending($symbol, false);
+			$symbol = imagescale($symbol, $size, $size);
+			imagealphablending($symbol, false);
+			// The files have an almost clear haze around the symbol; drawn with an edge it adds up to a visible square.
+			$clear = imagecolorallocatealpha($symbol, 255, 255, 255, 127);
+			for($i = 0; $i < $size; $i++) for($j = 0; $j < $size; $j++){
+				if(((imagecolorat($symbol, $i, $j) >> 24) & 127) > 100) imagesetpixel($symbol, $i, $j, $clear);
+			}
+			$this->symbols[$file] = $symbol;
+		}
+		$symbol = $this->symbols[$file];
+		$clear = imagecolorallocatealpha($symbol, 255, 255, 255, 127);
+		if($rotation != 0) $symbol = imagerotate($symbol, -$rotation, $clear);   // GD turns the other way
+
+		$edge = imagecreatetruecolor(imagesx($symbol), imagesy($symbol));
+		imagealphablending($edge, false);
+		imagecopy($edge, $symbol, 0, 0, 0, 0, imagesx($symbol), imagesy($symbol));
+		imagefilter($edge, IMG_FILTER_COLORIZE, 255, 255, 255);
+
+		$left = $x - imagesx($symbol) / 2;
+		$top = $y - imagesy($symbol) / 2;
+		$d = max(1, 2 * $this->unit);
+		for($a = 0; $a < 360; $a += 45){
+			imagecopy($this->baseimage, $edge, (int)round($left + $d * cos(deg2rad($a))), (int)round($top + $d * sin(deg2rad($a))), 0, 0, imagesx($edge), imagesy($edge));
+		}
+		imagecopy($this->baseimage, $symbol, (int)round($left), (int)round($top), 0, 0, imagesx($symbol), imagesy($symbol));
+
+	}
+
+	private function drawPoint($f, $coords){
+
+		list($x, $y) = $this->xy($coords);
+		$name = (string)($f['properties']['name'] ?? '');
+
+		// One symbol per measurement, those on a measurement (a line on a plane) too.
+		$measurements = array();
+		$list = $f['properties']['orientation_data'] ?? null;
+		foreach((is_array($list) ? $list : array()) as $o){
+			$o = json_decode(json_encode($o));
+			if(!is_object($o)) continue;
+			$measurements[] = $o;
+			foreach((is_array($o->associated_orientation ?? null) ? $o->associated_orientation : array()) as $a) if(is_object($a)) $measurements[] = $a;
+		}
+
+		$labels = array();
+		foreach($measurements as $o){
+			$this->drawSymbol($this->symbolFile($o), $this->rotation($o), $x, $y);
+			if(is_numeric($o->plunge ?? null)) $labels[] = $o->plunge;
+			elseif(is_numeric($o->dip ?? null)) $labels[] = $o->dip;
+		}
+		if(!$measurements) $this->drawSymbol($this->symbology.'point.png', 0, $x, $y);
+
+		// Right of the symbol, or left of it at the photo's edge.
+		$label = $labels ? implode(', ', $labels) : $name;
+		$gap = ($measurements ? 45 : 22) * $this->unit;
+		$width = $this->textWidth($label);
+		$this->drawText($label, $x + $gap + $width > $this->basewidth ? $x - $gap - $width : $x + $gap, $y);
+
+	}
+
+	private function drawLine($f, $coords){
+
+		$trace = $f['properties']['trace'] ?? null;
+		if(is_array($trace)) $trace = (object)$trace;
+
+		// Colors, widths and dashes of buildTraceStroke() in spots.js.
+		$rgb = array(102, 51, 0);
+		$width = 3;
+		$dash = null;
+		if(is_object($trace)){
+			$type = $trace->trace_type ?? '';
+			if($type == 'geologic_struc') $rgb = array(255, 0, 0);
+			elseif($type == 'contact') $rgb = array(0, 0, 0);
+			elseif($type == 'geomorphic_fea'){ $rgb = array(0, 0, 255); $width = 5; }
+			elseif($type == 'anthropenic_fe'){ $rgb = array(128, 0, 128); $width = 5; }
+
+			$quality = (string)($trace->trace_quality ?? '');
+			if(strpos($quality, 'approximate') === 0 || $quality == 'questionable') $dash = array(20, 15);
+			elseif($quality == 'other') $dash = array(20, 15, 1, 15);
+			elseif($quality != '' && $quality != 'known') $dash = array(1, 10);
+		}
+
+		$points = array_map(array($this, 'xy'), $coords);
+		$this->stroke($points, $this->white, ($width + 3) * $this->unit, null);
+		$this->stroke($points, imagecolorallocate($this->baseimage, $rgb[0], $rgb[1], $rgb[2]), $width * $this->unit, $dash);
+
+		$this->drawTextAtCenter((string)($f['properties']['name'] ?? ''), $points);
+
+	}
+
+	/** A round pen moved along the line. $dash: on, off, on, off... in units. */
+	private function stroke(array $points, $color, $width, $dash){
+
+		$pen = max(1, (int)round($width));
+		$step = max(1, $pen / 4);
+		$period = $dash ? array_sum($dash) * $this->unit : 0;
+		$along = 0;
+		for($i = 0; $i < count($points) - 1; $i++){
+			list($x1, $y1) = $points[$i];
+			list($x2, $y2) = $points[$i + 1];
+			$length = hypot($x2 - $x1, $y2 - $y1);
+			for($at = 0; $at <= $length; $at += $step){
+				if($dash){
+					$phase = fmod($along + $at, $period);
+					$on = true;
+					foreach($dash as $d){ $phase -= $d * $this->unit; if($phase < 0) break; $on = !$on; }
+					if(!$on) continue;
+				}
+				$x = $length > 0 ? $x1 + ($x2 - $x1) * $at / $length : $x1;
+				$y = $length > 0 ? $y1 + ($y2 - $y1) * $at / $length : $y1;
+				// Far outside the photo there is nothing to draw.
+				if($x < -$pen || $y < -$pen || $x > $this->basewidth + $pen || $y > $this->baseheight + $pen) continue;
+				imagefilledellipse($this->baseimage, (int)round($x), (int)round($y), $pen, $pen, $color);
+			}
+			$along += $length;
+		}
+
+	}
+
+	private function drawPolygon($f, $coords){
+
+		$fills = array(
+			'rock_unit' => array(0, 255, 255),
+			'contiguous_outcrop' => array(240, 128, 128),
+			'geologic_structure' => array(0, 255, 255),
+			'geomorphic_feature' => array(0, 128, 0),
+			'anthropogenic_feature' => array(128, 0, 128),
+			'extent_of_mapping' => array(128, 0, 128),
+			'extent_of_biological_marker' => array(0, 128, 0),
+			'subjected_to_similar_process' => array(255, 165, 0),
+			'gradients' => array(255, 165, 0),
+		);
+		$surface = $f['properties']['surface_feature'] ?? null;
+		if(is_array($surface)) $surface = (object)$surface;
+		$rgb = $fills[is_object($surface) ? (string)($surface->surface_feature ?? '') : ''] ?? array(0, 0, 255);
+
+		$points = array_map(array($this, 'xy'), $coords[0]);
+		if(count($points) < 3) return;
+		$flat = array();
+		foreach($points as $p){ $flat[] = (int)round($p[0]); $flat[] = (int)round($p[1]); }
+
+		imagefilledpolygon($this->baseimage, $flat, imagecolorallocatealpha($this->baseimage, $rgb[0], $rgb[1], $rgb[2], 85));
+		$points[] = $points[0];
+		$this->stroke($points, $this->white, 5 * $this->unit, null);
+		$this->stroke($points, $this->black, 2 * $this->unit, null);
+
+		$this->drawTextAtCenter((string)($f['properties']['name'] ?? ''), $points);
+
+	}
+
+	private function drawTextAtCenter($text, array $points){
+		$xs = array_column($points, 0);
+		$ys = array_column($points, 1);
+		$this->drawText($text, (min($xs) + max($xs) - $this->textWidth($text)) / 2, (min($ys) + max($ys)) / 2);
 	}
 
 	public function out(){
-
-		ImageAntiAlias($this->baseimage, true);
 		header('Content-Type: image/jpeg');
-		imagejpeg($this->baseimage);
+		imagejpeg($this->baseimage, null, 90);
 	}
 
 	public function rawOut(){
-
-		ImageAntiAlias($this->baseimage, true);
-		imagejpeg($this->baseimage);
+		imagejpeg($this->baseimage, null, 90);
 	}
 
 	public function saveImage($filename){
-		ImageAntiAlias($this->baseimage, true);
-		imagejpeg($this->baseimage, $filename);
-	}
-
-	// extra parameters:
-	//   If there is '1' in the pattern that means the actual dot of line is visible,
-	//   All characters regard for one pixel. Default: 1 dot wide dashed line with 4-4 dots and spaces.
-	// Examples for pattern:
-	// "1" or "" continuous line
-	// "10" close dotline
-	// "10000" dotline
-	// "111111110000001100000011111111" dotline for design drawing
-	// "111111111100000011000000110000001111111111" double dotline
-	//  "11001100000011001111000011001111110000001100001100"
-	// ."00001111001100111100000011000000110000110011001100"
-	// ."11000011111100111111000011001111001111000011110000"
-
-	public function imagepatternedline($image, $xstart, $ystart, $xend, $yend, $color, $thickness=1, $pattern="11000011") {
-
-	   $pattern=(!strlen($pattern)) ? "1" : $pattern;
-
-	   $x=$xend-$xstart;
-
-	   $y=$yend-$ystart;
-
-	   $length=floor(sqrt(pow(($x),2)+pow(($y),2)));
-
-	   $fullpattern=$pattern;
-
-	   while (strlen($fullpattern)<$length) $fullpattern.=$pattern;
-
-	   if (!$length) {
-
-		  if ($fullpattern[0]) imagefilledellipse($image, $xstart, $ystart, $thickness, $thickness, $color);
-
-		  return;
-
-	   }
-
-	   $x1=$xstart;
-
-	   $y1=$ystart;
-
-	   $x2=$x1;
-
-	   $y2=$y1;
-
-	   $mx=$x/$length;
-
-	   $my=$y/$length;
-
-	   $line="";
-
-	   for($i=0;$i<$length;$i++){
-
-		  if (strlen($line)==0 or $fullpattern[$i]==$line[0]) {
-
-			 $line.=$fullpattern[$i];
-
-		  }else{
-
-			 $x2+=strlen($line)*$mx;
-
-			 $y2+=strlen($line)*$my;
-
-			 if ($line[0]) imageline($image, round($x1), round($y1), round($x2-$mx), round($y2-$my), $color);
-
-			 $k=1;
-
-			 for($j=0;$j<$thickness-1;$j++) {
-
-				$k1=-(($k-0.5)*$my)*(floor($j*0.5)+1)*2;
-
-				$k2= (($k-0.5)*$mx)*(floor($j*0.5)+1)*2;
-
-				$k=1-$k;
-
-				if ($line[0]) {
-
-				   imageline($image, round($x1)+$k1, round($y1)+$k2, round($x2-$mx)+$k1, round($y2-$my)+$k2, $color);
-
-				   if ($y) imageline($image, round($x1)+$k1+1, round($y1)+$k2, round($x2-$mx)+$k1+1, round($y2-$my)+$k2, $color);
-
-				   if ($x) imageline($image, round($x1)+$k1, round($y1)+$k2+1, round($x2-$mx)+$k1, round($y2-$my)+$k2+1, $color);
-
-				}
-
-			 }
-
-			 $x1=$x2;
-
-			 $y1=$y2;
-
-			 $line=$fullpattern[$i];
-
-		  }
-
-	   }
-
-	   $x2+=strlen($line)*$mx;
-
-	   $y2+=strlen($line)*$my;
-
-	   if ($line[0]) imageline($image, round($x1), round($y1), round($xend), round($yend), $color);
-
-	   $k=1;
-
-	   for($j=0;$j<$thickness-1;$j++) {
-
-		  $k1=-(($k-0.5)*$my)*(floor($j*0.5)+1)*2;
-
-		  $k2= (($k-0.5)*$mx)*(floor($j*0.5)+1)*2;
-
-		  $k=1-$k;
-
-		  if ($line[0]) {
-
-			 imageline($image, round($x1)+$k1, round($y1)+$k2, round($xend)+$k1, round($yend)+$k2, $color);
-
-			 if ($y) imageline($image, round($x1)+$k1+1, round($y1)+$k2, round($xend)+$k1+1, round($yend)+$k2, $color);
-
-			 if ($x) imageline($image, round($x1)+$k1, round($y1)+$k2+1, round($xend)+$k1, round($yend)+$k2+1, $color);
-
-		  }
-
-	   }
-
+		imagejpeg($this->baseimage, $filename, 90);
 	}
 
 }
-?>
