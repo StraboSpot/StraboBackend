@@ -29,7 +29,11 @@ if(isset($_GET['dataset_id'])){
 	exit("No id provided.");
 }
 
-$base = new straboBasemapClass($strabo, $i);
+$base = new straboBasemapClass($strabo, $i, isset($files) ? $files->ids : '');
+if(!$base->ok()){
+	http_response_code(404);
+	exit("Image not found.");
+}
 
 header('Content-Description: File Transfer');
 header('Content-Type: application/octet-stream');

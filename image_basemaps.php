@@ -66,7 +66,7 @@ foreach($image_basemaps as $n => $b){
 	echo DatasetFiles::heading($image_basemaps, $n, 4);
 	?>
 	<tr>
-		<td><a href="image_basemap?<?php echo $link?>"><img src="/dbimages/<?php echo htmlspecialchars($b['filename'])?>" width="100" loading="lazy" alt=""></a></td>
+		<td><a href="image_basemap?<?php echo $link?>"><img src="/basemap_thumbnail?<?php echo $link?>" width="160" loading="lazy" alt=""></a></td>
 		<td style="padding-left:20px;"><?php echo htmlspecialchars($b['name'])?></td>
 		<td style="padding-left:20px;"><a href="image_basemap?<?php echo $link?>">View</a></td>
 		<td style="padding-left:20px;"><a href="download_basemap?<?php echo $link?>">Download</a></td>

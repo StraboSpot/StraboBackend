@@ -6788,15 +6788,21 @@ public function getSpotName($id){
 
 	}
 
-	public function getDatasetWithImage($imageid){
-
-		$datasetid = $this->neodb->get_var("match (d:Dataset {userpkey:$this->userpkey})-[HAS_SPOT]->(s:Spot)-[HAS_IMAGE]->(i:Image) where i.id = $imageid return d.id;");
-
-		$features = $this->getDatasetSpots($datasetid);
-		//getDatasetSpots
-
-		return $features;
-
+	// The spots drawn on a photo (image basemap), as features. They can sit in another dataset than the
+	// photo. $datasetids "1,2": those of the projects holding these datasets; "" = any of this user's.
+	public function getImageBasemapSpots($imageid, $datasetids = ""){
+		$imageid = (int)$imageid;
+		$u = (int)$this->userpkey;
+		$ids = $this->intIdList($datasetids);
+		if($ids != "" && $ids != "0"){
+			$match = "match (p:Project {userpkey: $u})-[:HAS_DATASET]->(a:Dataset {userpkey: $u}) where a.id in [$ids] with distinct p match (p)-[:HAS_DATASET]->(d:Dataset {userpkey: $u})-[:HAS_SPOT]->(s:Spot)";
+		}elseif((string)$datasetids !== ""){
+			return array();
+		}else{
+			$match = "match (d:Dataset {userpkey: $u})-[:HAS_SPOT]->(s:Spot)";
+		}
+		$found = $this->getFeatureCollection("$match where s.image_basemap = $imageid with distinct s optional match (s)-[:HAS_IMAGE]-(i:Image) with s, collect(i) as i RETURN s,i order by s.id;");
+		return $found['features'] ?? array();
 	}
 
 	public function setProjectCenter($projectid, $ownerPkey = null){
