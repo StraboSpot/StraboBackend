@@ -68,11 +68,7 @@ class ProjectDeleteDatasetController extends MyController
 
 			$dcount = $this->strabo->neodb->get_var("match (p:Project)-[HAS_DATASET]->(d:Dataset) where p.id = $projectid and d.id = $datasetid return count(d)");
 
-			$pcount = $this->strabo->db->get_var_prepared("SELECT count(*) FROM vprojects WHERE userpkey=$1 AND projectid=$2", array($userpkey, $projectid));
-			if($pcount > 0){
-				$this->strabo->createVersion($projectid);
-				$this->strabo->db->prepare_query("DELETE FROM vprojects WHERE userpkey=$1 AND projectid=$2", array($userpkey, $projectid));
-			}
+			$this->strabo->createVersionBeforeWebEdit($projectid);
 
 			$injson = json_encode($upload['project']);
 			// Determine if this is a collaborative edit (user is collaborator, not owner)

@@ -98,6 +98,9 @@ class MoveSpotToDatasetController extends MyController
 				$originalprojectid = $this->strabo->getProjectId($originaldatasetid);
 				$projectid = $this->strabo->getProjectId($datasetid);
 
+				$this->strabo->createVersionBeforeWebEdit($originalprojectid, $spotid);
+				if((string)$projectid !== (string)$originalprojectid) $this->strabo->createVersionBeforeWebEdit($projectid);
+
 				// One step for an upload of the same spot (saveDatasetSpot), which
 				// would find it in no dataset in between and link it to the old one.
 				$this->strabo->lockUpload('spot', $spotid, $userpkey);
