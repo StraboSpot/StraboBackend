@@ -17,6 +17,18 @@ include_once('includes/straboClasses/basemapClass.php');
 $i = $_GET['i'];
 if($i == "") exit("No id provided.");
 
+require_once("includes/dataset_files.php");
+// With a dataset named (the lists do), an image of that dataset only: $strabo then reads as its owner.
+if(isset($_GET['dataset_id'])){
+	$files = DatasetFiles::open($strabo, $neodb, $_GET);
+	if(!$files || !$files->hasBasemap($i)){
+		http_response_code(404);
+		exit("Image not found.");
+	}
+}elseif(!ctype_digit((string)$i)){
+	exit("No id provided.");
+}
+
 $base = new straboBasemapClass($strabo, $i);
 
 header('Content-Description: File Transfer');

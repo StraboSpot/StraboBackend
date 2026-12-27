@@ -31,25 +31,15 @@ include 'includes/mheader.php';
 
 <?php
 
-$dataset_id=$_GET['dataset_id'];
-
-$spots = $strabo->getDatasetSpots($dataset_id);
-
-$image_basemaps = [];
-
-foreach($spots['features'] as $spot){
-	if($spot['properties']['image_basemap']!=""){
-		if(!in_array($spot['properties']['image_basemap'],$image_basemaps)){
-			$image_basemaps[] = $spot['properties']['image_basemap'];
-		}
-	}
-}
+require_once("includes/dataset_files.php");
+$files = DatasetFiles::open($strabo, $neodb, $_GET);
+$image_basemaps = $files ? $files->basemaps() : array();
 
 if(count($image_basemaps) == 0){
 
 ?>
 
-	No image basemaps found in this dataset.
+	No image basemaps found here.
 
 							</section>
 
@@ -66,23 +56,23 @@ if(count($image_basemaps) == 0){
 
 ?>
 <div style="padding-bottom:5px;padding-left:3px;">
-	<a href="zip_basemaps?dataset_id=<?php echo $dataset_id?>">Download All</a>
+	<a href="zip_basemaps?<?php echo htmlspecialchars($files->query())?>">Download All</a>
 </div>
 <table>
 <?php
 
-foreach($image_basemaps as $i){
-	$imageinfo = $strabo->getImageInfo($i);
-	$filename = $imageinfo->filename;
+foreach($image_basemaps as $n => $b){
+	$link = 'i=' . $b['id'] . '&amp;dataset_id=' . $b['dataset_id'] . '&amp;owner=' . $files->owner;
+	echo DatasetFiles::heading($image_basemaps, $n, 4);
 	?>
 	<tr>
-		<td><a href="image_basemap?i=<?php echo $i?>"><image src="/dbimages/<?php echo $filename?>" width="100"></a></td>
-		<td style="padding-left:20px;"><a href="image_basemap?i=<?php echo $i?>">View</a></td>
-		<td style="padding-left:20px;"><a href="download_basemap?i=<?php echo $i?>">Download</a></td>
+		<td><a href="image_basemap?<?php echo $link?>"><img src="/dbimages/<?php echo htmlspecialchars($b['filename'])?>" width="100" loading="lazy" alt=""></a></td>
+		<td style="padding-left:20px;"><?php echo htmlspecialchars($b['name'])?></td>
+		<td style="padding-left:20px;"><a href="image_basemap?<?php echo $link?>">View</a></td>
+		<td style="padding-left:20px;"><a href="download_basemap?<?php echo $link?>">Download</a></td>
 	</tr>
 	<?php
 }
-0
 ?>
 </table>
 

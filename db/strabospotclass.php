@@ -2297,9 +2297,13 @@ class StraboSpot
 	// The dsids / userpkey pair a single-owner export runs with: the session user's own permitted
 	// datasets when any were asked for, else the first permitted owner's. Nothing permitted gives
 	// dsids "0", which matches no dataset, so each export answers with its usual no-data result and
-	// does not reveal whether the ids exist. The URL's userpkey is never used for access.
-	public function exportDatasetParams($dsids){
-		foreach($this->permittedDatasetsByOwner($dsids) as $owner => $list){
+	// does not reveal whether the ids exist. The URL's userpkey is never used for access: $wanted only
+	// says whose copy is meant when the session may read several (the one on the page the link is on).
+	public function exportDatasetParams($dsids, $wanted = 0){
+		$permitted = $this->permittedDatasetsByOwner($dsids);
+		$wanted = (int)$wanted;
+		if(isset($permitted[$wanted])) $permitted = array($wanted => $permitted[$wanted]);
+		foreach($permitted as $owner => $list){
 			return array('userpkey' => (int)$owner, 'dsids' => implode(",", $list));
 		}
 		return array('userpkey' => (int)$this->userpkey, 'dsids' => "0");
@@ -2308,8 +2312,8 @@ class StraboSpot
 	// The same pair for a whole project (GeoPackage project export): every dataset of the project,
 	// run as its owner. Project ids are not unique across accounts, so each owner's project is checked
 	// with ExportAccess like the datasets above, the session user's own first. Nothing permitted gives
-	// dsids "0" (same no-data answer).
-	public function exportProjectParams($projectid){
+	// dsids "0" (same no-data answer). $wanted: whose copy is meant, as above.
+	public function exportProjectParams($projectid, $wanted = 0){
 		require_once __DIR__ . "/../exportjobs/lib/ExportAccess.php";
 		$pid = preg_match('/^[0-9]{1,18}$/', (string)$projectid) ? (string)$projectid : "";   // 18 digits: a longer number is "integer is too large" to Neo4j
 		$none = array('userpkey' => (int)$this->userpkey, 'dsids' => "0");
@@ -2321,12 +2325,31 @@ class StraboSpot
 			$byOwner[(int)$record->get('owner')][] = (string)$record->get('dsid');
 		}
 		if($me > 0 && isset($byOwner[$me])) $byOwner = array($me => $byOwner[$me]) + $byOwner;
+		$wanted = (int)$wanted;
+		if(isset($byOwner[$wanted])) $byOwner = array($wanted => $byOwner[$wanted]) + $byOwner;
 		foreach($byOwner as $owner => $list){
 			if(ExportAccess::canExport($this->db, $me, $pid, $owner)){
 				return array('userpkey' => (int)$owner, 'dsids' => implode(",", $list));
 			}
 		}
 		return $none;
+	}
+
+	// What a download is called: the dataset's name, or the project's when it holds several datasets of
+	// one project. Looked up under the owner, so a viewer of a public project gets a name too.
+	// $access = exportDatasetParams() / exportProjectParams(). getDatasetName() then answers with it.
+	public $exportName = null;
+	public function nameExport(array $access){
+		$ids = $this->intIdList($access['dsids']);
+		$owner = (int)$access['userpkey'];
+		if($ids == "" || $ids == "0") return;
+		$datasets = array(); $projects = array();
+		foreach($this->neodb->query("MATCH (p:Project {userpkey: $owner})-[:HAS_DATASET]->(d:Dataset {userpkey: $owner}) WHERE d.id in [$ids] RETURN d.name AS name, p.id AS pid, p.desc_project_name AS project") as $r){
+			$datasets[] = (string)$r->get('name');
+			$projects[(string)$r->get('pid')] = (string)$r->get('project');
+		}
+		if(count($datasets) == 1) $this->exportName = $datasets[0];
+		elseif(count($projects) == 1) $this->exportName = reset($projects);
 	}
 
 	public function getDatasetSpotsSearch($ingtype=null, $get){
@@ -2660,6 +2683,8 @@ class StraboSpot
 
 	public function getDatasetName($feature_id){
 
+		if($this->exportName !== null) return $this->exportName;
+
 		$feature_id = (int)$feature_id;
 		$querystring = "match (a:Dataset) where a.userpkey=$this->userpkey and a.id=$feature_id RETURN a.name;";
 
@@ -2671,6 +2696,7 @@ class StraboSpot
 
 	public function getDailyNotesFromDatasetID($dataset_id){
 
+		$dataset_id = (int)$dataset_id;   // a list of datasets: its first one
 		$querystring = "match(p:Project)-[HAS_DATASET]->(d:Dataset) where p.userpkey=$this->userpkey and d.id=$dataset_id return p.desc_daily_setup";
 
 		$dailynotes = $this->neodb->get_var($querystring);

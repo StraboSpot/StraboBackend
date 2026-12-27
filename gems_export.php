@@ -16,7 +16,8 @@ include("includes/straboClasses/straboOutputClass.php");
 include 'includes/mheader.php';
 
 // Access check (2026-10-21, docs/Export_Access_Fix.md): only datasets this session may export, as their owner.
-$access = $strabo->exportDatasetParams($_GET['dsids'] ?? '');
+$access = $strabo->exportDatasetParams($_GET['dsids'] ?? '', $_GET['userpkey'] ?? 0);
+$strabo->nameExport($access);
 $_GET['dsids'] = $access['dsids'];
 $_GET['userpkey'] = $access['userpkey'];
 unset($_GET['scope_groups'], $_GET['all_dsids']);
@@ -146,7 +147,7 @@ foreach($ptTypeGroups as $opts){ $ptTypeOptions = array_merge($ptTypeOptions, $o
 <form method="POST" action="/searchdownload" id="gemsForm">
 	<input type="hidden" name="type" value="gems">
 	<input type="hidden" name="dsids" value="<?php echo htmlspecialchars($dsids); ?>">
-	<input type="hidden" name="userpkey" value="<?php echo htmlspecialchars($userpkey); ?>">
+	<input type="hidden" name="userpkey" value="<?php echo (int)$access['userpkey']; ?>">
 
 	<!-- Step 1: Metadata -->
 	<h3>Step 1: Enter Metadata</h3>

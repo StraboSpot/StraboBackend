@@ -14,7 +14,8 @@ include("logincheck.php");
 include("prepare_connections.php");
 include 'includes/mheader.php';
 
-$dsids = $_GET['dsids'];
+$dsids = $strabo->intIdList($_GET['dsids'] ?? '');
+$owner = (int)($_GET['userpkey'] ?? 0) ?: (int)$userpkey;   // whose copy; searchdownload checks the access
 
 ?>
 
@@ -31,7 +32,7 @@ $dsids = $_GET['dsids'];
 <div>
 	This shapefile option exports additional columns for each orientation measurement which results in a single row for each spot, with multiple additional columns for each orientation measurement.
 	<div style="text-align:center;padding-top:10px;">
-		<input class="primary" type="submit" onclick="location.href='searchdownload?type=shapefile&userpkey=<?php echo $userpkey?>&dsids=<?php echo $dsids?>';" value="Download Legacy Shapefile" />
+		<input class="primary" type="submit" onclick="location.href='searchdownload?type=shapefile&userpkey=<?php echo $owner?>&dsids=<?php echo $dsids?>';" value="Download Legacy Shapefile" />
 	</div>
 </div>
 
@@ -41,19 +42,19 @@ $dsids = $_GET['dsids'];
 <div>
 	This shapefile option exports additional rows for each orientation measurement for a given spot. This results in multiple rows per spot with orientation data collected in a columnar fashion. This export is a "pivoted" version of the legacy shapefile export.
 	<div style="text-align:center;padding-top:10px;">
-		<input class="primary" type="submit" onclick="location.href='searchdownload?type=expandedShapefile&userpkey=<?php echo $userpkey?>&dsids=<?php echo $dsids?>';" value="Download Expanded Shapefile" />
+		<input class="primary" type="submit" onclick="location.href='searchdownload?type=expandedShapefile&userpkey=<?php echo $owner?>&dsids=<?php echo $dsids?>';" value="Download Expanded Shapefile" />
 	</div>
 </div>
 
 <div style="display:none;">
-searchdownload?type=shapefiledev&userpkey=<?php echo $userpkey?>&dsids=<?php echo $dsids?>
-searchdownload?type=devexpandedShapefile&userpkey=<?php echo $userpkey?>&dsids=<?php echo $dsids?>
+searchdownload?type=shapefiledev&userpkey=<?php echo $owner?>&dsids=<?php echo $dsids?>
+searchdownload?type=devexpandedShapefile&userpkey=<?php echo $owner?>&dsids=<?php echo $dsids?>
 </div>
 
 <?php
 
 ?>
-<a href="searchdownload?type=shapefiledev&userpkey=<?php echo $userpkey?>&dsids=<?php echo $dsids?>">.</a>
+<a href="searchdownload?type=shapefiledev&userpkey=<?php echo $owner?>&dsids=<?php echo $dsids?>">.</a>
 
 							</section>
 

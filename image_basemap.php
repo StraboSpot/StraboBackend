@@ -18,6 +18,20 @@ $credentials = $_SESSION['credentials'];
 
 $i = $_GET['i'];
 
+require_once("includes/dataset_files.php");
+// With a dataset named (the lists do), an image of that dataset only: $strabo then reads as its owner.
+$link = 'i=' . rawurlencode((string)$i);
+if(isset($_GET['dataset_id'])){
+	$files = DatasetFiles::open($strabo, $neodb, $_GET);
+	if(!$files || !$files->hasBasemap($i)){
+		http_response_code(404);
+		exit("Image not found.");
+	}
+	$link .= '&dataset_id=' . $files->ids . '&owner=' . $files->owner;
+}elseif(!ctype_digit((string)$i)){
+	exit("No id provided.");
+}
+
 include 'includes/mheader.php';
 
 ?>
@@ -31,9 +45,9 @@ include 'includes/mheader.php';
 						</header>
 							<section id="content">
 
-<div style="padding-bottom:5px;padding-left:30px;"><a href="download_basemap?i=<?php echo $i?>">Download</a></div>
+<div style="padding-bottom:5px;padding-left:30px;"><a href="download_basemap?<?php echo htmlspecialchars($link)?>">Download</a></div>
 <div style="text-align:center;">
-	<a href="/basemap_image?i=<?php echo $i?>" target="_blank"><img width="1200px" src="/basemap_image?i=<?php echo $i?>"></a>
+	<a href="/basemap_image?<?php echo htmlspecialchars($link)?>" target="_blank"><img width="1200px" src="/basemap_image?<?php echo htmlspecialchars($link)?>"></a>
 </div>
 
 							</section>

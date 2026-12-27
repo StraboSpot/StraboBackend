@@ -60,7 +60,8 @@ class FieldProject
 			       p.public AS is_public,
 			       d.id AS dataset_id,
 			       coalesce(d.name, '') AS dataset_name,
-			       size((d)-[:HAS_SPOT]->()) AS spots
+			       size((d)-[:HAS_SPOT]->()) AS spots,
+			       size((d)-[:HAS_SPOT]->()-[:HAS_IMAGE]->()) AS photos
 			ORDER BY id(p)
 		");
 		if (!$rows || !count($rows)) return null;
@@ -71,6 +72,14 @@ class FieldProject
 			'is_public' => ($pub === true || $pub === 1 || $pub === '1' || $pub === 'true'),
 			'datasets'  => array(),
 		);
+		// A spot can sit in two datasets: the project's totals count it, and its photos, once.
+		$totals = $neodb->get_results("
+			MATCH (p:Project {id: $idlit})-[:HAS_DATASET]->(d:Dataset)-[:HAS_SPOT]->(s:Spot)
+			WHERE p.userpkey = $owner AND d.userpkey = $owner
+			OPTIONAL MATCH (s)-[:HAS_IMAGE]->(i:Image)
+			RETURN count(DISTINCT s) AS spots, count(DISTINCT i) AS photos");
+		$out['spots'] = (int)$totals[0]->value('spots');
+		$out['photos'] = (int)$totals[0]->value('photos');
 		$seen = array();
 		foreach ($rows as $r) {
 			$id = $r->value('dataset_id');
@@ -81,6 +90,7 @@ class FieldProject
 				'id'    => (string)$id,
 				'name'  => $name !== '' ? $name : 'Untitled dataset',
 				'spots' => (int)$r->value('spots'),
+				'photos' => (int)$r->value('photos'),
 			);
 		}
 		usort($out['datasets'], function ($a, $b) { return strnatcasecmp($a['name'], $b['name']); });

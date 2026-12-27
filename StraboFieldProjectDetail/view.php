@@ -21,7 +21,7 @@ function fpd_asset($path) {
 	return htmlspecialchars($path . ($mtime ? '?v=' . $mtime : ''));
 }
 
-$total_spots = array_sum(array_column($project['datasets'], 'spots'));
+$total_spots = $project['spots'];
 $n_datasets  = count($project['datasets']);
 $facts = array(
 	number_format($n_datasets) . ($n_datasets === 1 ? ' dataset' : ' datasets'),
@@ -44,6 +44,9 @@ $facts = array(
 			</h2>
 			<div class="pp-facts"><?= htmlspecialchars(implode(' · ', $facts)) ?></div>
 		</div>
+		<?php if ($total_spots > 0): ?>
+		<div class="ddh-actions"><button type="button" id="pp-download">Download</button></div>
+		<?php endif; ?>
 	</div>
 	<div id="pp-main">
 		<aside id="pp-panel" aria-label="Datasets">
@@ -67,6 +70,10 @@ $facts = array(
 		</div>
 	</div>
 </div>
+<dialog id="pp-dialog" aria-labelledby="pp-dialog-title">
+	<div class="pp-dialog-head"><strong id="pp-dialog-title"></strong><button type="button" id="pp-dialog-close" aria-label="Close">&times;</button></div>
+	<div id="pp-dialog-body"></div>
+</dialog>
 
 <script>
 window.DATASET_DETAIL_CONFIG = <?= json_encode(array(
@@ -75,7 +82,9 @@ window.DATASET_DETAIL_CONFIG = <?= json_encode(array(
 	'project_name' => $project['name'],
 	'is_public'    => $project['is_public'],
 	'datasets'     => $project['datasets'],
+	'photos'       => $project['photos'],
 	'matched'      => $matched_ids ?? array(),
+	'signed_in'    => ($_SESSION['loggedin'] ?? '') === 'yes' && (int)($_SESSION['userpkey'] ?? 0) > 0,
 ), JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
 </script>
 <script src="https://cdn.jsdelivr.net/npm/ol@10.4.0/dist/ol.js"></script>
@@ -88,3 +97,4 @@ window.DATASET_DETAIL_CONFIG = <?= json_encode(array(
 <script src="<?= fpd_asset("/StraboFieldDatasetDetail/js/$s.js") ?>"></script>
 <?php endforeach; ?>
 <script src="<?= fpd_asset('/StraboFieldProjectDetail/js/project.js') ?>"></script>
+<script src="<?= fpd_asset('/StraboFieldProjectDetail/js/download.js') ?>"></script>

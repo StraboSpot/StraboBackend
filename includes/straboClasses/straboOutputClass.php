@@ -2102,6 +2102,8 @@ class straboOutputClass
 						}
 
 						if($iname === "" || $iname === null){ $this->imagesMissing++; $imagenum++; continue; }   // no file on disk: skip, never cp the directory
+						// Two photos can share a spot name and a title: the second keeps its id in the name instead of replacing the first.
+						if(file_exists("/srv/app/www/ziptemp/$randnum/StraboImages/$imagefilename")) $imagefilename = substr($imagefilename, 0, -4) . "-" . (int)$image['id'] . ".jpg";
 						exec("cp " . escapeshellarg("/srv/app/www/dbimages/$iname") . " " . escapeshellarg("/srv/app/www/ziptemp/$randnum/StraboImages/$imagefilename"));
 
 						$imagenum++;

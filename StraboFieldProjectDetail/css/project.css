@@ -109,3 +109,75 @@
 	#pp-panel #pp-done { display: block; }
 	#pp-open { display: block; }
 }
+
+/* ---- downloads ---- */
+#pp-download, #pp-dialog button, #pp-dialog a.pp-primary, .pp-formats a {
+	-webkit-appearance: none;
+	appearance: none;
+	display: inline-block;
+	box-sizing: border-box;
+	box-shadow: none;
+	border: 0;
+	border-radius: 4px;
+	height: auto;
+	min-width: 0;
+	margin: 0;
+	padding: 9px 16px;
+	font: inherit;
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 1.35;
+	letter-spacing: normal;
+	text-transform: none;
+	white-space: normal;
+	text-decoration: none;
+	cursor: pointer;
+}
+#pp-download, #pp-dialog .pp-primary { background: #d93a56 !important; color: #fff !important; }
+#pp-download:hover, #pp-dialog .pp-primary:hover { background: #c22f49 !important; }
+#pp-download:focus-visible, #pp-dialog :focus-visible { outline: 2px solid #ffb300; outline-offset: 2px; }
+#pp-dialog {
+	width: 460px;
+	max-width: calc(100vw - 24px);
+	max-height: calc(100vh - 24px);
+	margin: auto;
+	padding: 0;
+	border: 0;
+	border-radius: 6px;
+	background: #fff;
+	color: #222;
+	font-size: 14px;
+	font-weight: 500;
+	line-height: 1.45;
+	overflow-y: auto;
+}
+#pp-dialog::backdrop { background: rgba(20, 20, 28, 0.55); }
+.pp-dialog-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 18px; background: #2e2f38; color: #fff; }
+.pp-dialog-head strong { font-size: 16px; font-weight: 700; color: #fff; }
+#pp-dialog #pp-dialog-close { width: 40px; height: 40px; padding: 0; background: none; color: #fff !important; font-size: 24px; }
+#pp-dialog-body { padding: 16px 18px 18px; }
+#pp-dialog p { margin: 0 0 14px; color: #222; }
+#pp-dialog .pp-scope { display: block; margin: 0 0 4px; font-size: 13px; font-weight: 600; color: #222; }
+#pp-dialog select {
+	-webkit-appearance: auto;
+	appearance: auto;
+	width: 100%;
+	height: 42px;
+	margin: 0 0 14px;
+	padding: 0 8px;
+	border: 1px solid #a9acb8;
+	border-radius: 4px;
+	background: #fff;
+	color: #222;
+	font-size: 14px;
+	font-weight: 500;
+}
+#pp-dialog select option { background: #fff; color: #222; }
+.pp-formats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#pp-dialog .pp-formats a, #pp-dialog .pp-formats button { min-height: 44px; background: #eef0f4; color: #222 !important; text-align: left; }
+#pp-dialog .pp-formats a:hover, #pp-dialog .pp-formats button:hover:enabled { background: #dfe3eb; }
+#pp-dialog .pp-formats button:disabled { opacity: 0.55; cursor: default; }
+.pp-formats small { display: block; font-size: 12px; font-weight: 500; }
+#pp-dialog .pp-link { background: none; color: #1a4a8a !important; text-decoration: underline; }
+#pp-dialog p.pp-hint { margin: 12px 0 0; font-size: 13px; color: #5f6270; }
+#pp-dialog p.pp-hint:empty { display: none; }
