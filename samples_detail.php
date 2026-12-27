@@ -227,6 +227,7 @@ if (!$notFound) {
         if ($l['subsystem'] === 'field') {
             if (!empty($meta['dataset_id'])) {
                 $l['view_href'] = '/StraboFieldDatasetDetail/?dataset_id=' . rawurlencode((string)$meta['dataset_id']);
+                if ((int)$l['reference_userpkey'] > 0) $l['view_href'] .= '&owner=' . (int)$l['reference_userpkey'];
                 // Open on the sample's own spot (the dataset page selects and zooms to it).
                 if (ctype_digit((string)$l['reference_id'])) $l['view_href'] .= '&spot_id=' . $l['reference_id'];
             }

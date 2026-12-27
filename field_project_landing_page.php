@@ -62,9 +62,12 @@ if(empty($rows)){
 	exit();
 }
 
+// Dataset ids repeat across accounts: the links name this project's owner.
+$owner_pkey = (int)$db->get_var_prepared("SELECT user_pkey FROM project WHERE project_pkey = $1", array($project_pkey));
+
 if(count($rows ?? array()) == 1){
 	$dataset_id = $rows[0]->strabo_dataset_id;
-	header("Location: /StraboFieldDatasetDetail/?dataset_id=" . rawurlencode($dataset_id));
+	header("Location: /StraboFieldDatasetDetail/?dataset_id=" . rawurlencode($dataset_id) . "&owner=" . $owner_pkey);
 	exit();
 }
 
@@ -93,7 +96,7 @@ if(count($rows ?? array()) == 1){
 foreach($rows as $row){
 ?>
 												<tr>
-													<td><a href="/StraboFieldDatasetDetail/?dataset_id=<?php echo rawurlencode($row->strabo_dataset_id)?>" target="_blank">View</a></td>
+													<td><a href="/StraboFieldDatasetDetail/?dataset_id=<?php echo rawurlencode($row->strabo_dataset_id)?>&owner=<?php echo $owner_pkey?>" target="_blank">View</a></td>
 													<td>
 														<?php echo $row->dataset_name?>
 													</td>

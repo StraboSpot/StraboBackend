@@ -15,6 +15,9 @@
 
 	function loadSpots(map, datasetId, onReady) {
 		var url = '/StraboFieldDatasetDetail/api/spots.php?dataset_id=' + encodeURIComponent(datasetId);
+		// One dataset id can exist under several accounts: ask for this page's copy.
+		var cfg = global.DATASET_DETAIL_CONFIG || {};
+		if (cfg.owner_pkey) url += '&owner=' + encodeURIComponent(cfg.owner_pkey);
 		fetch(url)
 			.then(function (r) {
 				if (!r.ok) throw new Error('spots.php returned HTTP ' + r.status);

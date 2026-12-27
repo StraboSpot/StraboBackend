@@ -236,7 +236,7 @@ section('the button opens the sample\'s own spot');
 $page = http('/samples/' . $OWNER . '/fcard-a1', $sidOwner);
 $payload = preg_match('#<script type="application/json" id="sd-data">(.*?)</script>#s', $page['body'], $m) ? json_decode($m[1], true) : null;
 $href = $payload ? $payload['links'][0]['view_href'] : null;
-check('Field link goes to the dataset with spot_id', $href === '/StraboFieldDatasetDetail/?dataset_id=' . $DS . '&spot_id=' . $SPOT_A, $href);
+check('Field link goes to the dataset with spot_id', $href === '/StraboFieldDatasetDetail/?dataset_id=' . $DS . '&owner=' . $OWNER . '&spot_id=' . $SPOT_A, $href);
 check('page has no PHP warnings', $page['status'] === 200 && !preg_match('/(Warning|Notice|Fatal error)<\/b>/', $page['body']));
 $dp = http('/StraboFieldDatasetDetail/?dataset_id=' . $DS . '&spot_id=' . $SPOT_A);
 check('dataset page selects that spot', $dp['status'] === 200 && strpos($dp['body'], 'highlight_spot_id: ' . $SPOT_A) !== false);
