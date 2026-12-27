@@ -2336,7 +2336,7 @@ class StraboSpot
 	}
 
 	// What a download is called: the dataset's name, or the project's when it holds several datasets of
-	// one project. Looked up under the owner, so a viewer of a public project gets a name too.
+	// one project, with "(2 datasets)" when others with spots are left out. Looked up under the owner, so a viewer of a public project gets a name too.
 	// $access = exportDatasetParams() / exportProjectParams(). getDatasetName() then answers with it.
 	public $exportName = null;
 	public function nameExport(array $access){
@@ -2349,7 +2349,12 @@ class StraboSpot
 			$projects[(string)$r->get('pid')] = (string)$r->get('project');
 		}
 		if(count($datasets) == 1) $this->exportName = $datasets[0];
-		elseif(count($projects) == 1) $this->exportName = reset($projects);
+		elseif(count($projects) == 1){
+			$this->exportName = reset($projects);
+			$pid = key($projects);
+			$left = is_numeric($pid) ? (int)$this->neodb->get_var("MATCH (p:Project {id: $pid, userpkey: $owner})-[:HAS_DATASET]->(d:Dataset {userpkey: $owner}) WHERE NOT d.id in [$ids] AND (d)-[:HAS_SPOT]->() RETURN count(d)") : 0;
+			if($left > 0) $this->exportName .= " (".count($datasets)." datasets)";
+		}
 	}
 
 	public function getDatasetSpotsSearch($ingtype=null, $get){

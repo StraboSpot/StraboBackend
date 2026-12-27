@@ -72,6 +72,7 @@ include("includes/mheader.php");
 		var selected = $('#dl-'+id).find(":selected").val();
 
 		$('#dl-'+id).find(":selected").prop('selected', false);
+		var ownedBy = '&owner=' + $('#dl-'+id).attr('data-owner');
 
 		if(selected=="shapefile"){
 			window.location='/chooseshapefile?type=shapefiledev&userpkey=<?php echo $userpkey?>&dsids='+id;
@@ -93,8 +94,10 @@ include("includes/mheader.php");
 			window.location='/searchdownload?type=dev_sample_list&userpkey=<?php echo $userpkey?>&dsids='+id;
 		}else if(selected=="shapefiledev"){
 			window.location='/chooseshapefile?type=shapefiledev&userpkey=<?php echo $userpkey?>&dsids='+id;
-		}else if(selected=="landing_page"){
-			window.location='/landingpage?dsid='+id;
+		}else if(selected=="view_page"){
+			window.open('/StraboFieldDatasetDetail/?dataset_id='+id+ownedBy, '_blank');   // the dataset's page, private projects too
+		}else if(selected=="landing_link"){
+			window.location='/landingpage?dsid='+id+ownedBy;   // the link to share (landingpage.php)
 		}else if(selected=="xlsdev"){
 			window.location='/searchdownload?type=xlsdev&userpkey=<?php echo $userpkey?>&dsids='+id;
 		}else if(selected=="download_images"){
@@ -544,8 +547,10 @@ if($collabcount > 0){
 												<!-- foreach dataset -->
 												<tr>
 													<td>
-														<select class="myDataSelect" id="dl-<?php echo $id?>" data-name="<?php echo htmlspecialchars((string)$name, ENT_QUOTES, 'UTF-8')?>" onChange="doDownload(<?php echo $id?>);">
+														<select class="myDataSelect" id="dl-<?php echo $id?>" data-owner="<?php echo (int)$collab->project_owner_user_pkey?>" data-name="<?php echo htmlspecialchars((string)$name, ENT_QUOTES, 'UTF-8')?>" onChange="doDownload(<?php echo $id?>);">
 															<option value="" style="display:none;">Options...</option>
+															<option value="view_page">View Dataset Page</option>
+															<option value="landing_link">Get Landing Page Link</option>
 															<optgroup label="Download">
 															<option value="shapefile">Shapefile</option>
 															<option value="kml">KMZ</option>
@@ -554,7 +559,6 @@ if($collabcount > 0){
 															<option value="fieldbook">Field Book</option>
 															<option value="strat_sections">Strat Section(s)</option>
 															<option value="download_images">Download Photos</option>
-															<option value="landing_page">Landing Page</option>
 															<option value="sample_list">Sample List</option>
 															<option value="gpkg">GeoPackage</option>
 															<option value="geojson">GeoJSON</option>
@@ -761,8 +765,10 @@ if($collabcount > 0){
 												<!-- foreach dataset -->
 												<tr>
 													<td>
-														<select class="myDataSelect" id="dl-<?php echo $id?>" data-name="<?php echo htmlspecialchars((string)$name, ENT_QUOTES, 'UTF-8')?>" onChange="doDownload(<?php echo $id?>);">
+														<select class="myDataSelect" id="dl-<?php echo $id?>" data-owner="<?php echo (int)$userpkey?>" data-name="<?php echo htmlspecialchars((string)$name, ENT_QUOTES, 'UTF-8')?>" onChange="doDownload(<?php echo $id?>);">
 															<option value="" style="display:none;">Options...</option>
+															<option value="view_page">View Dataset Page</option>
+															<option value="landing_link">Get Landing Page Link</option>
 															<optgroup label="Download">
 															<option value="shapefile">Shapefile</option>
 															<option value="kml">KMZ</option>
@@ -771,7 +777,6 @@ if($collabcount > 0){
 															<option value="fieldbook">Field Book</option>
 															<option value="strat_sections">Strat Section(s)</option>
 															<option value="download_images">Download Photos</option>
-															<option value="landing_page">Landing Page</option>
 															<option value="sample_list">Sample List</option>
 <?php
 if($userpkey==3 || $userpkey==3){

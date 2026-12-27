@@ -97,6 +97,15 @@ check('both datasets, for a viewer of a public project', geo($r) === 'Apub,Bpub,
 check('the file has the project name', strpos($r->head, 'Ppdl_pub') !== false, $r->head);
 $r = page("/searchdownload?type=geojson$o&dsids=$B", $stranger);
 check('one dataset: only it, with its own name', geo($r) === 'Bpub' && strpos($r->head, 'B_pub') !== false, geo($r));
+check('  no count in the name', strpos(page("/searchdownload?type=geojson$o&dsids=$A,$B", $stranger)->head, 'datasets') === false);
+$neodb->query("MATCH (p:Project {id: " . PUB . ", userpkey: " . OWNER . "}) CREATE (p)-[:HAS_DATASET]->(:Dataset {id: " . PUB . "2, userpkey: " . OWNER . ", name: 'C'})");
+check('  an empty dataset left out does not matter', strpos(page("/searchdownload?type=geojson$o&dsids=$A,$B", $stranger)->head, 'datasets') === false);
+$neodb->query("MATCH (d:Dataset {id: " . PUB . "2, userpkey: " . OWNER . "}) CREATE (d)-[:HAS_SPOT]->(:Spot {id: " . PUB . "20, userpkey: " . OWNER . ", name: 'C'})");
+foreach (array('geojson', 'gpkg', 'sample_list') as $t) {
+	$r = page("/searchdownload?type=$t$o&dsids=$A,$B", $stranger);
+	check("two of three datasets: $t says so in its name", strpos($r->head, 'Ppdl_pub_2_datasets') !== false, $r->head);
+}
+$neodb->query("MATCH (n {userpkey: " . OWNER . "}) WHERE n.name = 'C' DETACH DELETE n");
 foreach (array('gpkg', 'sample_list') as $t) {
 	$r = page("/searchdownload?type=$t$o&projectid=" . PUB, $stranger);
 	check("$t of the project", $r->code === 200 && strpos($r->head, 'Ppdl_pub') !== false, substr($r->body, 0, 200));

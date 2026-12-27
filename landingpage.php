@@ -1,7 +1,11 @@
 <?php
 /**
  * File: landingpage.php
- * Description: Landing page: StraboField Landing Page
+ * Description: The landing page link of a StraboField dataset, to copy into
+ *              letters and publications (My Field Data > dataset options >
+ *              Get Landing Page Link). ?dsid=<dataset id>&owner=<user pkey>, for
+ *              the owner and collaborators. A dataset's page opens for everybody
+ *              who has its address, so the project must be public first.
  *
  * @package    StraboSpot Web Site
  * @author     Jason Ash <jasonash@ku.edu>
@@ -10,163 +14,31 @@
  * @link       https://strabospot.org
  */
 
+include("logincheck.php");
+include("prepare_connections.php");
+require_once("includes/landing_link.php");
+require_once("exportjobs/lib/ExportAccess.php");
+require_once("StraboFieldDatasetDetail/lib/DatasetCopy.php");
+
+$viewer = (int)$_SESSION['userpkey'];
+$dsid = is_string($_GET['dsid'] ?? null) && preg_match('/^[0-9]{1,18}$/', $_GET['dsid']) ? (int)$_GET['dsid'] : 0;
+$owner = is_string($_GET['owner'] ?? null) && ctype_digit($_GET['owner']) ? (int)$_GET['owner'] : $viewer;
+
+$copy = $dsid ? DatasetCopy::find($neodb, $dsid, $owner) : null;
+if($copy && ($copy['owner_pkey'] !== $owner || !in_array(ExportAccess::level($db, $viewer, $copy['project_id'], $owner), array(ExportAccess::OWNER, ExportAccess::COLLABORATOR), true))) $copy = null;
+
+$link = '';
+$note = '';
+if($copy && $copy['is_public']){
+	// A link made before 2026-12-27 names no owner. It stays the dataset's link as long as it opens this copy.
+	$plain = DatasetCopy::find($neodb, $dsid);
+	if($plain['owner_pkey'] === $owner) $link = LandingLink::existing($db, (string)$dsid);
+	if($link === '') $link = LandingLink::get($db, "dataset:$dsid:$owner");
+}elseif($copy){
+	$note = '<strong>This project is private.</strong> A dataset link opens for everyone who has it, so set the project to public first. Then you can get the link here.';
+}
 
 include("includes/mheader.php");
-?>
-			<!-- Main -->
-				<div id="main" class="wrapper style1">
-					<div class="container">
-
-						<header class="major">
-							<h2>StraboField Landing Page</h2>
-						</header>
-<?php
-
-$dsid = isset($_GET['dsid']) ? (int)$_GET['dsid'] : 0;
-
-$userpkey = $_SESSION['userpkey'];
-
-//check to see if dataset is public. show error if not
-
-$safe_dsid = addslashes($dsid);
-$safe_userpkey = addslashes($userpkey);
-
-$pcount = $neodb->get_var("match (p:Project)-[HAS_DATASET]->(d:Dataset) where d.id = $safe_dsid and p.userpkey = $safe_userpkey and (p.public = true or p.public = 1) return count(p)");
-
-if($pcount == 0){
-	$existcount = $neodb->get_var("match (p:Project)-[HAS_DATASET]->(d:Dataset) where d.id = $safe_dsid and p.userpkey = $safe_userpkey return count(p)");
-	if($existcount > 0){
-		//private
-		?>
-			<div style="text-align: center; text-transform: uppercase; font-family: 'Raleway', sans-serif; font-size: 20px;">Error: Project is set to private.<br>Please make sure that project is set public to attain public link.</div>
-		<?php
-	}else{
-		//not exists
-		?>
-			<div style="text-align: center; text-transform: uppercase; font-family: 'Raleway', sans-serif; font-size: 20px;">Dataset not found.</div>
-
-		<?php
-	}
-	?>
-					<div class="bottomSpacer"></div>
-
-					</div>
-				</div>
-	<?php
-	include("includes/mfooter.php");
-	exit();
-}
-
-function generateRandomString() {
-	$characters = '23456789abcdefghjkmnpqrstuvwxyz';
-	$charactersLength = strlen($characters);
-	$randomString = '';
-	for ($i = 0; $i < 5; $i++) {
-		$randomString .= $characters[rand(0, $charactersLength - 1)];
-	}
-	return $randomString;
-}
-
-//load hash or create new
-$hash = $db->get_var_prepared("SELECT hash FROM landing_pages WHERE datasetid=$1", array($dsid));
-if($hash==""){
-	//generate new
-	$foundHash = false;
-	while($foundHash != true){
-		$newhash = generateRandomString();
-		$hashcount = $db->get_var_prepared("SELECT count(*) FROM landing_pages WHERE hash = $1", array($newhash));
-		if($hashcount == 0){
-			$hash = $newhash;
-			$db->prepare_query("INSERT INTO landing_pages (hash, datasetid) VALUES ($1, $2)", array($hash, $dsid));
-			$foundHash = true;
-		}
-
-	}
-}
-
-?>
-
-<style type="text/css">
-.button {
-	background-color: #666;
-	border: none;
-	color: white;
-	padding: 7px 32px;
-	text-align: center;
-	text-decoration: none;
-	display: inline-block;
-	font-size: 16px;
-	border-radius: 5px;
-}
-.button:hover {
-	background-color: #000;
-	color: white;
-}
-
-	#map {
-		width:960px;
-		height:500px;
-		background-color:#EEE;
-	}
-
-.copybutton {
-	width:25px;
-	height:25px;
-}
-
-</style>
-
-<script src='/assets/js/jquery/jquery.min.js'></script>
-
-<script>
-	function myCopy() {
-		var copyText = document.getElementById('copybox');
-		copyText.select();
-		document.execCommand("copy");
-		$("#successmessage").html('Code&nbsp;'+copyText.value+'&nbsp;copied<br>to&nbsp;clipboard.');
-		$("#successmessage").fadeIn();
-		$("#successmessage").fadeOut(2000);
-	}
-
-	var clipboard = new ClipboardJS('.btn');
-
-	clipboard.on('success', function(e) {
-		console.info('Action:', e.action);
-		console.info('Text:', e.text);
-		console.info('Trigger:', e.trigger);
-
-		$("#successmessage").html('Code&nbsp;'+e.text+'&nbsp;copied<br>to&nbsp;clipboard.');
-		$("#successmessage").fadeIn();
-		$("#successmessage").fadeOut(2000);
-
-		e.clearSelection();
-	});
-
-</script>
-
-<div id="successmessage"></div>
-
-<div>
-	<div align="center" style="padding-top:10px;">
-		Use this URL as a landing page for publication:
-	</div>
-	<div align="center" style="padding-top:5px;">
-		<input id="copybox" type="text" value="https://strabospot.org/d/<?php echo $hash?>" readonly>
-
-		<!--<a href="javascript:void(0);" onclick="myCopy();"><img class="copybutton" src="/includes/images/copy-icon.png"></img></a>-->
-
-			<button style="margin-top:20px;" class="btn" data-clipboard-text="https://strabospot.org/d/<?php echo $hash?>">
-				<img class="copybutton" src="/includes/images/copy-icon.png"></img>
-			</button>
-
-	</div>
-</div>
-					<div class="bottomSpacer"></div>
-
-					</div>
-				</div>
-<?php
-
+LandingLink::show('Dataset', $copy ? $copy['dataset_name'] : null, $link, "/StraboFieldDatasetDetail/?dataset_id=$dsid&owner=$owner", $note);
 include("includes/mfooter.php");
-
 ?>
