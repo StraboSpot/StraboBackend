@@ -95,6 +95,8 @@
 	font-weight: 500;
 }
 #pp-status[hidden], .pp-note[hidden] { display: none; }
+/* A project can hold many strat sections. */
+.project-page .ds-strat-panel { max-height: calc(100% - 190px); overflow-y: auto; }
 .project-page .dataset-sidebar .pp-only { color: #1a4a8a; text-decoration: underline; border: 0; }
 
 @media (min-width: 761px) {
