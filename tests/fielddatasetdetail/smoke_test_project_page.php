@@ -31,6 +31,7 @@ function clean() {
 		$neodb->query("MATCH (n:Dataset {userpkey: $u}) DETACH DELETE n");
 		$neodb->query("MATCH (n:Project {userpkey: $u}) DETACH DELETE n");
 		$db->prepare_query("DELETE FROM collaborators WHERE project_owner_user_pkey = $1", array($u));
+		$db->prepare_query("DELETE FROM landing_pages WHERE datasetid LIKE $1", array('project:%:' . $u));
 		$db->prepare_query("DELETE FROM project WHERE user_pkey = $1", array($u));
 		$db->prepare_query("DELETE FROM users WHERE pkey = $1", array($u));
 	}
@@ -113,6 +114,24 @@ foreach (array('/fpl/', '/fpl/999999999999999', "/fpl/1%27%20OR%201=1", '/fpl/12
 check('no PHP warnings', !preg_match('/<b>(Warning|Notice|Fatal error|Deprecated)<\/b>/', $html));
 $view = @file_get_contents('http://localhost/StraboFieldProjectDetail/view.php');
 check('the view does not open by itself', strpos((string)$view, 'dataset-detail-root') === false);
+
+echo "The landing page link\n";
+$db->prepare_query("UPDATE collaborators SET disabled = FALSE WHERE project_owner_user_pkey = $1", array(OWNER));
+$link = function ($sid, $pid = PRIV) { return preg_match('~strabospot\.org(/d/[a-z0-9]+)~', page("/field_project_link?p=$pid&owner=" . OWNER, $sid), $m) ? $m[1] : ''; };
+$html = page('/field_project_link?p=' . PRIV . '&owner=' . OWNER, $asOwner);
+$d = $link($asOwner);
+check('the owner of a private project gets one, and is told it is private', $d !== '' && strpos($html, 'privatenote') !== false);
+check('  the same one every time, for a collaborator too', $d === $link($asOwner) && $d === $link($asFriend));
+check('nobody else gets one', $link($asCopier) === '' && $link(null) === '');
+check('it opens the private project for the owner and the collaborator', config(page($d, $asOwner)) && config(page($d, $asFriend)));
+$html = page($d);
+check('  and not signed out, where sign-in is offered', hidden($html) && strpos($html, '/login.php?uri=') !== false);
+$d = $link($asOwner, PUB);
+$c2 = config(page($d));
+check('a public project: opens for everyone, the right copy', $d !== '' && $c2 && $c2->owner_pkey === OWNER);
+check('  without the note', strpos(page('/field_project_link?p=' . PUB . '&owner=' . OWNER, $asOwner), 'privatenote') === false);
+$html = page('/my_field_data', $asOwner);
+check('My Field Data offers both, for the owner', strpos($html, 'data-owner="' . OWNER . '"') !== false && strpos($html, 'value="view_page"') !== false && strpos($html, 'value="landing_link"') !== false);
 
 echo "The dataset page's link back\n";
 $did = PUB . '2';
