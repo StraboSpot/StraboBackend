@@ -43,6 +43,9 @@ if(!$project){
 						<header class="major">
 							<h2>Project Not Found.</h2>
 						</header>
+<?php if(!$viewer){ ?>
+						<p style="text-align:center;">If this is a private project of yours, or one you collaborate on, <a href="/login.php?uri=<?php echo rawurlencode($_SERVER['REQUEST_URI'])?>">sign in</a> to open it.</p>
+<?php } ?>
 					<div class="bottomSpacer"></div>
 					</div>
 				</div>
