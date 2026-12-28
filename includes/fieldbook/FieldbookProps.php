@@ -22,7 +22,7 @@ class FieldbookProps
 		'id', 'self', 'name', 'notes', 'images', 'orientation_data', 'samples',
 		'geometrytype', 'modified_timestamp', 'date', 'time', 'image_basemap', 'strat_section_id',
 		'lat', 'lng', 'altitude', 'gps_accuracy', 'altitude_accuracy', 'spot_radius',
-		'symbology', 'viewed_timestamp', 'notesTimestamp', 'userpkey',
+		'symbology', 'viewed_timestamp', 'notesTimestamp', 'userpkey', 'rev',
 	);
 
 	/** Preferred family order; anything else follows alphabetically. */
@@ -74,7 +74,7 @@ class FieldbookProps
 	}
 
 	/** Leaf keys that hold bookkeeping, not observations (documented in the design doc §4.1). */
-	public static $systemLeaf = array('created_by', 'self', 'symbology', 'viewed_timestamp', 'notesTimestamp', 'userpkey');
+	public static $systemLeaf = array('created_by', 'self', 'symbology', 'viewed_timestamp', 'notesTimestamp', 'userpkey', 'rev');   // rev: StraboField's sync mark (StraboSpot::withoutSyncMark)
 
 	/** Value for a leaf, with epoch timestamps (s or ms) under *timestamp keys rendered as dates. */
 	public static function leaf($key, $v)
