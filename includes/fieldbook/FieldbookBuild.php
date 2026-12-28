@@ -109,12 +109,30 @@ class FieldbookBuild
 	public static function isRunning(array $s) { return $s['state'] === 'running' && (microtime(true) - (float)$s['updated']) < self::STALE_SECONDS; }
 	public static function isReusable(array $s, $key) { return $s['state'] === 'done' && $s['finished'] && (microtime(true) - (float)$s['finished']) < self::REUSE_SECONDS && is_file(self::pdfPath($key)); }
 
-	/** What the page should do for an existing state: attach (poll), fetch (done, fresh), or run. */
-	public static function modeFor($state, $key)
+	/**
+	 * What the book's data looks like now: the project's and datasets' timestamps, and how many spots there are
+	 * and the newest one's. A finished book is served again only while this is still the same (2026-12-28: the
+	 * app syncs and then opens the book, and got the one from before the Sync).
+	 */
+	public static function dataStamp($neodb, $owner, array $dsList)
+	{
+		if (!$dsList) return '';
+		$ids = implode(',', array_map('intval', $dsList));
+		$out = array();
+		foreach ($neodb->query("MATCH (p:Project {userpkey: " . (int)$owner . "})-[:HAS_DATASET]->(d:Dataset {userpkey: " . (int)$owner . "}) WHERE d.id IN [$ids]
+			OPTIONAL MATCH (d)-[:HAS_SPOT]->(s:Spot)
+			RETURN p.modified_timestamp AS pm, d.id AS did, d.modified_timestamp AS dm, count(s) AS n, max(s.modified_timestamp) AS sm ORDER BY did") as $r) {
+			$out[] = array($r->get('pm'), $r->get('did'), $r->get('dm'), $r->get('n'), $r->get('sm'));
+		}
+		return sha1(json_encode($out));
+	}
+
+	/** What the page should do for an existing state: attach (poll), fetch (done, fresh, of the data as it is), or run. */
+	public static function modeFor($state, $key, $stamp = '')
 	{
 		if (!$state) return 'run';
 		if (self::isRunning($state)) return 'attach';
-		if (self::isReusable($state, $key)) return 'fetch';
+		if (self::isReusable($state, $key) && (string)($state['data_stamp'] ?? '') === (string)$stamp) return 'fetch';
 		return 'run';
 	}
 
