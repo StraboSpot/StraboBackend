@@ -2229,6 +2229,7 @@ class StraboSpot
 
 		foreach($spotrows as $sp){
 			$decodedspot = (array)json_decode($sp->spotjson,true);
+			if(isset($decodedspot['properties'])) $decodedspot['properties'] = $this->withoutSyncMark($decodedspot['properties']);
 
 			$rwg = json_decode($sp->real_world_geometry);
 			$decodedspot['original_geometry'] = $rwg;
@@ -2357,6 +2358,20 @@ class StraboSpot
 		}
 	}
 
+	/**
+	 * A spot's properties or a tag without StraboField's sync mark: key `rev`, "device:number+..." and a check
+	 * sum, which says what versions the copy is made of. The app needs it on the server; in a download it is noise
+	 * (Field Book "Rev", a column in shapefiles). Only a value that looks like the mark is taken off.
+	 */
+	public function withoutSyncMark($props){
+		$rev = is_array($props) ? ($props['rev'] ?? null) : ($props->rev ?? null);
+		if(!is_string($rev) || !preg_match('#^[0-9a-z]{4,}:[0-9]+[0-9a-z:+@]*(/[0-9a-f]+)?$#', $rev)) return $props;
+		if(is_array($props)){ unset($props['rev']); return $props; }
+		$props = clone $props;
+		unset($props->rev);
+		return $props;
+	}
+
 	public function getDatasetSpotsSearch($ingtype=null, $get){
 
 		// dsids and userpkey come straight from request parameters and are interpolated into
@@ -2470,6 +2485,7 @@ class StraboSpot
 		$this->isarc = true;
 
 		$json = $this->getFeatureCollection($querystring);
+		foreach($json['features'] ?? array() as $k => $f) if(isset($f['properties'])) $json['features'][$k]['properties'] = $this->withoutSyncMark($f['properties']);
 
 		if($ingtype == "point" || $ingtype == "line" || $ingtype == "polygon"){
 			$json = $this->stripJSON($json,$ingtype);
@@ -5873,7 +5889,7 @@ public function getSpotName($id){
 				if($properties["json_tags"]!=""){
 					$thistags=json_decode($properties["json_tags"]);
 					foreach($thistags as $thistag){
-						array_push($tags,$thistag);
+						array_push($tags,$this->withoutSyncMark($thistag));
 					}
 				}
 
@@ -5931,7 +5947,7 @@ public function getSpotName($id){
 				if($properties["json_tags"]!=""){
 					$thistags=json_decode($properties["json_tags"]);
 					foreach($thistags as $thistag){
-						array_push($tags,$thistag);
+						array_push($tags,$this->withoutSyncMark($thistag));
 					}
 				}
 
