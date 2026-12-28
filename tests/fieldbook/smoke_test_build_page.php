@@ -57,6 +57,7 @@ $key = keyOf($body); $keys[] = $key;
 check('page renders: 200, progress card, book title, four stages, key + mode in the script, no PHP noise', $code === 200 && strpos($body, 'id="fb-progress"') !== false && strpos($body, 'Geology') !== false && substr_count($body, 'data-stage=') === 4 && $key !== '' && clean($body), $code . ' ' . substr($body, 0, 200));
 check('mode run on a first visit', modeOf($body) === 'run', modeOf($body));
 check('no-JS fallback links the direct door with the same parameters', preg_match('~<noscript>.*?/searchdownload\?type=fieldbook&amp;dsids=' . $DS . '&amp;userpkey=3&amp;fb_map=outdoors.*?</noscript>~s', $body) === 1);
+check('a browser that saves the PDF: the page says to look in Downloads', strpos($body, 'If it does not open, look in your Downloads, or <a href=') !== false && strpos($body, 'Some browsers save it in Downloads instead.') !== false);
 check('options line shows the defaults', strpos($body, 'basemap outdoors, photos sheets, stereonets on, letter pages') !== false);
 $st = FieldbookBuild::load($key);
 check('state file written as queued for userpkey 3 with the normalised params', $st && $st['state'] === 'queued' && (int)$st['userpkey'] === 3 && $st['params']['dsids'] === $DS && $st['params']['fb_page'] === 'letter', $st);
