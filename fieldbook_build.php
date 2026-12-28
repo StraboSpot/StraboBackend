@@ -8,8 +8,8 @@
  *              real progress from fieldbook_status.php (stage, day, spot,
  *              photo, elapsed) once a second, and sends the browser to
  *              fieldbook_fetch.php when the book is written. A book finished
- *              in the last two minutes for the same datasets and options is
- *              served straight away; a build already running for them is
+ *              in the last two minutes for the same datasets and options, with
+ *              nothing changed in them since, is served straight away; a build already running for them is
  *              attached to rather than started twice. Without JavaScript the
  *              page offers the direct download (searchdownload?type=fieldbook).
  *
@@ -75,9 +75,10 @@ if ($dsList) {
 	$key = FieldbookBuild::key($userpkey, $params, $campDoor ? array('camp' => $campDoor['camp']) : array());
 	$state = FieldbookBuild::load($key);
 	if ($state && (int)$state['userpkey'] !== (int)$userpkey) $state = null;
-	$mode = FieldbookBuild::modeFor($state, $key);
+	$stamp = FieldbookBuild::dataStamp($neodb, $params['userpkey'], $dsList);
+	$mode = FieldbookBuild::modeFor($state, $key, $stamp);
 	if ($mode === 'fetch') { header('Location: /fieldbook_fetch?k=' . $key); exit(); }
-	if ($mode === 'run') FieldbookBuild::save($key, FieldbookBuild::newState($userpkey, $params, $title, $door));
+	if ($mode === 'run') FieldbookBuild::save($key, array('data_stamp' => $stamp) + FieldbookBuild::newState($userpkey, $params, $title, $door));
 }
 // The direct download knows only the usual access rules, so a camp book has none.
 $directUrl = $viaCamp ? '' : '/searchdownload?type=fieldbook&' . http_build_query($params);
