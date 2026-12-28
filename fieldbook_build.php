@@ -148,7 +148,7 @@ include("includes/mheader.php");
 								<li data-stage="<?php echo $h($sk); ?>"><?php echo $h($label); ?></li>
 <?php } ?>
 							</ol>
-							<p class="fb-muted">The first book of a project with many photos can take a few minutes while thumbnails are made; later books are quicker. Keep this page open: it opens the PDF by itself when the book is ready.</p>
+							<p class="fb-muted">The first book of a project with many photos can take a few minutes while thumbnails are made; later books are quicker. Keep this page open: it opens the PDF by itself when the book is ready. Some browsers save it in Downloads instead.</p>
 						</div>
 
 						<div class="fb-card fail" id="fb-failed" style="display:none">
@@ -212,8 +212,10 @@ include("includes/mheader.php");
 							fbFinished = true;
 							document.getElementById('fb-spinner').style.display = 'none';
 							document.getElementById('fb-headline').textContent = 'Your Field Book is ready. Opening it…';
-							document.getElementById('fb-note').innerHTML = (d.bytes ? (d.bytes / 1048576).toFixed(1) + ' MB. ' : '') + 'If it does not open, <a href="' + d.fetch_url + '">open the PDF</a>.';
+							document.getElementById('fb-note').innerHTML = (d.bytes ? (d.bytes / 1048576).toFixed(1) + ' MB. ' : '') + 'If it does not open, look in your Downloads, or <a href="' + d.fetch_url + '">open the PDF</a>.';
 							location.replace(d.fetch_url);
+							// Still here: this browser saves PDFs instead of showing them (older Android).
+							setTimeout(function () { document.getElementById('fb-headline').textContent = 'Your Field Book is ready.'; }, 5000);
 						}
 						function fbPoll(delay) {
 							setTimeout(function () {
