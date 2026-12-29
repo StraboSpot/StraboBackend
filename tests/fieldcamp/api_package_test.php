@@ -177,6 +177,7 @@ check('it has an id, its kind, a title and the project', $fc && $fc['id'] === "c
 $pk = $fc['package'] ?? array();
 check('the package is ready, with where to get it, its version, date and size', ($pk['status'] ?? '') === 'ready' && $pk['url'] === "http://localhost/db/projectPackage/c$campid" && preg_match('/^[a-f0-9]{12}$/', $pk['version']) === 1
 	&& preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', $pk['updated']) === 1 && $pk['size'] > 500 && $pk['offline_maps'] === 0 && $pk['tags'] === 0 && array_key_exists('installed_version', $pk) && $pk['installed_version'] === null, $pk);
+check('without offline maps it names no areas', !array_key_exists('areas', $pk) && !array_key_exists('zoom', $pk), $pk);
 $V = $pk['version'];
 list($code, $p2) = profile('fctest99_a2');
 check('the version is the same for a classmate and from call to call', pp($p2)['package']['version'] === $V && pp(profile('fctest99_a1')[1])['package']['version'] === $V);

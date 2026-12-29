@@ -566,6 +566,15 @@ class FieldCampPackage
 				'offline_maps' => count(get_object_vars($data['mapNamesDb'])),
 				'tags' => count($data['projectDb']['project']['tags']),
 			);
+			// Where the offline maps are and how deep they go, for an app that gets the ground heights
+			// itself (StraboField Lite). Said here and not in the zip: the zip, its version and what every
+			// other app downloads stay as they are.
+			if ($package['offline_maps'] > 0) {
+				$package['areas'] = array_map(function ($a) {
+					return array('name' => $a['name'], 'west' => $a['west'], 'south' => $a['south'], 'east' => $a['east'], 'north' => $a['north']);
+				}, FieldCampUnits::campAreas($camp));
+				$package['zoom'] = max(array_map(function ($l) use ($manifest) { return (int)($l['zoom'] ?? $manifest['zoom']); }, $manifest['layers']));
+			}
 		}
 		$package['installed_version'] = $installed;
 		return array(

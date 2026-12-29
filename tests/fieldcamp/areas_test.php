@@ -248,6 +248,10 @@ check('the built map holds each tile once: the count the step showed', $manifest
 $z = new ZipArchive(); $z->open(FieldCampTiles::tilesZipPath($camp));
 check('and so does OfflineTiles.zip', $z->numFiles === union_count(array($A1, $A2, $A3), 12), $z->numFiles); $z->close();
 check('the manifest records every area', $manifest['bbox'] === FieldCampUnits::areasString(FieldCampUnits::campAreas($camp)) && substr_count($manifest['bbox'], ';') === 2);
+$entry = new ReflectionMethod('FieldCampPackage', 'preparedEntry');
+$said = $entry->invoke(null, $db, $camp, 'http://localhost', null)['package'];
+check('the list of prepared projects says where the maps are and how deep they go', $said['status'] === 'ready' && ($said['areas'] ?? null) === FieldCampUnits::campAreas($camp) && count($said['areas']) === 3 && $said['zoom'] === 12, $said);
+check('the package itself does not: its content and version are as before', strpos(json_encode(FieldCampPackage::buildData($db, $camp)), '"areas"') === false && $said['version'] === FieldCampPackage::version($db, $camp));
 check('the built tiles are current', FieldCampTiles::outdated($camp, $manifest, $layers) === '');
 FieldCamp::saveAreas($db, $campid, array(array('name' => 'Mapping area') + $A1, array('name' => 'North') + $A2));
 $camp = FieldCamp::getCamp($db, $campid);
