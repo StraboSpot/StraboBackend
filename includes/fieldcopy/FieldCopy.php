@@ -416,16 +416,20 @@ class FieldCopy
 	// copy
 
 	/**
-	 * Copy one project inside an account. The original is only read. Throws
+	 * Copy one project, inside its account or into another. The original is only read. Throws
 	 * when anything goes wrong, after removing what was loaded so far.
 	 *
 	 * @param callable|null $progress function(string $stage, int $done, int $total), called as the copy moves on
+	 * @param int|null $toUser another account that is to own the copy (a research group's copy). The copy then
+	 *                keeps the project's name, and each dataset stays with the person who made it; the
+	 *                original owner's own become the new owner's.
 	 * @return array ['project_id', 'name', 'datasets', 'spots', 'photos', 'photo_files', 'missing_files',
 	 *                'id_map' (project and datasets), 'map' (everything), 'leftovers']
 	 */
-	public function copyProject($userpkey, $projectId, $progress = null)
+	public function copyProject($userpkey, $projectId, $progress = null, $toUser = null)
 	{
 		$userpkey = (int)$userpkey;
+		$owner = $toUser === null ? $userpkey : (int)$toUser;   // of the copy
 		$tell = function ($stage, $done = 0, $total = 0) use ($progress) {
 			if ($progress) call_user_func($progress, $stage, (int)$done, (int)$total);
 		};
@@ -433,7 +437,8 @@ class FieldCopy
 		$tell('read');
 		$data = $this->read($userpkey, $projectId);
 		$sourceImages = $data['images'];
-		$map = $this->buildMap($userpkey, $data);
+		$makers = $owner === $userpkey ? array() : $this->makers($userpkey, $projectId);
+		$map = $this->buildMap($owner, $data);
 		$this->rewrite($data, $map);
 		$this->carryPlaces($userpkey, $projectId, $data['datasets'], $map);
 		$project = $data['project'];
@@ -442,7 +447,7 @@ class FieldCopy
 		if ($this->onIds) call_user_func($this->onIds, array('project_id' => (string)$newProjectId));
 
 		$name = isset($project->description->project_name) ? trim((string)$project->description->project_name) : '';
-		$name = "Copy of " . ($name === '' ? 'Project' : $name);
+		if ($owner === $userpkey) $name = "Copy of " . ($name === '' ? 'Project' : $name);
 		if (!isset($project->description) || !is_object($project->description)) $project->description = new stdClass();
 		$project->description->project_name = $name;
 		// A copy starts private, whatever the original is.
@@ -463,21 +468,22 @@ class FieldCopy
 		foreach ($sourceImages as $oldId => $node) $newImages[(string)$map[(string)$oldId]] = $node;
 
 		require_once $this->webroot . '/db/lib/search_sync.php';
-		$dst = $this->strabo($userpkey);
+		$dst = $this->strabo($owner);
 		$counts = array('datasets' => 0, 'spots' => 0, 'photos' => 0, 'photo_files' => 0, 'missing_files' => 0);
 		$madeFiles = array();
 		$madeImages = array();
 		try {
 			$dst->insertProject(json_encode($project));
-			if (!$this->ownsProject($userpkey, $newProjectId)) throw new Exception("the copy's project was not saved");
+			if (!$this->ownsProject($owner, $newProjectId)) throw new Exception("the copy's project was not saved");
 			$this->carryNodeExtras('Project', $userpkey, $projectId, $newProjectId,
-				array('id', 'userpkey', 'uploaddate', 'centroid', 'public'), array('projecttype'));
+				array('id', 'userpkey', 'uploaddate', 'centroid', 'public'), array('projecttype'), $owner);
 
 			foreach ($datasets as $dataset) {
 				$spots = $dataset->spots;
 				unset($dataset->spots);
-				$this->loadDataset($dst, $userpkey, $newProjectId, $dataset, $spots, array_search($dataset->id, $map, true),
-					$map, $newImages, $counts, $madeFiles, $madeImages, $tell, $totalSpots);
+				$oldDatasetId = array_search($dataset->id, $map, true);
+				$this->loadDataset($dst, $owner, $newProjectId, $dataset, $spots, $oldDatasetId,
+					$map, $newImages, $counts, $madeFiles, $madeImages, $tell, $totalSpots, $userpkey, $makers[(string)$oldDatasetId] ?? $owner);
 				$this->afterDataset($dataset->id);
 			}
 		} catch (\Throwable $e) {
@@ -487,7 +493,7 @@ class FieldCopy
 			// first saves a version of what it removes; a version of a failed copy is of no use
 			// to anyone, so it is dropped again. The id is new, so only this copy can match.
 			try {
-				$this->removeProject($dst, $userpkey, $newProjectId);
+				$this->removeProject($dst, $owner, $newProjectId);
 			} catch (\Throwable $ignored) { }
 			foreach ($madeFiles as $f) @unlink($this->webroot . "/dbimages/$f");
 			foreach (array_keys($madeImages) as $id) {
@@ -504,6 +510,18 @@ class FieldCopy
 		$tell('done', $counts['spots'], $totalSpots);
 		return array('project_id' => $newProjectId, 'name' => $name) + $counts
 			+ array('id_map' => $idMap, 'map' => $map, 'leftovers' => $leftovers);
+	}
+
+	/** Who made each dataset, but the project's owner: dataset id (string) => user pkey. */
+	private function makers($userpkey, $projectId)
+	{
+		$out = array();
+		foreach ($this->neodb->get_results("match (p:Project)-[:HAS_DATASET]->(d:Dataset) where p.userpkey = " . (int)$userpkey . " and p.id = " . (int)$projectId
+				. " return distinct d.id as id, d.created_by as who") ?: array() as $r) {
+			$who = (int)$r->get('who');
+			if ($who > 0 && $who !== (int)$userpkey) $out[(string)$r->get('id')] = $who;
+		}
+		return $out;
 	}
 
 	// ---------------------------------------------------------------------
@@ -855,15 +873,19 @@ class FieldCopy
 	 * @param array  $spots           its spots (features), ids already rewritten
 	 * @param mixed  $sourceDatasetId the original dataset, for what the load path does not write
 	 * @param array  $newImages       new photo id (string) => the original photo's node
+	 * @param int|null $fromUser      the original's owner, when not $userpkey
+	 * @param int|null $maker         who made the dataset, when not $userpkey
 	 */
 	private function loadDataset($dst, $userpkey, $projectId, $dataset, array $spots, $sourceDatasetId, array $map, array $newImages,
-		array &$counts, array &$madeFiles, array &$madeImages, $tell, $totalSpots)
+		array &$counts, array &$madeFiles, array &$madeImages, $tell, $totalSpots, $fromUser = null, $maker = null)
 	{
+		$fromUser = $fromUser ?? $userpkey;
+		$maker = $maker ?? $userpkey;
 		$datasetId = $dataset->id;
-		$dst->insertDataset(json_encode($dataset), null, $userpkey);
-		$this->carryNodeExtras('Dataset', $userpkey, $sourceDatasetId, $datasetId,
-			array('id', 'userpkey', 'created_by', 'collaboratorpkey', 'datecreated', 'centroid'), array('datasettype'));
-		$dst->addDatasetToProject($projectId, $datasetId, "HAS_DATASET");
+		$dst->insertDataset(json_encode($dataset), null, $maker);
+		$this->carryNodeExtras('Dataset', $fromUser, $sourceDatasetId, $datasetId,
+			array('id', 'userpkey', 'created_by', 'collaboratorpkey', 'datecreated', 'centroid'), array('datasettype'), $userpkey);
+		$dst->addDatasetToProject($projectId, $datasetId, "HAS_DATASET", null, $maker);
 		$dst->setSampleSyncContext($projectId, $datasetId);
 		field_search_sync_suppress();
 		try {
@@ -883,6 +905,7 @@ class FieldCopy
 						$source = $this->imageFile($node);
 						$node['id'] = is_numeric($i->id) ? (int)$i->id : $i->id;
 						$node['userpkey'] = $userpkey;
+						if ($fromUser !== $userpkey && (int)($node['created_by'] ?? $fromUser) === $fromUser) $node['created_by'] = $userpkey;
 						unset($node['filename']);
 						if ($source === '') {
 							// Never uploaded: the copy keeps the photo's record, without a file.
@@ -928,13 +951,15 @@ class FieldCopy
 	 *
 	 * @param array $never  properties that are the copy's own
 	 * @param array $always properties taken from the original even when the copy has a value
+	 * @param int|null $toUser the copy's owner, when it is another account
 	 */
-	private function carryNodeExtras($label, $userpkey, $oldId, $newId, array $never, array $always)
+	private function carryNodeExtras($label, $userpkey, $oldId, $newId, array $never, array $always, $toUser = null)
 	{
 		$userpkey = (int)$userpkey;
+		$toUser = $toUser === null ? $userpkey : (int)$toUser;
 		if (!preg_match('/^\d+$/', (string)$oldId) || !preg_match('/^\d+$/', (string)$newId)) return;
 		$src = $this->neodb->getNode("match (n:$label) where n.id = $oldId and n.userpkey = $userpkey return n limit 1");
-		$dst = $this->neodb->getNode("match (n:$label) where n.id = $newId and n.userpkey = $userpkey return n limit 1");
+		$dst = $this->neodb->getNode("match (n:$label) where n.id = $newId and n.userpkey = $toUser return n limit 1");
 		if (!is_array($src) || !is_array($dst)) return;
 		$extra = array();
 		foreach ($src as $key => $value) {
@@ -944,7 +969,7 @@ class FieldCopy
 			}
 		}
 		if (!$extra) return;
-		$this->neodb->query("match (n:$label) where n.id = $newId and n.userpkey = $userpkey set n += " . $this->neodb->escape(json_encode($extra)) . " return id(n)");
+		$this->neodb->query("match (n:$label) where n.id = $newId and n.userpkey = $toUser set n += " . $this->neodb->escape(json_encode($extra)) . " return id(n)");
 	}
 
 	/**

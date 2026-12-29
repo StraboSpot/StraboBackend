@@ -32,12 +32,19 @@
  *              knows its owners.
  *
  *              Applications: 'experimental' (project id = straboexp.project
- *              uuid) and 'micro' (project id = micro_projectmetadata id; its
- *              side is in RgMicro.php). StraboField comes later.
+ *              uuid), 'micro' (project id = micro_projectmetadata id; its
+ *              side is in RgMicro.php) and 'field' (project id =
+ *              "<owner's pkey>-<id>"; RgField.php).
  *
  *              StraboExperimental asks level() on every request. StraboMicro
- *              reads its own member list, so each change here is written to
- *              that list in the same transaction (microsync/lib/MsGroups.php).
+ *              and StraboField read their own lists, so each change here is
+ *              written to that list in the same transaction
+ *              (microsync/lib/MsGroups.php, RgField::refresh).
+ *
+ *              A StraboField project that others in the group can change leaves
+ *              some days later, so that unsent field work can still be
+ *              uploaded, and its copy is made in the background
+ *              (RgFieldLeaving.php).
  *
  * @package    StraboSpot Web Site
  * @author     Jason Ash <jasonash@ku.edu>
@@ -48,10 +55,12 @@
 
 require_once __DIR__ . '/RgGroups.php';
 require_once __DIR__ . '/RgMicro.php';
+require_once __DIR__ . '/RgField.php';
+require_once __DIR__ . '/RgFieldLeaving.php';
 
 class RgProjects {
 
-	const APPS = array('experimental', 'micro');
+	const APPS = array('experimental', 'field', 'micro');
 
 	const APP_LABEL = array('experimental' => 'StraboExperimental', 'field' => 'StraboField', 'micro' => 'StraboMicro');
 
@@ -127,6 +136,9 @@ class RgProjects {
 		if ($app === 'micro') {
 			return RgMicro::addable($db, $me);
 		}
+		if ($app === 'field') {
+			return RgField::addable($db, $me);
+		}
 		$rows = $db->rows(
 			"SELECT p.uuid AS project_id, p.name,
 			        EXISTS (SELECT 1 FROM straboexp.collaborators c WHERE c.project_uuid = p.uuid AND c.state IN ('active', 'invited')) AS shared
@@ -163,6 +175,8 @@ class RgProjects {
 			// Shared one way only (the other half is in ExpCollab::invite)
 			if ($app === 'micro') {
 				RgMicro::needAddable($db, $p);
+			} elseif ($app === 'field') {
+				RgField::needAddable($db, $me, $g['id'], $p);
 			} else {
 				require_once __DIR__ . '/../../experimental/lib/ExpCollab.php';
 				ExpCollab::lockProject($db, $p['project_id']);
@@ -210,6 +224,9 @@ class RgProjects {
 			if ($gp['owner_pkey'] !== (int)$me && $g['role'] !== 'owner') {
 				throw new RgError('forbidden', 'Only the project\'s owner and the group\'s owner can take a project out of the group.');
 			}
+			if ($gp['app'] === 'field' && RgFieldLeaving::isLeaving($db, $gp['id'])) {
+				throw new RgError('leaving', 'This project is leaving the group already.');
+			}
 			if ($gp['owner_pkey'] === $g['owner_pkey']) {
 				$copy = false;
 			} elseif ($gp['owner_pkey'] === (int)$me) {
@@ -253,6 +270,14 @@ class RgProjects {
 	 * the levels set for single people stay as they are.
 	 */
 	private static function takeAway($db, $gp, $g, $copy, $how, $by) {
+		if ($gp['app'] === 'field') {
+			$wait = RgField::othersCanEdit($db, $gp['project_id']) || self::othersWorked($db, $gp['project_id'], 'field');
+			if ($copy || $wait) {
+				// Taken out by its owner before anyone uploaded: known only when the day has come
+				$later = !$copy && $how === 'taken_out' && $gp['owner_pkey'] !== $g['owner_pkey'];
+				return RgFieldLeaving::plan($db, $gp, $g, $later ? null : $copy, $wait, $how, $by);
+			}
+		}
 		if (!$copy) {
 			$db->q("DELETE FROM strabogroups.projects WHERE id = $1", array($gp['id']));
 			self::tellApp($db, $gp['app'], $gp['project_id'], $by);
@@ -273,16 +298,19 @@ class RgProjects {
 		return $made;
 	}
 
-	/** Who may work in this project changed: StraboMicro keeps its own list. Inside the transaction. */
+	/** Who may work in this project changed: StraboMicro and StraboField keep their own lists. Inside the transaction. */
 	private static function tellApp($db, $app, $projectId, $by) {
 		if ($app === 'micro') {
 			MsGroups::refresh($db, (int)$projectId, $by);
+		} elseif ($app === 'field') {
+			RgField::refresh($db, $projectId);
 		}
 	}
 
 	/** The same for every project of a group: someone joined, left or got another role, or the group was deleted. */
 	public static function tellApps($db, $gid, $by) {
 		MsGroups::refreshGroup($db, $gid, $by);
+		RgField::refreshGroup($db, $gid);
 	}
 
 	/** After the commit: build what the website and the search show of the copies. $site is the site's $db wrapper. */
@@ -291,6 +319,8 @@ class RgProjects {
 		foreach ((array)$copies as $c) {
 			if ($c['app'] === 'micro') {
 				MsProjectCopy::finish($c['pid']);
+			} elseif ($c['app'] === 'field') {
+				RgFieldLeaving::tell($site, $c);
 			} else {
 				$exp[] = $c;
 			}
@@ -299,6 +329,7 @@ class RgProjects {
 			require_once __DIR__ . '/../../experimental/lib/ExpProjectCopy.php';
 			ExpProjectCopy::finish($site, $exp);
 		}
+		RgFieldLeaving::kick(new MsDb($site));
 	}
 
 	/** After a rollback: the files of copies that did not come to be. */
@@ -326,6 +357,9 @@ class RgProjects {
 	public static function othersWorked($db, $projectId, $app = 'experimental') {
 		if ($app === 'micro') {
 			return RgMicro::othersWorked($db, $projectId);
+		}
+		if ($app === 'field') {
+			return RgField::othersWorked($projectId);
 		}
 		return MsDb::bool($db->val(
 			"SELECT EXISTS (SELECT 1 FROM strabogroups.projects gp WHERE gp.app = 'experimental' AND gp.project_id = $1 AND gp.others_worked)
@@ -412,8 +446,9 @@ class RgProjects {
 	 * null when hidden from me: those are left out), canRemove, canSetLevels
 	 * (the project's owner and the group's owner), othersWorked (someone but
 	 * its owner worked in it), origin (what it was copied from, '' = not a
-	 * copy), viewable (false: its website pages are not built yet), leftOut (StraboMicro: people of the group who cannot open it
-	 * because they have their own copy) and for those two:
+	 * copy), viewable (false: its website pages are not built yet), leftOut (StraboMicro, StraboField: people of the group who cannot open it
+	 * because they have their own copy), waits, leaving and guests (StraboField:
+	 * it would leave after some days only, RgFieldLeaving::of, and people in this one project only) and for those two:
 	 * exceptions (user pkey => access) and setNotes (user pkey => who set the
 	 * level and when).
 	 */
@@ -426,7 +461,7 @@ class RgProjects {
 			   JOIN straboexp.project p ON gp.app = 'experimental' AND p.uuid = gp.project_id
 			  WHERE gp.group_id = $1",
 			array($g['id']));
-		$rows = array_merge($rows, RgMicro::rows($db, $g['id']));
+		$rows = array_merge($rows, RgMicro::rows($db, $g['id']), RgField::rows($db, $g['id']));
 		usort($rows, function ($a, $b) {
 			return strcmp(mb_strtolower($a['name']), mb_strtolower($b['name'])) ?: (int)$a['id'] - (int)$b['id'];
 		});
@@ -466,12 +501,21 @@ class RgProjects {
 			$people[] = $e['saved_by'];
 		}
 		$leftOut = array();
+		$guests = array();
 		foreach ($rows as $r) {
 			if ($r['app'] === 'micro') {
 				$leftOut[(int)$r['id']] = MsGroups::leftOut($db, (int)$r['project_pkey']);
-				$people = array_merge($people, $leftOut[(int)$r['id']]);
+			} elseif ($r['app'] === 'field') {
+				$leftOut[(int)$r['id']] = RgField::leftOut($db, $r['project_id']);
+				$guests[(int)$r['id']] = RgField::guests($db, $r['project_id']);
+				$recent['field'][(int)$r['project_pkey']] = RgField::recent($r['project_id']);
+				$people = array_merge($people, array_keys($guests[(int)$r['id']]), array_column($recent['field'][(int)$r['project_pkey']], 'saved_by'));
+			} else {
+				continue;
 			}
+			$people = array_merge($people, $leftOut[(int)$r['id']]);
 		}
+		$leaving = RgFieldLeaving::of($db, $g, $me);
 		$users = RgGroups::users($db, $people);
 		require_once __DIR__ . '/../../experimental/lib/ExpProjectCopy.php';
 		$origins = array();
@@ -514,6 +558,10 @@ class RgProjects {
 				'othersWorked' => $mine && $g['role'] !== 'owner' && self::othersWorked($db, $r['project_id'], $r['app']),
 				'origin'     => isset($origins[$r['app']][$r['project_id']]) ? $origins[$r['app']][$r['project_id']] : '',
 				'leftOut'    => array_map(function ($pkey) use ($users) { return RgGroups::user($users, $pkey); }, isset($leftOut[$id]) ? $leftOut[$id] : array()),
+				'waits'      => $r['app'] === 'field' && ($mine || $g['role'] === 'owner') && (RgField::othersCanEdit($db, $r['project_id']) || RgField::othersWorked($r['project_id'])),
+				'leaving'    => isset($leaving[$id]) ? $leaving[$id] : null,
+				'guests'     => array_map(function ($pkey, $lv) use ($users) { return array('user' => RgGroups::user($users, $pkey), 'level' => $lv); },
+					array_keys($guests[$id] ?? array()), array_values($guests[$id] ?? array())),
 				'exceptions' => $sets ? $ex : array(),
 				'setNotes'   => $notes,
 				'recent'     => array_map(function ($e) use ($users) {
@@ -546,6 +594,36 @@ class RgProjects {
 		return isset(self::ACCESS_LABEL[$access]) ? self::ACCESS_LABEL[$access] : (string)$access;
 	}
 
+	/** Take a guest out of one StraboField project (its owner, or the group's owner); answers the project's name. */
+	public static function removeGuest($db, $me, $gid, $groupProjectId, $pkey) {
+		$db->begin();
+		try {
+			$g = RgGroups::group($db, $gid, $me, true);
+			$gp = self::groupProject($db, $g['id'], $groupProjectId);
+			if ($gp['owner_pkey'] !== (int)$me && $g['role'] !== 'owner') {
+				throw new RgError('forbidden', 'Only the project\'s owner and the group\'s owner can remove a guest.');
+			}
+			if ($gp['app'] !== 'field' || !RgField::removeGuest($db, $gp['project_id'], $pkey)) {
+				throw new RgError('not_found', 'That person is not a guest in this project.');
+			}
+			$db->commit();
+		} catch (Exception $e) {
+			$db->rollback();
+			throw $e;
+		}
+		return $gp['name'];
+	}
+
+	/** The email address of a guest in one of the group's projects, to invite them to the group. */
+	public static function guestEmail($db, $me, $gid, $groupProjectId, $pkey) {
+		$g = RgGroups::group($db, $gid, $me);
+		$gp = self::groupProject($db, $g['id'], $groupProjectId);
+		if ($gp['app'] !== 'field' || !isset(RgField::guests($db, $gp['project_id'])[(int)$pkey])) {
+			throw new RgError('not_found', 'That person is not a guest in this project.');
+		}
+		return (string)$db->val("SELECT email FROM public.users WHERE pkey = $1 AND deleted = false", array((int)$pkey));
+	}
+
 	// --------------------------------------------------------------- helpers
 
 	private static function needApp($app) {
@@ -559,6 +637,9 @@ class RgProjects {
 		if ($app === 'micro') {
 			return RgMicro::project($db, $projectId);
 		}
+		if ($app === 'field') {
+			return RgField::project($projectId);
+		}
 		$p = $db->row("SELECT uuid AS project_id, name, userpkey AS owner_pkey FROM straboexp.project WHERE uuid = $1",
 			array((string)$projectId));
 		if ($p !== null) {
@@ -568,7 +649,7 @@ class RgProjects {
 	}
 
 	/** A project's row in this group with its name and owner. Throws not_found. */
-	private static function groupProject($db, $gid, $groupProjectId) {
+	public static function groupProject($db, $gid, $groupProjectId) {
 		$gp = $db->row("SELECT id, app, project_id FROM strabogroups.projects WHERE id = $1 AND group_id = $2",
 			array((int)$groupProjectId, (int)$gid));
 		$p = $gp === null ? null : self::project($db, $gp['app'], $gp['project_id']);

@@ -553,7 +553,8 @@ function _field_sample_sync_compute_seed($db, $projectStraboId, $ownerPkey) {
           WHERE strabo_project_id = $1
             AND project_owner_user_pkey = $2
             AND accepted = TRUE
-            AND disabled = FALSE",
+            AND disabled = FALSE
+            AND group_id IS NULL", // (people of a research group reach the samples through the project)
         array((string)$projectStraboId, (int)$ownerPkey)
     );
     if (!is_array($rows)) return $out;

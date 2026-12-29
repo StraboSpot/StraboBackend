@@ -26,7 +26,7 @@ if($uuid == "") exit("No uuid provided.");
 // by project_owner_user_pkey means a non-owner (or the collaborator themselves)
 // matches zero rows, closing the self-escalation / tamper path.
 $db->prepare_query(
-	"UPDATE collaborators SET collaboration_level = $1 WHERE uuid = $2 AND project_owner_user_pkey = $3",
+	"UPDATE collaborators SET collaboration_level = $1 WHERE uuid = $2 AND project_owner_user_pkey = $3 AND group_id IS NULL", // (in through a research group: its page sets the level)
 	array($level, $uuid, $userpkey)
 );
 

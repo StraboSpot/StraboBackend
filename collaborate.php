@@ -34,6 +34,9 @@ $rows = $db->get_results_prepared("
 	ORDER BY email
 ", array($project_id, $userpkey));
 
+require_once(__DIR__ . '/researchgroups/lib/RgField.php');
+$rgGroup = RgField::groupOf($db, $userpkey, (int)$project_id);
+
 include 'includes/mheader.php';
 ?>
 <script>
@@ -89,6 +92,22 @@ if(is_array($inviteResults) && (count($inviteResults['invited']) || !empty($invi
 <?php } ?>
 
 <?php
+if($rgGroup !== null){ // its people are managed on the group's page
+?>
+						<div style="margin:0 0 1.5em 0;padding:1em 1.25em;border-radius:6px;background:rgba(255,255,255,0.06);border-left:4px solid #6cc3b8;">
+							<p style="margin:0 0 .8em 0;"><strong><?php echo htmlspecialchars((string)$project_name)?></strong> is in the research group <strong><?php echo htmlspecialchars($rgGroup['name'])?></strong>. Who can work in it, and at which level, is set on the group's page.</p>
+							<p style="margin:0 0 1em 0;">While it is in the group it cannot be shared with single people, paused, transferred or deleted. To do that, take it out of the group first.</p>
+							<a class="button primary small" href="/research_group?g=<?php echo $rgGroup['id']?>">Open the Group</a>
+							<a class="button small" href="/my_field_data">My StraboField Data</a>
+						</div>
+						<div class="bottomSpacer"></div>
+					</div>
+				</div>
+<?php
+	include 'includes/mfooter.php';
+	exit();
+}
+
 if(!empty($rows)){
 
 ?>

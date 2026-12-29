@@ -2742,6 +2742,9 @@ File content of image is returned.
 				<li class="listitem">
 					<span class="strong"><code class="literal"><strong>204:</strong> No Content</code></span>
 				</li>
+				<li class="listitem">
+					<span class="strong"><code class="literal"><strong>409:</strong> Conflict</code></span>, with an "Error" text to show: the project is in a research group and has to leave it first. Nothing was deleted.
+				</li>
 
 			</ul>
 		</div>

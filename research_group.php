@@ -46,13 +46,20 @@ $giveable = RgGroups::assignable($g['role']);
 $csrf = rg_token();
 $result = rg_take_result($gid);
 $stateText = array('active' => 'Member', 'invited' => 'Invited', 'declined' => 'Declined');
-// The StraboMicro lists follow every change by themselves; this only catches what
+// The StraboMicro and StraboField lists follow every change by themselves; this only catches what
 // happened outside the group, such as someone deleting their own copy of a project
 MsGroups::catchUp($rgdb, $gid);
+RgField::catchUp($rgdb, $gid);
+RgFieldLeaving::kick($rgdb); // (cron does this too)
+$appIcon = array('experimental' => 'beaker', 'field' => 'pickaxe', 'micro' => 'microscope');
+$appPage = array('experimental' => '/my_experimental_data', 'field' => '/my_field_data', 'micro' => '/my_micro_data');
 $projects = RgProjects::listing($rgdb, $g, $me);
 $mayAdd = RgProjects::mayAdd($g['role']);
 $addable = array();
 foreach ($mayAdd ? RgProjects::APPS : array() as $app) {
+	if ($app === 'field' && !RgField::mayAdd($me)) {
+		continue; // sharing StraboField projects is still being tried out
+	}
 	$addable[$app] = RgProjects::addable($rgdb, $me, $app);
 }
 $addableCount = array_sum(array_map('count', $addable));
@@ -159,6 +166,11 @@ include 'includes/mheader.php';
 .rgRecentRow > a, .rgRecentRow > .rgItem { min-width:0; overflow-wrap:anywhere; }
 .rgRecentRow > span:last-child { white-space:nowrap; color:rgba(255,255,255,0.7); }
 .rgNote { font-size:0.9em; color:rgba(255,255,255,0.62); }
+.rgLeaving { margin:0.7em 0; padding:0.7em 0.9em; border-left:3px solid #e0a94a; background:rgba(224,169,74,0.1); font-size:0.95em; }
+.rgLeaving .rgForm { margin:0.6em 0 0 0; }
+.rgLeaving .button, .rgGuest .button { margin:0; }
+.rgGuest { align-items:center; flex-wrap:wrap; }
+.rgGuest .rgForm { display:inline-block; margin:0 0 0 0.4em; }
 /* What the project's owner manages */
 .rgCardFoot { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:8px 12px; margin-top:1em; }
 .rgCardFoot .rgAccess { flex:1 1 20em; min-width:0; font-size:0.95em; }
@@ -240,21 +252,23 @@ include 'includes/mheader.php';
 	// The project's own owner has no level to set
 	$levelHere = $pr['canSetLevels'] ? array_filter($levelMembers, function ($m) use ($pr) { return (int)$m['user']['pkey'] !== (int)$pr['owner']['pkey']; }) : array();
 	$micro = $pr['app'] === 'micro';
-	$overview = $micro ? '/microproject?id=' . $pr['projectKey'] : '/experimental/overview_project.php?u=' . htmlspecialchars($pr['projectId']);
-	$what = $micro ? 'micrograph' : 'experiment';
+	$field = $pr['app'] === 'field' ? RgField::split($pr['projectId']) : null; // owner, id
+	$overview = $micro ? '/microproject?id=' . $pr['projectKey'] : ($field !== null ? '/fpl/' . $field[1] . '?owner=' . $field[0]
+		: '/experimental/overview_project.php?u=' . htmlspecialchars($pr['projectId']));
+	$what = $micro ? 'micrograph' : ($field !== null ? 'dataset' : 'experiment');
 ?>
 				<div class="rgCard">
 					<div class="rgCardHead">
-						<img src="/fullsearch/images/<?php echo $micro ? 'microscope' : 'beaker'?>.png" alt="">
-						<span><?php echo htmlspecialchars(RgProjects::APP_LABEL[$pr['app']])?> <span class="rgWhat">&middot; <?php echo $pr['itemCount']?> <?php echo $pr['itemCount'] === 1 ? $what : $what . 's'?><?php echo count($pr['recent']) > 0 ? ' &middot; Last saved ' . htmlspecialchars($pr['recent'][0]['savedOn']) : ''?></span></span>
+						<img src="/fullsearch/images/<?php echo $appIcon[$pr['app']]?>.png" alt="">
+						<span><?php echo htmlspecialchars(RgProjects::APP_LABEL[$pr['app']])?> <span class="rgWhat">&middot; <?php echo $pr['itemCount']?> <?php echo $pr['itemCount'] === 1 ? $what : $what . 's'?><?php echo count($pr['recent']) > 0 && $pr['recent'][0]['savedOn'] !== '' ? ' &middot; Last saved ' . htmlspecialchars($pr['recent'][0]['savedOn']) : ''?></span></span>
 						<span class="rgCardBtns">
 <?php if ($micro) { ?>
 							<a class="button small" href="/micro_history?project_id=<?php echo $pr['projectKey']?>">History</a>
-<?php } elseif ($pr['myLevel'] !== 'viewer') { ?>
+<?php } elseif ($field === null && $pr['myLevel'] !== 'viewer') { ?>
 							<a class="button small" href="/experimental/add_experiment?ppk=<?php echo $pr['projectKey']?>">Add Experiment</a>
 <?php } ?>
 <?php if ($pr['viewable']) { ?>
-							<a class="button primary small" href="<?php echo $overview?>" target="_blank" rel="noopener">Overview</a>
+							<a class="button primary small" href="<?php echo $overview?>" target="_blank" rel="noopener"><?php echo $field !== null ? 'Project Page' : 'Overview'?></a>
 <?php } ?>
 						</span>
 					</div>
@@ -271,12 +285,33 @@ include 'includes/mheader.php';
 <?php } ?>
 <?php if ($micro) { ?>
 					<div class="rgNote">To work in this project, open it in StraboMicro with File &gt; Open Remote Project.</div>
+<?php } elseif ($field !== null) { ?>
+					<div class="rgNote"><?php echo $pr['myLevel'] === 'viewer' ? 'To see this project in the field, download it' : 'To work in this project, download it'?> in the StraboField app, from the projects on the server.<?php echo $pr['myLevel'] === 'viewer' ? '' : ' Everyone changes only the datasets they made themselves.'?></div>
+<?php } ?>
+<?php if ($pr['leaving'] !== null) { $lv = $pr['leaving']; ?>
+					<div class="rgLeaving">
+<?php if ($lv['due'] || $lv['failed']) { ?>
+						<div><?php echo $lv['failed'] ? 'This project is leaving the group, but the group\'s copy could not be made yet. It is tried again every hour, and the project stays shared until then.'
+							: ($lv['copy'] === false ? 'This project is leaving the group now.' : 'This project is leaving the group. ' . ($lv['copy'] ? 'The group\'s copy' : 'If others have worked in it, the group\'s copy')
+								. ' is being made and takes its place in a few minutes.')?></div>
+<?php } else { ?>
+						<div><b>Leaves the group on <?php echo htmlspecialchars($lv['on'])?>.</b> Please upload any work you still have on a device before then; the server cannot take it afterwards. <?php echo $lv['copy'] ? 'The group then gets its own copy.' : ($lv['copy'] === null ? 'If others have worked in it by then, the group gets its own copy.' : 'The group does not keep a copy.')?></div>
+<?php } ?>
+<?php if ($lv['canKeep']) { ?>
+						<form method="post" action="/research_group_action" class="rgForm">
+							<?php echo rg_form_fields($gid, $csrf)?>
+							<input type="hidden" name="action" value="keep_project">
+							<input type="hidden" name="gpid" value="<?php echo $pr['id']?>">
+							<button type="submit" class="button small">Keep in the Group</button>
+						</form>
+<?php } ?>
+					</div>
 <?php } ?>
 <?php if (count($pr['leftOut']) > 0) {
 	$outNames = array_map(function ($u) use ($me) { return $u['pkey'] === $me ? 'You' : $u['name']; }, $pr['leftOut']);
 	$outOne = count($outNames) === 1 && $outNames[0] !== 'You';
 ?>
-					<div class="rgNote"><?php echo htmlspecialchars(implode(', ', $outNames))?> cannot open this project yet, because <?php echo $outOne ? 'this person already has' : 'they already have'?> their own project with the same id on StraboSpot (an upload of a copy, for example). Once that one is deleted from StraboSpot, this one appears.</div>
+					<div class="rgNote"><?php echo htmlspecialchars(implode(', ', $outNames))?> cannot open this project yet, because <?php echo $outOne ? 'this person already has' : 'they already have'?> <?php echo $field !== null ? 'or work' . ($outOne ? 's' : '') . ' in another copy of this same project on StraboSpot (as with a project handed out to a class). Once that one is deleted, or no longer shared with them, this one appears.' : 'their own project with the same id on StraboSpot (an upload of a copy, for example). Once that one is deleted from StraboSpot, this one appears.'?></div>
 <?php } ?>
 					<div class="rgSub">Recently saved</div>
 <?php if (count($pr['recent']) === 0) { ?>
@@ -284,13 +319,43 @@ include 'includes/mheader.php';
 <?php } ?>
 <?php foreach ($pr['recent'] as $re) { ?>
 					<div class="rgRecentRow">
-<?php if ($micro) { ?>
+<?php if ($micro || $field !== null) { ?>
 						<span class="rgItem"><?php echo htmlspecialchars($re['label'])?></span>
 <?php } else { ?>
 						<a href="/experimental/view_experiment?e=<?php echo $re['pkey']?>"><?php echo htmlspecialchars($re['label'])?></a>
 <?php } ?>
-						<span><?php echo htmlspecialchars($re['savedOn'])?> &middot; <?php echo htmlspecialchars($re['savedBy'])?></span>
+						<span><?php echo $re['savedOn'] !== '' ? htmlspecialchars($re['savedOn']) . ' &middot; ' : ''?><?php echo htmlspecialchars($re['savedBy'])?></span>
 					</div>
+<?php } ?>
+<?php if (count($pr['guests']) > 0) { ?>
+					<div class="rgSub">Guests</div>
+					<div class="rgNote">Let in at the outcrop from StraboField Lite. They are in this project only, not in the group.</div>
+<?php foreach ($pr['guests'] as $gu) { ?>
+					<div class="rgRecentRow rgGuest">
+						<span class="rgItem"><?php echo htmlspecialchars($gu['user']['name'])?> &middot; <?php echo $gu['level'] === 'edit' ? 'can add data' : 'can only look'?></span>
+						<span>
+<?php if ($manages) { ?>
+							<form method="post" action="/research_group_action" class="rgForm">
+								<?php echo rg_form_fields($gid, $csrf)?>
+								<input type="hidden" name="action" value="invite_guest">
+								<input type="hidden" name="gpid" value="<?php echo $pr['id']?>">
+								<input type="hidden" name="pkey" value="<?php echo (int)$gu['user']['pkey']?>">
+								<input type="hidden" name="role" value="<?php echo $gu['level'] === 'edit' ? 'contributor' : 'viewer'?>">
+								<button type="submit" class="button small">Invite to Group</button>
+							</form>
+<?php } ?>
+<?php if ($pr['canRemove']) { ?>
+							<form method="post" action="/research_group_action" class="rgForm" onsubmit="return confirm('Remove this guest from the project?')">
+								<?php echo rg_form_fields($gid, $csrf)?>
+								<input type="hidden" name="action" value="remove_guest">
+								<input type="hidden" name="gpid" value="<?php echo $pr['id']?>">
+								<input type="hidden" name="pkey" value="<?php echo (int)$gu['user']['pkey']?>">
+								<button type="submit" class="button small">Remove</button>
+							</form>
+<?php } ?>
+						</span>
+					</div>
+<?php } ?>
 <?php } ?>
 <?php if ($pr['canRemove'] || count($levelHere) > 0) { ?>
 					<div class="rgCardFoot">
@@ -323,10 +388,11 @@ include 'includes/mheader.php';
 							</div>
 						</details>
 <?php } ?>
-<?php if ($pr['canRemove']) { ?>
+<?php if ($pr['canRemove'] && $pr['leaving'] === null) { ?>
 <?php if ($pr['mine'] || (int)$pr['owner']['pkey'] === (int)$g['owner_pkey']) {
 	$ask = 'Take this project out of the group? The members lose access to it. The project itself is not changed.'
-		. ($pr['othersWorked'] ? ' Others in the group have worked in it, so the group keeps a copy, owned by the group\'s owner.' : '');
+		. ($pr['waits'] ? ' Others can change it, so it stays shared for ' . RgFieldLeaving::DAYS . ' more days for uploads from the field.' . ($isOwner ? '' : ' If they have worked in it, the group then gets a copy, owned by the group\'s owner.') : '')
+		. ($field === null && $pr['othersWorked'] ? ' Others in the group have worked in it, so the group keeps a copy, owned by the group\'s owner.' : '');
 ?>
 						<form method="post" action="/research_group_action" class="rgForm" onsubmit="return confirm(<?php echo htmlspecialchars(json_encode($ask))?>)">
 							<?php echo rg_form_fields($gid, $csrf)?>
@@ -341,7 +407,7 @@ include 'includes/mheader.php';
 								<?php echo rg_form_fields($gid, $csrf)?>
 								<input type="hidden" name="action" value="remove_project">
 								<input type="hidden" name="gpid" value="<?php echo $pr['id']?>">
-								<p class="rgHelp"><?php echo htmlspecialchars($pr['owner']['name'])?> keeps the original, and the group loses access to it. With a copy, the group goes on working in a project that you own.</p>
+								<p class="rgHelp"><?php echo htmlspecialchars($pr['owner']['name'])?> keeps the original, and the group loses access to it. With a copy, the group goes on working in a project that you own.<?php echo $field !== null ? ($pr['waits'] ? ' Either way it stays shared for ' . RgFieldLeaving::DAYS . ' more days for uploads from the field.' : '') : ''?></p>
 								<button type="submit" name="keep" value="1" class="button primary small">Take Out, Keep a Copy</button>
 								<button type="submit" name="keep" value="0" class="button small">Take Out, No Copy</button>
 							</form>
@@ -353,7 +419,7 @@ include 'includes/mheader.php';
 				</div>
 <?php } ?>
 <?php if (count($projects) > 0) { ?>
-				<p class="rgHelp">The group's projects are also listed on each member's <a href="/my_experimental_data">My StraboExperimental Data</a> and <a href="/my_micro_data">My StraboMicro Data</a> pages.</p>
+				<p class="rgHelp">The group's projects are also listed on each member's <a href="/my_experimental_data">My StraboExperimental Data</a>, <a href="/my_field_data">My StraboField Data</a> and <a href="/my_micro_data">My StraboMicro Data</a> pages.</p>
 <?php } ?>
 <?php if ($mayAdd) { ?>
 				<div class="rgAdd">
@@ -371,14 +437,14 @@ include 'includes/mheader.php';
 					<div class="rgApps" role="group" aria-label="Application" hidden>
 <?php foreach ($addable as $app => $list) { ?>
 						<button type="button" class="rgApp" data-app="<?php echo $app?>" aria-pressed="false" aria-controls="rgAdd-<?php echo $app?>">
-							<img src="/fullsearch/images/<?php echo $app === 'micro' ? 'microscope' : 'beaker'?>.png" alt="">
+							<img src="/fullsearch/images/<?php echo $appIcon[$app]?>.png" alt="">
 							<span><?php echo htmlspecialchars(RgProjects::APP_LABEL[$app])?><small><?php $n = count($canAdd[$app]); echo $n === 0 ? 'none to add' : ($n === 1 ? '1 project to add' : $n . ' projects to add')?></small></span>
 						</button>
 <?php } ?>
 					</div>
 <?php foreach ($addable as $app => $list) {
 	$label = RgProjects::APP_LABEL[$app];
-	$dataPage = $app === 'micro' ? '/my_micro_data' : '/my_experimental_data';
+	$dataPage = $appPage[$app];
 ?>
 					<div class="rgAppPanel" id="rgAdd-<?php echo $app?>">
 <?php if (count($canAdd[$app]) > 0) { ?>
@@ -402,6 +468,11 @@ include 'includes/mheader.php';
 <?php } ?>
 <?php if ($app === 'micro') { ?>
 						<p class="rgHelp">Everyone needs StraboMicro 2.0.55 or newer to open the project. Its people are then managed here, not in the app.</p>
+<?php } elseif ($app === 'field') { ?>
+						<p class="rgHelp">Members find the project in the StraboField app, among the projects on the server. In StraboField everyone changes only the datasets they made themselves, so Editor and Contributor are the same there. While others are in the project, you edit it in the app and not on the website.</p>
+<?php if (!$isOwner) { ?>
+						<p class="rgHelp">If you leave the group or take the project out, it stays shared for <?php echo RgFieldLeaving::DAYS?> more days, so that they can upload work done in the field.</p>
+<?php } ?>
 <?php } else { ?>
 						<p class="rgHelp">Group members can also see the samples used in the project and link them to their own work in the group.</p>
 <?php } ?>
@@ -436,7 +507,7 @@ include 'includes/mheader.php';
 					})();
 					</script>
 <?php } else { ?>
-				<p class="rgHelp">You have no StraboExperimental or StraboMicro project to add: each of yours is already in a research group, or you have not made one yet. <a href="/experimental/add_project">Add a StraboExperimental project</a></p>
+				<p class="rgHelp">You have no project to add: each of yours is already in a research group, or you have not made one yet. <a href="/experimental/add_project">Add a StraboExperimental project</a></p>
 <?php } ?>
 				</div>
 <?php } ?>
@@ -542,7 +613,7 @@ include 'includes/mheader.php';
 					<ul class="rgHelp rgRoles">
 						<li>Viewers can only look.</li>
 						<li>Contributors add anything, change or delete what they added, and can add their own projects to the group.</li>
-						<li>Editors can change anything, and can add their own projects to the group.</li>
+						<li>Editors can change anything, and can add their own projects to the group. (In StraboField everyone changes only the datasets they made themselves.)</li>
 <?php if ($isOwner) { ?>
 						<li>Managers can do the same as Editors in every project, and can invite and remove people.</li>
 <?php } ?>
