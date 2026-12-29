@@ -83,8 +83,8 @@ function rg_invitations_styles() {
 
 /**
  * The invitations waiting for this person, each with Accept and Decline.
- * Shown on My Research Groups and, with $from 'experimental', on My
- * StraboExperimental Data (an invitation must not depend on its email
+ * Shown on My Research Groups and, with $from 'experimental' or 'micro', on
+ * My StraboExperimental Data and My StraboMicro Data (an invitation must not depend on its email
  * arriving). $from says which page the answer returns to. Prints nothing
  * when there are none.
  */

@@ -85,6 +85,10 @@ try {
 } catch (MsHttpError $e) {
 	micro_delete_done(false, 'This project is not available.');
 }
+$group = MsGroups::groupOf($msdb, $pid);
+if ($group !== null) {
+	micro_delete_done(false, 'This project is in the research group "' . $group['name'] . '". Take it out of the group first (on the group\'s page), then delete it.');
+}
 $name = MsDelete::liveName($msdb, $pid);
 $list = MsMembers::memberList($msdb, $p);
 $others = array_values(array_filter($list['members'], function ($m) { return $m['role'] !== 'owner' && $m['state'] === 'active'; }));

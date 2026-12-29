@@ -15,10 +15,12 @@
  * @link       https://strabospot.org
  */
 
+require_once __DIR__ . '/sync_guard.php';
+
 // micro_projectmetadata row for $pkey when $userpkey may read it, else null.
 function micro_landing_readable_row($db, $pkey, $userpkey) {
 	if (!is_numeric($pkey) || (int)$pkey <= 0 || (string)(int)$pkey !== (string)$pkey) return null;
-	$row = $db->get_row_prepared("SELECT id, userpkey, ispublic FROM micro_projectmetadata WHERE id = $1 AND (ispublic OR userpkey = $2)", array((int)$pkey, (int)$userpkey));
+	$row = $db->get_row_prepared("SELECT id, userpkey, ispublic FROM micro_projectmetadata WHERE id = $1 AND " . micro_sync_readable_sql(), array((int)$pkey, (int)$userpkey));
 	return ($row && $row->id != "") ? $row : null;
 }
 

@@ -78,6 +78,7 @@ class MsMembers {
 		$db->begin();
 		MsStore::lockProject($db, $pid);
 		$p = self::ownerProject($db, $pid, $me);
+		MsGroups::refuse($db, $pid, 'To add someone, invite them to the group on its page on strabospot.org (My Research Groups).');
 		$invitee = $db->row(
 			"SELECT pkey, firstname, email FROM public.users
 			  WHERE lower(email) = lower($1) AND deleted = false ORDER BY pkey LIMIT 1",
@@ -169,6 +170,7 @@ class MsMembers {
 		$db->begin();
 		MsStore::lockProject($db, $pid);
 		self::ownerProject($db, $pid, $me);
+		MsGroups::refuse($db, $pid, MsGroups::ON_THE_GROUP_PAGE);
 		$row = self::memberRow($db, $pid, $pkey);
 		if ($row === null || !in_array($row['state'], array('active', 'invited'), true)) {
 			$db->rollback();
@@ -215,6 +217,9 @@ class MsMembers {
 			$db->rollback();
 			throw new MsHttpError(403, 'forbidden', 'Only the project owner can remove members');
 		}
+		MsGroups::refuse($db, $pid, $leaving
+			? 'You are in it as a member of the group. To leave, open the group\'s page on strabospot.org (My Research Groups).'
+			: MsGroups::ON_THE_GROUP_PAGE);
 		$row = self::memberRow($db, $pid, $pkey);
 		if ($row === null || $row['state'] === 'removed') {
 			$db->rollback();
@@ -246,6 +251,7 @@ class MsMembers {
 		$db->begin();
 		MsStore::lockProject($db, $pid);
 		$p = self::ownerProject($db, $pid, $ctx->me);
+		MsGroups::refuse($db, $pid, 'Take it out of the group first, then transfer it.');
 		$row = $to > 0 ? self::memberRow($db, $pid, $to) : null;
 		if ($row === null || $row['state'] !== 'active' || $row['role'] === 'owner') {
 			$db->rollback();

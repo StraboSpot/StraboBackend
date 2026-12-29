@@ -125,6 +125,7 @@ class MsDelete {
 			$db->rollback();
 			return $existing;
 		}
+		MsGroups::refuse($db, $pid, 'Take it out of the group first (on the group\'s page on strabospot.org), then delete it.');
 		$members = array_map('intval', array_column($db->rows(
 			"SELECT user_pkey FROM strabomicro.micro_members WHERE project_id = $1 AND state = 'active'",
 			array($pid)), 'user_pkey'));

@@ -231,3 +231,5 @@ class MsStore {
 		return self::filesRoot() . '/_staging/' . $uploadId;
 	}
 }
+
+require_once __DIR__ . '/MsGroups.php'; // each needs the other

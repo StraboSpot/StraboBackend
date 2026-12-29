@@ -41,7 +41,9 @@ $name = $db->get_var_prepared(
 	   FROM strabomicro.micro_projectmetadata p WHERE p.id = $1",
 	array($project_id));
 $stateText = array('active' => 'Member', 'invited' => 'Invited', 'declined' => 'Declined');
-$isOwner = $list['myRole'] === 'owner';
+// In a research group: the list is shown, and changed on the group's page
+$group = MsGroups::groupOf($msdb, $project_id);
+$isOwner = $list['myRole'] === 'owner' && $group === null;
 $csrf = micro_collab_token();
 $joinLink = $isOwner ? MsJoin::linkOf($msdb, $project_id) : null;
 $joinOpen = $joinLink !== null && !($joinLink['expired'] === true || $joinLink['expired'] === 't');
@@ -126,7 +128,9 @@ include 'includes/mheader.php';
 <?php } elseif ($result !== null) { ?>
 			<div class="collabResult<?php echo $result['ok'] ? '' : ' bad'?>"><?php echo htmlspecialchars($result['text'])?></div>
 <?php } ?>
-<?php if ($isOwner) { ?>
+<?php if ($group !== null) { ?>
+			<p>This project is in the research group <a href="/research_group?g=<?php echo $group['id']?>"><?php echo htmlspecialchars($group['name'])?></a>. People are invited, given a role and removed on the group's page.</p>
+<?php } elseif ($isOwner) { ?>
 			<p>Changes here and in StraboMicro (File &gt; Collaborate...) are made to the same list.</p>
 <?php } else { ?>
 			<p>Only the project owner can change this list.</p>

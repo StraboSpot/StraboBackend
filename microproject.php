@@ -1,6 +1,7 @@
 <?
 
 include("prepare_connections.php");
+require_once(__DIR__ . '/microdb/lib/sync_guard.php');
 
 
 //include("logincheck.php");
@@ -29,16 +30,15 @@ $row = null;
 if($m !== ''){
 	$resolved = micro_permalink_resolve($db, $m);
 	if($resolved !== null){
-		$row = $db->get_row_prepared("select * from micro_projectmetadata where id = $1 and (ispublic or userpkey = $2)", array((int)$resolved->id, (int)$userpkey));
+		$row = $db->get_row_prepared("select * from micro_projectmetadata where id = $1 and " . micro_sync_readable_sql(), array((int)$resolved->id, (int)$userpkey));
 		if($row && $row->id != "") $id = (int)$row->id; else $row = null;
 	}
 }elseif($id > 0){
-	$row = $db->get_row_prepared("select * from micro_projectmetadata where id = $1 and (ispublic or userpkey = $2)", array($id, (int)$userpkey));
+	$row = $db->get_row_prepared("select * from micro_projectmetadata where id = $1 and " . micro_sync_readable_sql(), array($id, (int)$userpkey));
 	if(!$row || $row->id == "") $row = null;
 }
 
 // Deleted by its owner (synced projects, v3 17ad): say so, also after the purge
-require_once(__DIR__ . '/microdb/lib/sync_guard.php');
 if($row !== null ? micro_sync_is_deleted($db, (int)$row->id) : micro_sync_viewer_deleted($db, $id, $m)){
 	micro_sync_deleted_page_exit();
 }

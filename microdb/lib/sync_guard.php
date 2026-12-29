@@ -44,6 +44,16 @@ function micro_sync_visible_sql($alias = '') {
 		. " AND NOT EXISTS (SELECT 1 FROM strabomicro.micro_deleted_projects dp WHERE dp.project_id = $id)";
 }
 
+/**
+ * SQL condition on micro_projectmetadata: may this person look at the project
+ * on the website? Public, their own, or in a research group they are in
+ * (microsync/lib/MsGroups.php). $param: the placeholder of their pkey.
+ */
+function micro_sync_readable_sql($param = '$2') {
+	return "(ispublic OR userpkey = $param OR EXISTS (SELECT 1 FROM strabomicro.micro_members gm"
+		. " WHERE gm.project_id = micro_projectmetadata.id AND gm.user_pkey = $param AND gm.state = 'active' AND gm.group_id IS NOT NULL))";
+}
+
 /** True when the project (by id) was deleted from StraboSpot by its owner (v3 17ac). */
 function micro_sync_is_deleted($db, $projectId) {
 	return $db->get_var_prepared(
@@ -114,7 +124,7 @@ function micro_sync_deleted_message() {
 /** The microsync classes, for legacy code that hands a synced project over to them. */
 function micro_sync_load_lib() {
 	$lib = __DIR__ . '/../../microsync/lib';
-	foreach (array('MsHttp', 'MsDb', 'MsModel', 'MsStore', 'MsDelete') as $c) {
+	foreach (array('MsHttp', 'MsDb', 'MsModel', 'MsStore', 'MsDelete', 'MsGroups') as $c) {
 		require_once "$lib/$c.php";
 	}
 }
@@ -201,6 +211,12 @@ function micro_sync_delete_plan($db, $userpkey, $straboId) {
 	}
 	if (micro_sync_is_deleted($db, $row->id)) {
 		return array('done' => (int)$row->id);
+	}
+	micro_sync_load_lib();
+	$group = MsGroups::groupOf(new MsDb($db), (int)$row->id);
+	if ($group !== null) {
+		return 'This project is in the research group "' . $group['name'] . '". Take it out of the group first '
+			. '(on the group\'s page on strabospot.org), then delete it.';
 	}
 	$others = (int)$db->get_var_prepared(
 		"SELECT count(*) FROM strabomicro.micro_members

@@ -30,11 +30,12 @@ $action = isset($_POST['action']) ? (string)$_POST['action'] : '';
 // Where the result is shown: the group's page, or the list (gid 0)
 $onList = in_array($action, array('create', 'delete', 'leave', 'accept', 'decline'), true) || $gid <= 0;
 $back = $onList ? $LIST : '/research_group?g=' . $gid;
-// An invitation answered on My StraboExperimental Data returns there
-// (result mark -1, see rg_take_result)
-$fromExperimental = in_array($action, array('accept', 'decline'), true) && isset($_POST['from']) && $_POST['from'] === 'experimental';
-if ($fromExperimental) {
-	$back = '/my_experimental_data';
+// An invitation answered on My StraboExperimental Data or My StraboMicro Data
+// returns there (result mark -1, see rg_take_result)
+$dataPages = array('experimental' => '/my_experimental_data', 'micro' => '/my_micro_data');
+$fromData = in_array($action, array('accept', 'decline'), true) && isset($_POST['from']) && is_string($_POST['from']) && isset($dataPages[$_POST['from']]);
+if ($fromData) {
+	$back = $dataPages[$_POST['from']];
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -84,7 +85,10 @@ if (!rg_token_ok(isset($_POST['csrf']) ? $_POST['csrf'] : null)) {
 			$result = array('gid' => $shownOn, 'ok' => true, 'text' => $m['user']['name'] . ' is now ' . RgGroups::roleLabel($m['role']) . '.',
 				'roleLabel' => RgGroups::roleLabel($m['role']));
 		} elseif ($action === 'add_project') {
-			$name = RgProjects::add($rgdb, $me, $gid, $post('app') !== '' ? $post('app') : 'experimental', $post('project_id'));
+			// "micro:123" from the page's one list, or app and project_id
+			$pick = strpos($post('project'), ':') !== false ? explode(':', $post('project'), 2)
+				: array($post('app') !== '' ? $post('app') : 'experimental', $post('project_id'));
+			$name = RgProjects::add($rgdb, $me, $gid, $pick[0], $pick[1]);
 			$result = array('gid' => $shownOn, 'ok' => true, 'text' => '"' . $name . '" is now in the group. Everyone in it has access at their group role.');
 		} elseif ($action === 'remove_project') {
 			$name = RgProjects::remove($rgdb, $me, $gid, (int)$post('gpid'), $post('keep') === '1', $copies);
@@ -114,7 +118,7 @@ if (!rg_token_ok(isset($_POST['csrf']) ? $_POST['csrf'] : null)) {
 
 // Keywords and search index of the copies the group keeps
 if (count($copies) > 0) {
-	ExpProjectCopy::finish($db, $copies);
+	RgProjects::finishCopies($db, $copies);
 }
 
 if ($post('ajax') === '1') {
@@ -125,7 +129,7 @@ if ($post('ajax') === '1') {
 	exit();
 }
 
-if ($fromExperimental) {
+if ($fromData) {
 	$result['gid'] = -1;
 }
 $_SESSION['rg_result'] = $result;

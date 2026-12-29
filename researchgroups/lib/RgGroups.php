@@ -122,11 +122,19 @@ class RgGroups {
 	 * and gives nobody access. The projects themselves are not touched.
 	 */
 	public static function delete($db, $me, $gid) {
-		$g = self::group($db, $gid, $me);
-		if ($g['role'] !== 'owner') {
-			throw new RgError('forbidden', 'Only the owner can delete the group.');
+		$db->begin();
+		try {
+			$g = self::group($db, $gid, $me, true);
+			if ($g['role'] !== 'owner') {
+				throw new RgError('forbidden', 'Only the owner can delete the group.');
+			}
+			$db->q("UPDATE strabogroups.groups SET deleted_at = now(), deleted_by = $2 WHERE id = $1", array($g['id'], $me));
+			RgProjects::tellApps($db, $g['id'], $me);
+			$db->commit();
+		} catch (Exception $e) {
+			$db->rollback();
+			throw $e;
 		}
-		$db->q("UPDATE strabogroups.groups SET deleted_at = now(), deleted_by = $2 WHERE id = $1", array($g['id'], $me));
 	}
 
 	/** The groups $me is an active member of, the ones they own first. */
@@ -249,11 +257,21 @@ class RgGroups {
 
 	/** Accept an invitation; answers the group's id, name and my role. */
 	public static function accept($db, $me, $gid, $token) {
-		$inv = self::openInvitation($db, $me, $gid, $token);
-		$db->q(
-			"UPDATE strabogroups.members SET state = 'active', responded_at = now(), invite_token = NULL
-			  WHERE group_id = $1 AND user_pkey = $2 AND state = 'invited'",
-			array($inv['id'], (int)$me));
+		$db->begin();
+		try {
+			// The group's lock, as for every change: a project added meanwhile must see this person
+			$db->q("SELECT 1 FROM strabogroups.groups WHERE id = $1 FOR UPDATE", array((int)$gid));
+			$inv = self::openInvitation($db, $me, $gid, $token);
+			$db->q(
+				"UPDATE strabogroups.members SET state = 'active', responded_at = now(), invite_token = NULL
+				  WHERE group_id = $1 AND user_pkey = $2 AND state = 'invited'",
+				array($inv['id'], (int)$me));
+			RgProjects::tellApps($db, $inv['id'], $me);
+			$db->commit();
+		} catch (Exception $e) {
+			$db->rollback();
+			throw $e;
+		}
 		return array('id' => (int)$inv['id'], 'name' => $inv['name'], 'role' => $inv['role']);
 	}
 
@@ -315,6 +333,7 @@ class RgGroups {
 				        role_changed_at = CASE WHEN state = 'active' AND role <> $3::varchar THEN now() ELSE role_changed_at END
 				  WHERE group_id = $1 AND user_pkey = $2",
 				array($g['id'], (int)$pkey, $role));
+			RgProjects::tellApps($db, $g['id'], $me);
 			$db->commit();
 		} catch (Exception $e) {
 			$db->rollback();
@@ -327,7 +346,7 @@ class RgGroups {
 	/**
 	 * Remove a member, withdraw an invitation, or clear a declined one.
 	 * Answers the state the person was in. $copies gets the copies the group
-	 * keeps of their projects; pass it to ExpProjectCopy::finish().
+	 * keeps of their projects; pass it to RgProjects::finishCopies().
 	 */
 	public static function remove($db, $me, $gid, $pkey, &$copies = null) {
 		$copies = array();
@@ -343,6 +362,7 @@ class RgGroups {
 			$db->commit();
 		} catch (Exception $e) {
 			$db->rollback();
+			RgProjects::undoFiles();
 			throw RgProjects::told($e);
 		}
 		$copies = $made;
@@ -362,6 +382,7 @@ class RgGroups {
 			$db->commit();
 		} catch (Exception $e) {
 			$db->rollback();
+			RgProjects::undoFiles();
 			throw RgProjects::told($e);
 		}
 		$copies = $made;
@@ -398,6 +419,7 @@ class RgGroups {
 			$db->commit();
 		} catch (Exception $e) {
 			$db->rollback();
+			RgProjects::undoFiles();
 			throw RgProjects::told($e);
 		}
 		$copies = $made;
@@ -472,6 +494,7 @@ class RgGroups {
 			"DELETE FROM strabogroups.project_access a USING strabogroups.projects p
 			  WHERE a.group_project_id = p.id AND p.group_id = $1 AND a.user_pkey = $2",
 			array($gid, $pkey));
+		RgProjects::tellApps($db, $gid, $by === null ? $pkey : $by);
 		return $copies;
 	}
 

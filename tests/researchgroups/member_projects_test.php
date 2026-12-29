@@ -122,8 +122,8 @@ try {
 	$b = $plain(page('GET', "/research_group?g=$gid", $S['contributor'])['body']);
 	check('a contributor gets it, with what they agree to', strpos($b, 'Add your project to this group') !== false
 		&& strpos($b, 'Everyone in the group gets access at their group role, including people who join later. The group\'s owner and managers can edit everything in it.') !== false
-		&& strpos($b, 'Group members can see the samples used in this project and link them to their own work in the group.') !== false
-		&& strpos($b, 'You still own the project. Only you can rename it, make it public or delete it.') !== false
+		&& strpos($b, 'In a StraboExperimental project, group members can also see the samples used in it and link them to their own work in the group.') !== false
+		&& strpos($b, 'You still own the project. Only you can make it public or delete it, and it has to leave the group before you can delete it.') !== false
 		&& strpos($b, 'If you leave the group or are removed, the group keeps a copy of this project, owned by the group\'s owner. You keep your original.') !== false);
 	check('it counts the others by role', strpos($b, 'People with access right now: the group\'s owner, 1 Editor and 1 Viewer. 1 more person has been invited.') !== false);
 	check('it offers only their own projects', strpos($b, "contributor project $run") !== false && strpos($b, "editor project $run") === false);

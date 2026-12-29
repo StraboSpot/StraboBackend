@@ -3,8 +3,8 @@
  * File: research_group.php
  * Description: One research group (?g=id), open to its active members: the
  *              group's landing page. Its projects first, as cards (owner,
- *              the caller's role, the experiments saved last, Overview and
- *              Add Experiment), then the people in it with their roles. The
+ *              the caller's role, what was saved last, Overview and, for
+ *              StraboExperimental, Add Experiment), then the people in it with their roles. The
  *              owner and managers invite people (one address or many pasted),
  *              change roles and remove people; everyone but a Viewer adds
  *              projects they own; a project's owner and the group's owner set
@@ -46,9 +46,24 @@ $giveable = RgGroups::assignable($g['role']);
 $csrf = rg_token();
 $result = rg_take_result($gid);
 $stateText = array('active' => 'Member', 'invited' => 'Invited', 'declined' => 'Declined');
+// The StraboMicro lists follow every change by themselves; this only catches what
+// happened outside the group, such as someone deleting their own copy of a project
+MsGroups::catchUp($rgdb, $gid);
 $projects = RgProjects::listing($rgdb, $g, $me);
 $mayAdd = RgProjects::mayAdd($g['role']);
-$addable = $mayAdd ? RgProjects::addable($rgdb, $me, 'experimental') : array();
+$addable = array();
+foreach ($mayAdd ? RgProjects::APPS : array() as $app) {
+	$addable[$app] = RgProjects::addable($rgdb, $me, $app);
+}
+$addableCount = array_sum(array_map('count', $addable));
+$addableShared = false;
+$addableUnsynced = false;
+foreach ($addable as $list) {
+	foreach ($list as $ap) {
+		$addableShared = $addableShared || $ap['shared'];
+		$addableUnsynced = $addableUnsynced || (isset($ap['synced']) && !$ap['synced']);
+	}
+}
 $differs = $manages ? RgProjects::exceptionCounts($rgdb, $gid) : array();
 // What happens to the projects a person added when they leave or are removed
 $owned = array_count_values(array_map(function ($pr) { return (int)$pr['owner']['pkey']; }, $projects));
@@ -133,8 +148,8 @@ include 'includes/mheader.php';
 .rgFields .rgField { margin-right:1.6em; white-space:nowrap; }
 .rgSub { margin:1em 0 0.3em 0; font-size:0.8em; text-transform:uppercase; letter-spacing:0.06em; color:rgba(255,255,255,0.6); }
 .rgRecentRow { display:flex; justify-content:space-between; gap:1em; padding:0.3em 0; border-bottom:1px solid rgba(255,255,255,0.08); font-size:0.9em; line-height:1.4; }
-.rgRecentRow > a { min-width:0; overflow-wrap:anywhere; }
-.rgRecentRow > span { white-space:nowrap; color:rgba(255,255,255,0.7); }
+.rgRecentRow > a, .rgRecentRow > .rgItem { min-width:0; overflow-wrap:anywhere; }
+.rgRecentRow > span:last-child { white-space:nowrap; color:rgba(255,255,255,0.7); }
 .rgNote { font-size:0.9em; color:rgba(255,255,255,0.62); }
 /* What the project's owner manages */
 .rgCardFoot { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:8px 12px; margin-top:1em; }
@@ -202,20 +217,26 @@ include 'includes/mheader.php';
 <?php foreach ($projects as $pr) {
 	// The project's own owner has no level to set
 	$levelHere = $pr['canSetLevels'] ? array_filter($levelMembers, function ($m) use ($pr) { return (int)$m['user']['pkey'] !== (int)$pr['owner']['pkey']; }) : array();
-	$overview = '/experimental/overview_project.php?u=' . htmlspecialchars($pr['projectId']);
+	$micro = $pr['app'] === 'micro';
+	$overview = $micro ? '/microproject?id=' . $pr['projectKey'] : '/experimental/overview_project.php?u=' . htmlspecialchars($pr['projectId']);
+	$what = $micro ? 'micrograph' : 'experiment';
 ?>
 				<div class="rgCard">
 					<div class="rgCardHead">
-						<img src="/fullsearch/images/beaker.png" alt="">
-						<span><?php echo htmlspecialchars(RgProjects::APP_LABEL[$pr['app']])?> <span class="rgWhat">&middot; <?php echo $pr['itemCount']?> <?php echo $pr['itemCount'] === 1 ? 'experiment' : 'experiments'?><?php echo count($pr['recent']) > 0 ? ' &middot; Last saved ' . htmlspecialchars($pr['recent'][0]['savedOn']) : ''?></span></span>
+						<img src="/fullsearch/images/<?php echo $micro ? 'microscope' : 'beaker'?>.png" alt="">
+						<span><?php echo htmlspecialchars(RgProjects::APP_LABEL[$pr['app']])?> <span class="rgWhat">&middot; <?php echo $pr['itemCount']?> <?php echo $pr['itemCount'] === 1 ? $what : $what . 's'?><?php echo count($pr['recent']) > 0 ? ' &middot; Last saved ' . htmlspecialchars($pr['recent'][0]['savedOn']) : ''?></span></span>
 						<span class="rgCardBtns">
-<?php if ($pr['myLevel'] !== 'viewer') { ?>
+<?php if ($micro) { ?>
+							<a class="button small" href="/micro_history?project_id=<?php echo $pr['projectKey']?>">History</a>
+<?php } elseif ($pr['myLevel'] !== 'viewer') { ?>
 							<a class="button small" href="/experimental/add_experiment?ppk=<?php echo $pr['projectKey']?>">Add Experiment</a>
 <?php } ?>
+<?php if ($pr['viewable']) { ?>
 							<a class="button primary small" href="<?php echo $overview?>" target="_blank" rel="noopener">Overview</a>
+<?php } ?>
 						</span>
 					</div>
-					<h4 class="rgCardName"><a href="<?php echo $overview?>" target="_blank" rel="noopener"><?php echo htmlspecialchars($pr['name'])?></a><?php if ($pr['origin'] !== '') { ?> <span class="rgCopy">Group Copy</span><?php } ?></h4>
+					<h4 class="rgCardName"><?php if ($pr['viewable']) { ?><a href="<?php echo $overview?>" target="_blank" rel="noopener"><?php echo htmlspecialchars($pr['name'])?></a><?php } else { echo htmlspecialchars($pr['name']); } ?><?php if ($pr['origin'] !== '') { ?> <span class="rgCopy">Group Copy</span><?php } ?></h4>
 <?php if ($pr['origin'] !== '') { ?>
 					<div class="rgNote"><?php echo htmlspecialchars($pr['origin'])?></div>
 <?php } ?>
@@ -223,13 +244,29 @@ include 'includes/mheader.php';
 						<span class="rgField"><span class="rgLabel">Owner</span><?php echo htmlspecialchars($pr['mine'] ? 'You' : $pr['owner']['name'])?></span>
 						<span class="rgField"><span class="rgLabel">Your role</span><?php echo $pr['mine'] ? 'Owner' : $myLevelText[$pr['myLevel']]?></span>
 					</div>
+<?php if (!$pr['viewable']) { ?>
+					<div class="rgNote">The overview for the website is still being prepared. It appears here in a few minutes.</div>
+<?php } ?>
+<?php if ($micro) { ?>
+					<div class="rgNote">To work in this project, open it in StraboMicro with File &gt; Open Remote Project.</div>
+<?php } ?>
+<?php if (count($pr['leftOut']) > 0) {
+	$outNames = array_map(function ($u) use ($me) { return $u['pkey'] === $me ? 'You' : $u['name']; }, $pr['leftOut']);
+	$outOne = count($outNames) === 1 && $outNames[0] !== 'You';
+?>
+					<div class="rgNote"><?php echo htmlspecialchars(implode(', ', $outNames))?> cannot open this project yet, because <?php echo $outOne ? 'this person already has' : 'they already have'?> their own project with the same id on StraboSpot (an upload of a copy, for example). Once that one is deleted from StraboSpot, this one appears.</div>
+<?php } ?>
 					<div class="rgSub">Recently saved</div>
 <?php if (count($pr['recent']) === 0) { ?>
-					<div class="rgNote">No experiments yet.</div>
+					<div class="rgNote">No <?php echo $what?>s yet.</div>
 <?php } ?>
 <?php foreach ($pr['recent'] as $re) { ?>
 					<div class="rgRecentRow">
-						<a href="/experimental/view_experiment?e=<?php echo $re['pkey']?>"><?php echo htmlspecialchars($re['experimentId'] !== '' ? $re['experimentId'] : 'Experiment')?></a>
+<?php if ($micro) { ?>
+						<span class="rgItem"><?php echo htmlspecialchars($re['label'])?></span>
+<?php } else { ?>
+						<a href="/experimental/view_experiment?e=<?php echo $re['pkey']?>"><?php echo htmlspecialchars($re['label'])?></a>
+<?php } ?>
 						<span><?php echo htmlspecialchars($re['savedOn'])?> &middot; <?php echo htmlspecialchars($re['savedBy'])?></span>
 					</div>
 <?php } ?>
@@ -294,41 +331,50 @@ include 'includes/mheader.php';
 				</div>
 <?php } ?>
 <?php if (count($projects) > 0) { ?>
-				<p class="rgHelp">The group's projects are also listed on each member's <a href="/my_experimental_data">My StraboExperimental Data</a> page, with every experiment in them.</p>
+				<p class="rgHelp">The group's projects are also listed on each member's <a href="/my_experimental_data">My StraboExperimental Data</a> and <a href="/my_micro_data">My StraboMicro Data</a> pages.</p>
 <?php } ?>
 <?php if ($mayAdd) { ?>
 				<div class="rgAdd">
 					<h4>Add your project to this group</h4>
-<?php if (count($addable) > 0) { ?>
+<?php if ($addableCount > 0) { ?>
 				<form method="post" action="/research_group_action">
 					<?php echo rg_form_fields($gid, $csrf)?>
 					<input type="hidden" name="action" value="add_project">
-					<input type="hidden" name="app" value="experimental">
 					<ul class="rgTerms">
 						<li>Everyone in the group gets access at their group role, including people who join later. <?php echo $isOwner ? 'The group\'s managers' : 'The group\'s owner and managers'?> can edit everything in it.</li>
 						<li><?php echo htmlspecialchars($reachText)?></li>
-						<li>Group members can see the samples used in this project and link them to their own work in the group.</li>
-						<li>You still own the project. Only you can rename it, make it public or delete it.</li>
+						<li>In a StraboExperimental project, group members can also see the samples used in it and link them to their own work in the group.</li>
+						<li>A StraboMicro project must sync with StraboSpot. Everyone needs StraboMicro 2.0.55 or newer to open it, and its people are then managed here, not in the app.</li>
+						<li>You still own the project. Only you can make it public or delete it, and it has to leave the group before you can delete it.</li>
 <?php if (!$isOwner) { ?>
 						<li>If you leave the group or are removed, the group keeps a copy of this project, owned by the group's owner. You keep your original.</li>
 <?php } ?>
 					</ul>
 					<div class="rgRow">
-						<select id="rgProject" name="project_id" aria-label="Which of your StraboExperimental projects" required>
+						<select id="rgProject" name="project" aria-label="Which of your projects" required>
 							<option value="" selected disabled>Choose a project...</option>
-<?php foreach ($addable as $ap) { ?>
-							<option value="<?php echo htmlspecialchars($ap['project_id'])?>"<?php echo $ap['shared'] ? ' disabled' : ''?>><?php echo htmlspecialchars($ap['name'])?><?php echo $ap['shared'] ? ' (shared with collaborators)' : ''?></option>
+<?php foreach ($addable as $app => $list) { if (count($list) === 0) { continue; } ?>
+							<optgroup label="<?php echo htmlspecialchars(RgProjects::APP_LABEL[$app])?>">
+<?php foreach ($list as $ap) {
+	$why = $ap['shared'] ? ' (shared with collaborators)' : (isset($ap['synced']) && !$ap['synced'] ? ' (not synced)' : '');
+?>
+								<option value="<?php echo $app . ':' . htmlspecialchars($ap['project_id'])?>"<?php echo $why !== '' ? ' disabled' : ''?>><?php echo htmlspecialchars($ap['name'] !== '' ? $ap['name'] : 'Untitled project')?><?php echo $why?></option>
+<?php } ?>
+							</optgroup>
 <?php } ?>
 						</select>
 						<button type="submit" class="button primary small">Add to Group</button>
 					</div>
 					<p class="rgHelp">Once it is added, you can set a different level for one person on this project, or hide it from them.</p>
-<?php if (count(array_filter(array_column($addable, 'shared'))) > 0) { ?>
-					<p class="rgHelp">A project is shared either with a research group or with individual collaborators, not both. To add one that is marked "shared with collaborators", first remove the people on its Collaborators page (under Options on <a href="/my_experimental_data">My StraboExperimental Data</a>).</p>
+<?php if ($addableUnsynced) { ?>
+					<p class="rgHelp">To add a StraboMicro project that is marked "not synced", open it in StraboMicro and turn on sync for it first.</p>
+<?php } ?>
+<?php if ($addableShared) { ?>
+					<p class="rgHelp">A project is shared either with a research group or with individual collaborators, not both. To add one that is marked "shared with collaborators", first remove the people on its Collaborators page (under Options on <a href="/my_experimental_data">My StraboExperimental Data</a> or <a href="/my_micro_data">My StraboMicro Data</a>).</p>
 <?php } ?>
 				</form>
 <?php } else { ?>
-				<p class="rgHelp">You have no StraboExperimental project to add: each of yours is already in a research group, or you have not made one yet. <a href="/experimental/add_project">Add a project</a></p>
+				<p class="rgHelp">You have no StraboExperimental or StraboMicro project to add: each of yours is already in a research group, or you have not made one yet. <a href="/experimental/add_project">Add a StraboExperimental project</a></p>
 <?php } ?>
 				</div>
 <?php } ?>

@@ -12,12 +12,13 @@
 
 SESSION_START();
 include("prepare_connections.php");
+require_once(__DIR__ . '/microdb/lib/sync_guard.php');
 include 'microdb/microLandingClass.php';
 
 $micrograph_id = isset($_GET['micrograph_id']) ? (int)$_GET['micrograph_id'] : 0;
 $pkey = isset($_GET['pkey']) ? (int)$_GET['pkey'] : 0;
 
-$row = $db->get_row_prepared("SELECT * FROM micro_projectmetadata WHERE id = $1 AND (ispublic OR userpkey=$2)", array($pkey, $userpkey));
+$row = $db->get_row_prepared("SELECT * FROM micro_projectmetadata WHERE id = $1 AND " . micro_sync_readable_sql(), array($pkey, $userpkey));
 
 if($row->id == ""){
 	echo "Error! Project not found.";
