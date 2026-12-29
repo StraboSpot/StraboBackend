@@ -213,7 +213,7 @@ if(isset($_GET['deleteblocked'])){
 }
 if(!empty($rgProjects)){
 	?>
-								<header><h3>Shared with me</h3></header>
+								<header><h2 style="font-size:1.6em;margin:0 0 0.6em 0;">Shared with me</h2></header>
 <?php
 	foreach($rgProjects as $rp){
 		$rpid = (int)$rp['id'];
@@ -260,7 +260,7 @@ if(!empty($rgProjects)){
 	}
 	if(!empty($microrows)){
 	?>
-								<header><h3>My projects</h3></header>
+								<header><h2 style="font-size:1.6em;margin:0 0 0.6em 0;">My projects</h2></header>
 	<?php
 	}
 }
