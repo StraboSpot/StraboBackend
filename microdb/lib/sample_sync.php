@@ -166,7 +166,8 @@ function micro_sample_sync($db, $sample, $project_strabo_id, $project_internal_i
           WHERE strabo_project_id = $1
             AND project_owner_user_pkey = $2
             AND accepted = TRUE
-            AND disabled = FALSE",
+            AND disabled = FALSE
+            AND group_id IS NULL", // (people of a research group reach the samples through the project)
         array($project_strabo_id, (int)$project_owner_pkey)
     );
     // pkey => level map — each seeded grant mirrors that collaborator's

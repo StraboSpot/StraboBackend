@@ -48,6 +48,23 @@ if(ProjectTransfer::tableExists($db)){
 // Copies made with "Copy Project" (field_copy.php): where each came from, shown under its name.
 require_once("includes/fieldcopy/FieldCopyJob.php");
 $copy_sources = FieldCopyJob::sources($db, $userpkey);
+// Research Groups: waiting invitations, and which projects are in a group
+$rgInvites = array();
+$rgOrigins = array();
+$rgOf = array();
+$rgResult = null;
+try {
+	require_once(__DIR__ . '/researchgroups/lib/rg_web.php');
+	require_once(__DIR__ . '/researchgroups/lib/RgField.php');
+	require_once(__DIR__ . '/experimental/lib/ExpProjectCopy.php');
+	$rgdb = rg_db($db);
+	$rgInvites = RgGroups::myInvitations($rgdb, (int)$userpkey);
+	$rgResult = rg_take_result(-1);
+	$rgOf = RgField::groupsOfMine($rgdb, (int)$userpkey); // project key => id, name
+	$rgOrigins = ExpProjectCopy::origins($rgdb, array_keys($rgOf), 'field');
+} catch (Throwable $e) {
+	error_log('my_field_data research groups: ' . $e->getMessage());
+}
 $transfer_notice = $_SESSION['transfer_notice'] ?? null;
 unset($_SESSION['transfer_notice']);
 
@@ -210,6 +227,9 @@ section.mfd-collab { border-left: 3px solid #6cc3b8; padding-left: calc(0.9em - 
 	border: 1px solid #6cc3b8; border-radius: 999px; color: #6cc3b8 !important; font-size: 0.55em; font-weight: 400;
 	letter-spacing: 0.04em; line-height: 1.4; vertical-align: middle; text-decoration: none; white-space: nowrap; }
 .mfd-copy-note { margin: -0.9em 0 0.9em 0; font-size: 0.85em; color: rgba(255,255,255,0.6); }
+.mfd-group-note { margin: -0.6em 0 0.9em 0; font-size: 0.9em; color: rgba(255,255,255,0.7); }
+.mfd-group-result { margin: 0 0 1.5em 0; padding: 0.8em 1.1em; border-left: 4px solid #6cc3b8; background: rgba(255,255,255,0.06); }
+.mfd-group-result.bad { border-left-color: #e44c65; }
 .mfd-collab-badge:hover { background: rgba(108, 195, 184, 0.15); border-bottom-color: #6cc3b8; }
 </style>
 
@@ -263,6 +283,9 @@ where
 	           and p.user_pkey = c.project_owner_user_pkey)
 order by c.created_date, c.pkey
 ";
+
+if ($rgResult !== null) echo '<div class="mfd-group-result' . ($rgResult['ok'] ? '' : ' bad') . '">' . htmlspecialchars($rgResult['text'], ENT_QUOTES, 'UTF-8') . '</div>';
+if (count($rgInvites) > 0) rg_invitations_block($rgInvites, rg_token(), 'field');
 
 $collabrows = $db->get_results_prepared($collabquery, array((int)$userpkey));
 if(!is_array($collabrows)) $collabrows = array();
@@ -437,6 +460,8 @@ if($collaboration_rows != ""){
 		}
 
 		$projectid=$pvals["id"];
+		$rgKey = (int)$collab->project_owner_user_pkey . '-' . $projectid;
+		$rgGroup = $collab->group_id != '' ? ($rgOf[$rgKey] ?? null) : null;
 		$uploaddate = date("F j, Y, g:i a T", $pvals["uploaddate"]);
 		$projectname = $pvals["desc_project_name"];
 
@@ -459,10 +484,13 @@ if($collaboration_rows != ""){
 										</div>
 
 										<div class="col-6 col-12-xsmall">
-												<h4>Collaboration Level: <?php echo $showlevel?> <a href="/delete_collaborator?u=<?php echo $cuuid?>" onclick="return confirm('Are you sure you want to stop collaborating on <?php echo $projectname?>?')" style="color: #ed7287;">(Remove)</a></h4>
+												<h4>Collaboration Level: <?php echo $showlevel?> <?php if($collab->group_id == ''){ ?><a href="/delete_collaborator?u=<?php echo $cuuid?>" onclick="return confirm('Are you sure you want to stop collaborating on <?php echo $projectname?>?')" style="color: #ed7287;">(Remove)</a><?php } ?></h4>
 										</div>
 									</div>
 
+<?php if($rgGroup !== null){ ?>
+									<div class="mfd-group-note">Shared through the research group <a href="/research_group?g=<?php echo (int)$rgGroup['id']?>"><?php echo htmlspecialchars($rgGroup['name'])?></a><?php if(isset($rgOrigins[$rgKey])) echo '<br>' . htmlspecialchars($rgOrigins[$rgKey]); ?></div>
+<?php } ?>
 									<div style="margin-top:-5px" class="myDataTable">
 										<ul class="actions MyDataUL">
 											<li>Last Uploaded: <?php echo $uploaddate?></li>
@@ -661,6 +689,9 @@ if(empty($projectrows)){
 								<!-- foreach project -->
 								<section<?php if($collabcount > 0) echo ' class="mfd-collab"'?>>
 									<h3><?php echo $projectname?><?php if($collabcount > 0){ ?> <a class="mfd-collab-badge" href="collaborate?p=<?php echo $projectid?>" title="Open to collaboration: <?php echo $collabcount?> active <?php echo $collabcount == 1 ? "collaborator" : "collaborators"?>"><i class="fas fa-users"></i> Collaborating</a><?php } ?></h3>
+<?php $rgKey = (int)$userpkey . '-' . $projectid; if(isset($rgOf[$rgKey])){ ?>
+									<div class="mfd-group-note">Shared with the research group <a href="/research_group?g=<?php echo (int)$rgOf[$rgKey]['id']?>"><?php echo htmlspecialchars($rgOf[$rgKey]['name'])?></a><?php if(isset($rgOrigins[$rgKey])) echo '<br>' . htmlspecialchars($rgOrigins[$rgKey]); ?></div>
+<?php } ?>
 <?php if(isset($copy_sources[(string)$projectid])){ $cs = $copy_sources[(string)$projectid]; ?>
 									<div class="mfd-copy-note">Copied from <?php echo htmlspecialchars($cs['source_name'] === '' ? 'a project' : $cs['source_name'], ENT_QUOTES, 'UTF-8')?> on <?php echo htmlspecialchars($cs['date'], ENT_QUOTES, 'UTF-8')?></div>
 <?php } ?>

@@ -159,7 +159,8 @@ class ProjectGuests {
             if ($row && $row->joined_user_pkey) {
                 $this->db->prepare_query(
                     "UPDATE collaborators SET disabled = TRUE, accepted = false, collaboration_level = 'readonly'
-                     WHERE strabo_project_id = $1 AND project_owner_user_pkey = $2 AND collaborator_user_pkey = $3",
+                     WHERE strabo_project_id = $1 AND project_owner_user_pkey = $2 AND collaborator_user_pkey = $3
+                     AND group_id IS NULL", // (in through a research group by now: the group decides)
                     array($projectId, $owner, (int)$row->joined_user_pkey)
                 );
             }

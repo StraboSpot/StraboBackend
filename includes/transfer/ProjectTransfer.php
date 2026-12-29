@@ -275,6 +275,11 @@ class ProjectTransfer
 		if (!$nids) {
 			return array('ok' => false, 'reason' => 'The current account does not own a project with this id.', 'nids' => array());
 		}
+		require_once __DIR__ . '/../../researchgroups/lib/RgField.php';
+		$inGroup = RgField::refusal($this->db, $from, (int)$projectId, 'It has to leave the group before it can be transferred.');
+		if ($inGroup !== '') {
+			return array('ok' => false, 'reason' => $inGroup, 'nids' => $nids);
+		}
 		if ($to <= 0 || $to === $from) {
 			return array('ok' => false, 'reason' => 'A project cannot be transferred to the account that already owns it.', 'nids' => $nids);
 		}

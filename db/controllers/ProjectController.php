@@ -79,6 +79,15 @@ class ProjectController extends MyController
 				return $this->notFound("Project $projectId not found.");
 			}
 
+			// In a research group other people work in it: it has to leave the group first
+			require_once __DIR__ . '/../../researchgroups/lib/RgField.php';
+			$inGroup = RgField::refusal($this->strabo->db, $this->strabo->userpkey, $projectId, RgField::TAKE_OUT_FIRST . ' Then it can be deleted.');
+			if ($inGroup !== '') {
+				header("Conflict", true, 409);
+				$data["Error"] = $inGroup;
+				return $data;
+			}
+
 			if($this->strabo->findProject($projectId)){
 
 				$this->strabo->deleteProject($projectId);

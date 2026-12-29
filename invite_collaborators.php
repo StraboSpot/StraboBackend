@@ -26,6 +26,13 @@ $project = $strabo->getProject($project_id);
 
 if($project->Error != "") exit($project->Error);
 
+// In a research group: people are invited to the group (collaborate.php says so)
+require_once(__DIR__ . '/researchgroups/lib/RgField.php');
+if(RgField::groupOf($db, $userpkey, (int)$project_id) !== null){
+	header("Location: /collaborate?p=" . $project_id);
+	exit();
+}
+
 $project_name = $project->description->project_name ?? '';
 if($project_name === ''){
 	// Older projects may carry no json_description; fall back to the owner's PG mirror row.

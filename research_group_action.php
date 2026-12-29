@@ -30,9 +30,9 @@ $action = isset($_POST['action']) ? (string)$_POST['action'] : '';
 // Where the result is shown: the group's page, or the list (gid 0)
 $onList = in_array($action, array('create', 'delete', 'leave', 'accept', 'decline'), true) || $gid <= 0;
 $back = $onList ? $LIST : '/research_group?g=' . $gid;
-// An invitation answered on My StraboExperimental Data or My StraboMicro Data
+// An invitation answered on My StraboExperimental, StraboField or StraboMicro Data
 // returns there (result mark -1, see rg_take_result)
-$dataPages = array('experimental' => '/my_experimental_data', 'micro' => '/my_micro_data');
+$dataPages = array('experimental' => '/my_experimental_data', 'field' => '/my_field_data', 'micro' => '/my_micro_data');
 $fromData = in_array($action, array('accept', 'decline'), true) && isset($_POST['from']) && is_string($_POST['from']) && isset($dataPages[$_POST['from']]);
 if ($fromData) {
 	$back = $dataPages[$_POST['from']];
@@ -70,8 +70,7 @@ if (!rg_token_ok(isset($_POST['csrf']) ? $_POST['csrf'] : null)) {
 		} elseif ($action === 'leave') {
 			$g = RgGroups::group($rgdb, $gid, $me);
 			RgGroups::leave($rgdb, $me, $gid, $copies);
-			$result = array('gid' => 0, 'ok' => true, 'text' => 'You left the group "' . $g['name'] . '".'
-				. (count($copies) > 0 ? ' It keeps a copy of ' . rg_names($copies) . '. Your ' . (count($copies) === 1 ? 'original is' : 'originals are') . ' still yours and no longer shared with the group.' : ''));
+			$result = array('gid' => 0, 'ok' => true, 'text' => 'You left the group "' . $g['name'] . '".' . rg_left($copies, true));
 		} elseif ($action === 'accept') {
 			$r = RgGroups::accept($rgdb, $me, $gid, $post('token'));
 			$result = array('gid' => 0, 'ok' => true, 'text' => 'You joined "' . $r['name'] . '" as ' . RgGroups::roleLabel($r['role']) . '.');
@@ -92,8 +91,21 @@ if (!rg_token_ok(isset($_POST['csrf']) ? $_POST['csrf'] : null)) {
 			$result = array('gid' => $shownOn, 'ok' => true, 'text' => '"' . $name . '" is now in the group. Everyone in it has access at their group role.');
 		} elseif ($action === 'remove_project') {
 			$name = RgProjects::remove($rgdb, $me, $gid, (int)$post('gpid'), $post('keep') === '1', $copies);
-			$result = array('gid' => $shownOn, 'ok' => true, 'text' => '"' . $name . '" was taken out of the group. The project itself was not changed.'
+			$planned = count($copies) > 0 && $copies[0]['app'] === 'field' ? $copies[0] : null;
+			$result = array('gid' => $shownOn, 'ok' => true, 'text' => $planned !== null
+				? ($planned['days'] > 0
+					? '"' . $name . '" leaves the group on ' . $planned['on'] . '. Until then everyone can still upload work done in the field, and those who can change it were asked by email to do so.' . ($planned['copy'] ? ' The group then gets its copy.' : '')
+					: 'The group\'s copy of "' . $name . '" is being made. It takes the project\'s place here in a few minutes.')
+				: '"' . $name . '" was taken out of the group. The project itself was not changed.'
 				. (count($copies) > 0 ? ' The group keeps a copy of it.' : ''));
+		} elseif ($action === 'keep_project') {
+			$name = RgFieldLeaving::cancel($rgdb, $me, $gid, (int)$post('gpid'));
+			$result = array('gid' => $shownOn, 'ok' => true, 'text' => '"' . $name . '" stays in the group.');
+		} elseif ($action === 'remove_guest') {
+			$name = RgProjects::removeGuest($rgdb, $me, $gid, (int)$post('gpid'), (int)$post('pkey'));
+			$result = array('gid' => $shownOn, 'ok' => true, 'text' => 'The guest can no longer open "' . $name . '".');
+		} elseif ($action === 'invite_guest') {
+			$result = rg_invite($rgdb, $me, $gid, RgProjects::guestEmail($rgdb, $me, $gid, (int)$post('gpid'), (int)$post('pkey')), $post('role'));
 		} elseif ($action === 'access') {
 			$a = RgProjects::setAccess($rgdb, $me, $gid, (int)$post('gpid'), (int)$post('pkey'), $post('access'));
 			$result = array('gid' => $shownOn, 'ok' => true, 'text' => $a['access'] === 'none'
@@ -108,7 +120,7 @@ if (!rg_token_ok(isset($_POST['csrf']) ? $_POST['csrf'] : null)) {
 		} elseif ($action === 'remove') {
 			$was = RgGroups::remove($rgdb, $me, $gid, (int)$post('pkey'), $copies);
 			$result = array('gid' => $shownOn, 'ok' => true,
-				'text' => $was === 'active' ? 'Removed from the group.' . (count($copies) > 0 ? ' The group keeps a copy of ' . rg_names($copies) . '.' : '') : ($was === 'invited' ? 'The invitation was withdrawn.' : 'Cleared.'));
+				'text' => $was === 'active' ? 'Removed from the group.' . rg_left($copies, false) : ($was === 'invited' ? 'The invitation was withdrawn.' : 'Cleared.'));
 		}
 	} catch (RgError $e) {
 		// If the group itself is gone, its page hands this message on to the list
@@ -141,6 +153,26 @@ function rg_names($copies) {
 	$names = array_map(function ($c) { return '"' . $c['name'] . '"'; }, $copies);
 	$last = array_pop($names);
 	return (count($names) > 0 ? implode(', ', $names) . ' and ' : '') . $last;
+}
+
+/** What happens to the projects of someone who left ($mine: I did): copies made now, and StraboField ones that follow. */
+function rg_left($copies, $mine) {
+	$now = array_values(array_filter($copies, function ($c) { return $c['app'] !== 'field'; }));
+	$soon = array_values(array_filter($copies, function ($c) { return $c['app'] === 'field' && $c['days'] === 0; }));
+	$later = array_values(array_filter($copies, function ($c) { return $c['app'] === 'field' && $c['days'] > 0; }));
+	$it = $mine ? 'It' : 'The group';
+	$t = count($now) > 0 ? ' ' . $it . ' keeps a copy of ' . rg_names($now) . '.' : '';
+	if (count($soon) > 0) {
+		$t .= ' ' . $it . ' gets a copy of ' . rg_names($soon) . ' in a few minutes.';
+	}
+	if (count($later) > 0) {
+		$t .= ' ' . rg_names($later) . (count($later) === 1 ? ' stays' : ' stay') . ' shared with the group until ' . $later[0]['on']
+			. ', so that others can upload work done in the field. Then the group gets its copy.';
+	}
+	if ($mine && count($copies) > 0) {
+		$t .= ' Your ' . (count($copies) === 1 ? 'original is' : 'originals are') . ' still yours' . (count($now) === count($copies) ? ' and no longer shared with the group.' : '.');
+	}
+	return $t;
 }
 
 /** Invite every pasted address to the group, if my role may give that role. */

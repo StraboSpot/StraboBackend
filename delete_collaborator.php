@@ -22,8 +22,9 @@ if($uuid == "") exit("No uuid provided.");
 
 // Only the project owner (removing a collaborator) or the collaborator
 // themselves (leaving) may act on this row. A stranger who merely knows the
-// uuid matches zero rows.
-$db->prepare_query("UPDATE collaborators set disabled = TRUE, accepted = false, collaboration_level = 'readonly' WHERE uuid = $1 AND (project_owner_user_pkey = $2 OR collaborator_user_pkey = $2)", array($uuid, $userpkey));
+// uuid matches zero rows. Someone in the project through a research group is
+// taken out on the group's page.
+$db->prepare_query("UPDATE collaborators set disabled = TRUE, accepted = false, collaboration_level = 'readonly' WHERE uuid = $1 AND (project_owner_user_pkey = $2 OR collaborator_user_pkey = $2) AND group_id IS NULL", array($uuid, $userpkey));
 
 if($project_id != ""){
 	header("Location: collaborate?p=$project_id");

@@ -35,6 +35,14 @@ if (!$nids) {
 	exit("Project not found.");
 }
 
+require_once(__DIR__ . '/researchgroups/lib/RgField.php');
+$rgGroup = RgField::groupOf($db, $userpkey, (int)$project_id);
+if ($rgGroup !== null) {
+	// Said on the page that explains who works in the project
+	header('Location: /collaborate?p=' . $project_id);
+	exit();
+}
+
 $project_name = $svc->projectName($project_id, $userpkey);
 $counts = $svc->projectCounts($nids);
 $collabCount = (int)$db->get_var_prepared("SELECT count(*) FROM collaborators WHERE strabo_project_id = $1 AND project_owner_user_pkey = $2 AND accepted = TRUE AND disabled = FALSE", array($project_id, (int)$userpkey));
