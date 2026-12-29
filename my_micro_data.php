@@ -30,8 +30,8 @@ try {
 $microInviteResult = isset($_SESSION['micro_invite_result']) ? $_SESSION['micro_invite_result'] : null;
 unset($_SESSION['micro_invite_result']);
 
-// Research groups: waiting invitations, other people's projects I am in through
-// a group, the group each of my own projects is in, and which are group copies
+// Research groups: waiting invitations, other people's projects I am in (invited,
+// or through a group), the group each of my own projects is in, and which are group copies
 $rgInvites = array();
 $rgProjects = array();
 $rgOrigins = array();
@@ -221,8 +221,10 @@ if(!empty($rgProjects)){
 								<section>
 									<h3><?php echo htmlspecialchars($rp['name'])?></h3>
 									<div style="margin-top:-5px;margin-bottom:8px;">
-										Research group: <a href="/research_group?g=<?php echo (int)$rp['group_id']?>"><?php echo htmlspecialchars($rp['group_name'])?></a>
-										&middot; Owner: <?php echo htmlspecialchars($rp['owner']['name'])?>
+<?php if($rp['group_id'] !== null){ ?>
+										Research group: <a href="/research_group?g=<?php echo (int)$rp['group_id']?>"><?php echo htmlspecialchars($rp['group_name'])?></a> &middot;
+<?php } ?>
+										Owner: <?php echo htmlspecialchars($rp['owner']['name'])?>
 										&middot; Your role: <?php echo htmlspecialchars(micro_role_label($rp['role']))?>
 										<br>Last Changed: <?php echo htmlspecialchars(trim(preg_replace('/\s+/', ' ', (string)$rp['changed_on'])))?>
 <?php if(isset($rgOrigins[$rpid])){ ?>
@@ -265,7 +267,7 @@ if(!empty($rgProjects)){
 	}
 }
 if(empty($microrows) && !empty($rgProjects)){
-	// Only projects of a research group: listed above
+	// Only other people's projects: listed above
 }elseif(empty($microrows)){
 	?>
 		<div style="text-align:center;margin-bottom:500px;">No Projects found.</div>

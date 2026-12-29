@@ -260,6 +260,17 @@ try {
 	check('a group invitation is answered there too', strpos($r['plain'], 'You have been invited to join the following research groups') !== false && strpos($r['body'], 'name="from" value="micro"') !== false);
 	RgGroups::remove($rg, $P['owner'], $G, $P['late'], $c);
 
+	section('Shared by hand, without a group: the website');
+	$sees = function ($who) use (&$S, $H) { return strpos(page("/microproject?id={$H['pid']}", $S[$who])['body'], 'Project not found') === false; };
+	check('built', build_now($H['pid']) === 'built');
+	check('an invited person does not see it yet', !$sees('outsider'));
+	$rg->q("UPDATE strabomicro.micro_members SET state = 'active' WHERE project_id = $1 AND user_pkey = $2", array($H['pid'], $P['outsider']));
+	$x = page('/my_micro_data', $S['outsider'])['plain'];
+	check('a member opens it, and has it on My StraboMicro Data', $sees('outsider') && strpos($x, "{$PREFIX}shared $run Owner:") !== false, substr($x, 0, 600));
+	check('nobody else', !$sees('viewer'));
+	$rg->q("UPDATE strabomicro.micro_members SET state = 'removed', removed_at = now(), removed_by = $3 WHERE project_id = $1 AND user_pkey = $2", array($H['pid'], $P['outsider'], $P['editor']));
+	check('nor they, once removed', !$sees('outsider') && strpos(page('/my_micro_data', $S['outsider'])['plain'], "{$PREFIX}shared $run") === false);
+
 	section('Someone with their own copy');
 	$rg->q("INSERT INTO strabomicro.micro_projectmetadata (strabo_id, userpkey, name) VALUES ($1, $2, $3)", array($A['sid'], $P['late'], "{$PREFIX}own $run"));
 	$join($G, 'late', 'editor');

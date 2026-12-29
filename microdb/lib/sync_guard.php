@@ -46,12 +46,12 @@ function micro_sync_visible_sql($alias = '') {
 
 /**
  * SQL condition on micro_projectmetadata: may this person look at the project
- * on the website? Public, their own, or in a research group they are in
- * (microsync/lib/MsGroups.php). $param: the placeholder of their pkey.
+ * on the website? Public, their own, or one they are an active member of
+ * (invited to it, or through a research group). $param: the placeholder of their pkey.
  */
 function micro_sync_readable_sql($param = '$2') {
 	return "(ispublic OR userpkey = $param OR EXISTS (SELECT 1 FROM strabomicro.micro_members gm"
-		. " WHERE gm.project_id = micro_projectmetadata.id AND gm.user_pkey = $param AND gm.state = 'active' AND gm.group_id IS NOT NULL))";
+		. " WHERE gm.project_id = micro_projectmetadata.id AND gm.user_pkey = $param AND gm.state = 'active'))";
 }
 
 /** True when the project (by id) was deleted from StraboSpot by its owner (v3 17ac). */

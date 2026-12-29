@@ -116,9 +116,9 @@ class RgMicro {
 	}
 
 	/**
-	 * Other people's StraboMicro projects that $me is in through a research
-	 * group, for My StraboMicro Data: id, name, role, owner (RgGroups::user),
-	 * group_id, group_name, built, micrographs, spots, changed_on.
+	 * Other people's StraboMicro projects that $me is in, invited to it or
+	 * through a research group, for My StraboMicro Data: id, name, role, owner
+	 * (RgGroups::user), group_id and group_name (null without a group), built, micrographs, spots, changed_on.
 	 */
 	public static function sharedWith($db, $me) {
 		$rows = $db->rows(
@@ -128,8 +128,8 @@ class RgMicro {
 			        (SELECT count(*) FROM strabomicro.micro_entities e WHERE e.project_id = p.id AND e.entity_type = 'spot' AND e.deleted_at IS NULL) AS spots
 			   FROM strabomicro.micro_members m
 			   JOIN strabomicro.micro_projectmetadata p ON p.id = m.project_id AND " . self::readySql() . "
-			   JOIN strabogroups.groups g ON g.id = m.group_id AND g.deleted_at IS NULL
-			  WHERE m.user_pkey = $1 AND m.state = 'active' AND m.group_id IS NOT NULL
+			   LEFT JOIN strabogroups.groups g ON g.id = m.group_id AND g.deleted_at IS NULL
+			  WHERE m.user_pkey = $1 AND m.state = 'active' AND m.role <> 'owner'
 			  ORDER BY p.uploaddate DESC NULLS LAST, p.id DESC", array((int)$me));
 		$users = RgGroups::users($db, array_column($rows, 'owner_pkey'));
 		foreach ($rows as &$r) {
