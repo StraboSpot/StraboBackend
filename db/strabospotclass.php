@@ -6590,6 +6590,16 @@ public function getSpotName($id){
 					];
 				}
 
+				// In someone else's research group: a restore would take the group's
+				// newer work out of the project.
+				require_once __DIR__ . '/../researchgroups/lib/RgField.php';
+				$inGroup = RgField::groupOf($this->db, $this->userpkey, (int)$projectid);
+				if($inGroup !== null && $inGroup['owner_pkey'] !== (int)$this->userpkey){
+					return (object)[
+						'Error' => 'This project is in the research group "' . $inGroup['name'] . '", where others work in it, so an older version cannot be restored. Take it out of the group first, on the group\'s page (My Research Groups).'
+					];
+				}
+
 				// Read the version before anything is deleted: a file that cannot
 				// be read must not cost the live project.
 				$json = file_get_contents("/srv/app/www/versions/$uuid");

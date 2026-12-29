@@ -70,14 +70,16 @@ class RgField {
 
 	// ----------------------------------------------------------- questions
 
-	/** The research group this account's project is in (id, name), or null. $db: MsDb or the site's wrapper. */
+	/** The research group this account's project is in (id, name, owner_pkey), or null. $db: MsDb or the site's wrapper. */
 	public static function groupOf($db, $owner, $pid) {
 		$db = $db instanceof MsDb ? $db : new MsDb($db);
 		$g = $db->row(
-			"SELECT g.id, g.name FROM strabogroups.projects gp
+			"SELECT g.id, g.name,
+			        (SELECT o.user_pkey FROM strabogroups.members o WHERE o.group_id = g.id AND o.role = 'owner' AND o.state = 'active') AS owner_pkey
+			   FROM strabogroups.projects gp
 			   JOIN strabogroups.groups g ON g.id = gp.group_id AND g.deleted_at IS NULL
 			  WHERE gp.app = 'field' AND gp.project_id = $1", array(self::key($owner, $pid)));
-		return $g === null ? null : array('id' => (int)$g['id'], 'name' => $g['name']);
+		return $g === null ? null : array('id' => (int)$g['id'], 'name' => $g['name'], 'owner_pkey' => (int)$g['owner_pkey']);
 	}
 
 	/** The group of each of my projects, and of each I am in through a group: key => id, name. For My StraboField Data. */

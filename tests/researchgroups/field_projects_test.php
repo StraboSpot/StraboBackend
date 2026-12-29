@@ -179,6 +179,10 @@ web("/update_collaboration_level?u=$uu&l=edit", 'contributor'); web("/delete_col
 check('old links change nobody who is in through the group', $list($P['contributor'], $A['p']) === $before);
 $r = api('DELETE', '/project/' . $A['p'], 'contributor');
 check('the API does not delete it', $r['code'] === 409 && strpos($r['raw'], $PREFIX . 'group') !== false && $neodb->get_var("MATCH (p:Project) WHERE p.id = {$A['p']} RETURN count(p)") > 0, array($r['code'], $r['raw']));
+strabo($P['contributor'])->createVersion($A['p']);
+$ver = $rg->val("SELECT uuid FROM versions WHERE userpkey = $1 AND projectid = $2 ORDER BY pkey DESC LIMIT 1", array($P['contributor'], (string)$A['p']));
+$x = $ver === null ? null : strabo($P['contributor'])->switchVersion($ver);
+check('its owner cannot restore an older version', is_object($x) && strpos($x->Error, 'research group') !== false && (int)$neodb->get_var("MATCH (p:Project)-[:HAS_DATASET]->(d) WHERE p.id = {$A['p']} AND p.userpkey = {$P['contributor']} RETURN count(d)") === 2, array($ver, $x));
 $tr = new ProjectTransfer($db, $neodb);
 $el = $tr->checkEligibility($A['p'], $P['contributor'], $P['outsider']);
 check('it cannot be transferred', !$el['ok'] && strpos($el['reason'], 'research group') !== false, $el);
