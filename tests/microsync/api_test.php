@@ -295,6 +295,34 @@ try {
 
 	// -----------------------------------------------------------------------
 	section('Roles');
+	// A micrograph stored before the eye was per-user still holds the field; the
+	// app removes it by itself, whatever the person's role
+	$eye = function ($tok, $more = array()) use ($PID) {
+		return one($PID, $tok, array('op' => 'update', 'type' => 'micrograph', 'id' => 'M1', 'baseVersion' => 1, 'fields' => array('isMicroVisible' => null)) + $more);
+	};
+	$row = function () use ($db, $PID) {
+		return $db->get_row_prepared("SELECT body::text AS body, version, updated_by, updated_at, (SELECT max(seq) FROM strabomicro.micro_changes WHERE project_id = $1) AS head FROM strabomicro.micro_entities WHERE project_id = $1 AND entity_type = 'micrograph' AND entity_id = 'M1'", array($PID));
+	};
+	$clean = $row()->body;
+	$old = json_decode($clean);
+	$old->isMicroVisible = true;
+	$old->list100 = array(1.0, new stdClass(), array());
+	$db->prepare_query("UPDATE strabomicro.micro_entities SET body = $2::json WHERE project_id = $1 AND entity_type = 'micrograph' AND entity_id = 'M1'", array($PID, json_encode($old, JSON_PRESERVE_ZERO_FRACTION)));
+	$was = $row();
+	foreach (array('contributor' => $CON, 'viewer' => $VIE, 'owner' => $OWN) as $who => $tok) {
+		$r = $eye($tok);
+		check("old visibility field: accepted from the $who, at the version they have", st($r) === 'accepted' && $r['version'] === 1, json_encode($r));
+	}
+	check('nothing written, nothing in the feed', $row() == $was);
+	foreach (req('GET', "/projects/$PID/snapshot", $VIE)['body']['entities'] as $e) if ($e['type'] === 'micrograph' && $e['id'] === 'M1') $snap = $e['body'];
+	$raw = req('GET', "/projects/$PID/snapshot", $VIE)['raw'];
+	check('a download leaves it out, everything else as stored', !isset($snap['isMicroVisible']) && count($snap) === count(get_object_vars($old)) - 1 && strpos($raw, '"list100":[1.0,{},[]]') !== false);
+	check('with a real field beside it: still refused', st($eye($CON, array()) ) === 'accepted' && st(one($PID, $CON, array('op' => 'update', 'type' => 'micrograph', 'id' => 'M1', 'baseVersion' => (int)$was->version, 'fields' => array('isMicroVisible' => null, 'name' => 'x')))) === 'forbidden/contributor_not_creator');
+	check('with a move beside it: still refused', st($eye($CON, array('parentType' => 'sample', 'parentId' => 'S2', 'baseVersion' => (int)$was->version))) === 'forbidden/contributor_not_creator');
+	check('with a child order: the viewer is still refused', st($eye($VIE, array('childOrder' => array('spots' => array())))) === 'forbidden/viewer');
+	check('no such micrograph: still said', st(one($PID, $CON, array('op' => 'update', 'type' => 'micrograph', 'id' => 'NOPE', 'baseVersion' => 1, 'fields' => array('isMicroVisible' => null)))) === 'invalid/not_found');
+	$db->prepare_query("UPDATE strabomicro.micro_entities SET body = $2::json WHERE project_id = $1 AND entity_type = 'micrograph' AND entity_id = 'M1'", array($PID, $clean));
+
 	$r = push($PID, $VIE, array(array('op' => 'create', 'type' => 'spot', 'id' => 'PV', 'parentType' => 'micrograph', 'parentId' => 'M1', 'body' => new stdClass())));
 	check('viewer write -> forbidden/viewer', st($r['body']['results'][0]) === 'forbidden/viewer');
 	check('contributor creates spot on owner micrograph', st(one($PID, $CON, array('op' => 'create', 'type' => 'spot', 'id' => 'PC', 'parentType' => 'micrograph', 'parentId' => 'M1', 'body' => array('name' => 'mine')))) === 'accepted');

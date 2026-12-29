@@ -347,6 +347,23 @@ class MsSync {
 		if (!MsModel::isId($id)) {
 			throw new MsInvalid('schema', 'bad entity id');
 		}
+		if ($op === 'update' && MsModel::onlyPerUser($type, MsHttp::prop($c, 'fields'))
+			&& !property_exists($c, 'parentId') && !property_exists($c, 'parentType')) {
+			// Nothing of it is stored, so no role forbids it. The app sends this by
+			// itself for a micrograph stored before the eye was per-user (2026-10-29):
+			// its own copy has no isMicroVisible, the one it downloaded had. Refused,
+			// it asked a Contributor to decide about a change they never made, and
+			// held back every new spot on that micrograph (2026-12-29).
+			$row = MsStore::entity($ctx->db, $pid, $type, $id);
+			if ($row !== null && MsStore::isLive($row)) {
+				if (MsHttp::prop($c, 'childOrder') === null) {
+					return self::perUserOnly($ctx, $type, $id, $row, $c);
+				}
+				$rest = clone $c;
+				unset($rest->fields);
+				$c = $rest;
+			}
+		}
 		if (!MsStore::canWrite($ctx->project['role'])) {
 			return self::forbidden($type, $id, 'viewer');
 		}
@@ -859,6 +876,15 @@ class MsSync {
 		return array('type' => $type, 'id' => $id, 'status' => 'accepted', 'version' => $version, 'seq' => $seq);
 	}
 
+	/**
+	 * Accepted, with nothing written. The version is the one the app has: were
+	 * it given a newer one, its next change would pass for made on top of that.
+	 */
+	private static function perUserOnly($ctx, $type, $id, $row, $c) {
+		$base = MsHttp::prop($c, 'baseVersion');
+		return self::accepted($type, $id, is_int($base) && $base < $row['version'] ? $base : $row['version'], $ctx->project['head_seq']);
+	}
+
 	private static function forbidden($type, $id, $reason) {
 		return array('type' => $type, 'id' => $id, 'status' => 'forbidden', 'reason' => $reason);
 	}
@@ -1008,7 +1034,7 @@ class MsSync {
 				'version'      => (int)$r['version'],
 				'parentType'   => MsHttp::prop($after, 'parentType'),
 				'parentId'     => MsHttp::prop($after, 'parentId'),
-				'body'         => MsHttp::prop($after, 'body'),
+				'body'         => $withBefore ? MsHttp::prop($after, 'body') : MsModel::withoutPerUser($r['entity_type'], MsHttp::prop($after, 'body')),
 				'childOrder'   => MsHttp::prop($after, 'childOrder'),
 				'refs'         => MsHttp::prop($after, 'refs'),
 				'changedPaths' => $r['changed_paths'] === null ? null : json_decode($r['changed_paths']),
