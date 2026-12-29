@@ -54,6 +54,7 @@ class MsJoin {
 		$db->begin();
 		MsStore::lockProject($db, $pid);
 		MsMembers::ownerProject($db, $pid, $me);
+		MsGroups::refuse($db, $pid, 'People join the group instead, so there is no join link for the project.');
 		$db->q("UPDATE strabomicro.micro_join_links SET revoked_at = now() WHERE project_id = $1 AND revoked_at IS NULL", array($pid));
 		$db->q(
 			"INSERT INTO strabomicro.micro_join_links (project_id, code, role, created_by, expires_at)
@@ -103,7 +104,8 @@ class MsJoin {
 			  WHERE l.code = $1",
 			array($code));
 		if ($l === null || !self::isTrue($l['not_revoked']) || MsDelete::tombstone($db, $l['project_id']) !== null
-			|| $l['sync_format'] !== 'entity' || $l['sync_state'] !== 'ready') {
+			|| $l['sync_format'] !== 'entity' || $l['sync_state'] !== 'ready'
+			|| MsGroups::groupOf($db, $l['project_id']) !== null) { // in a research group: people join the group
 			return null;
 		}
 		$l['id'] = (int)$l['id'];
@@ -184,6 +186,7 @@ class MsJoin {
 		$db->begin();
 		MsStore::lockProject($db, $pid);
 		$p = MsMembers::ownerProject($db, $pid, $me);
+		MsGroups::refuse($db, $pid, 'To add this person, invite them to the group on its page.');
 		$r = self::waitingRow($db, $pid, $pkey);
 		MsMembers::refuseCopyOwner($db, $p, $pkey, 'has_copy',
 			'This person already has their own project with the same id on StraboSpot, so they cannot join this one.');

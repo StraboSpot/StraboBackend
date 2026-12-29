@@ -32,7 +32,12 @@
  *              knows its owners.
  *
  *              Applications: 'experimental' (project id = straboexp.project
- *              uuid). StraboField and StraboMicro come later.
+ *              uuid) and 'micro' (project id = micro_projectmetadata id; its
+ *              side is in RgMicro.php). StraboField comes later.
+ *
+ *              StraboExperimental asks level() on every request. StraboMicro
+ *              reads its own member list, so each change here is written to
+ *              that list in the same transaction (microsync/lib/MsGroups.php).
  *
  * @package    StraboSpot Web Site
  * @author     Jason Ash <jasonash@ku.edu>
@@ -42,10 +47,11 @@
  */
 
 require_once __DIR__ . '/RgGroups.php';
+require_once __DIR__ . '/RgMicro.php';
 
 class RgProjects {
 
-	const APPS = array('experimental');
+	const APPS = array('experimental', 'micro');
 
 	const APP_LABEL = array('experimental' => 'StraboExperimental', 'field' => 'StraboField', 'micro' => 'StraboMicro');
 
@@ -113,16 +119,21 @@ class RgProjects {
 
 	/**
 	 * Projects of $me that could go into a group: their own, in no group yet.
-	 * shared = with individual collaborators, so not until that ends.
+	 * shared = with individual collaborators, so not until that ends;
+	 * synced (StraboMicro only) = false when it cannot be added for that reason.
 	 */
 	public static function addable($db, $me, $app) {
 		self::needApp($app);
+		if ($app === 'micro') {
+			return RgMicro::addable($db, $me);
+		}
 		$rows = $db->rows(
 			"SELECT p.uuid AS project_id, p.name,
 			        EXISTS (SELECT 1 FROM straboexp.collaborators c WHERE c.project_uuid = p.uuid AND c.state IN ('active', 'invited')) AS shared
 			   FROM straboexp.project p
 			  WHERE p.userpkey = $1
-			    AND NOT EXISTS (SELECT 1 FROM strabogroups.projects gp WHERE gp.app = $2 AND gp.project_id = p.uuid)
+			    AND NOT EXISTS (SELECT 1 FROM strabogroups.projects gp JOIN strabogroups.groups g ON g.id = gp.group_id AND g.deleted_at IS NULL
+			                     WHERE gp.app = $2 AND gp.project_id = p.uuid)
 			  ORDER BY lower(p.name), p.pkey",
 			array((int)$me, $app));
 		foreach ($rows as &$r) {
@@ -150,10 +161,14 @@ class RgProjects {
 				throw new RgError('not_yours', 'You can add only projects that you own.');
 			}
 			// Shared one way only (the other half is in ExpCollab::invite)
-			require_once __DIR__ . '/../../experimental/lib/ExpCollab.php';
-			ExpCollab::lockProject($db, $p['project_id']);
-			if (ExpCollab::isShared($db, $p['project_id'])) {
-				throw new RgError('shared', 'This project is shared with individual collaborators. Remove them on its Collaborators page first, then add the project to the group.');
+			if ($app === 'micro') {
+				RgMicro::needAddable($db, $p);
+			} else {
+				require_once __DIR__ . '/../../experimental/lib/ExpCollab.php';
+				ExpCollab::lockProject($db, $p['project_id']);
+				if (ExpCollab::isShared($db, $p['project_id'])) {
+					throw new RgError('shared', 'This project is shared with individual collaborators. Remove them on its Collaborators page first, then add the project to the group.');
+				}
 			}
 			$there = $db->row(
 				"SELECT gp.id, gp.group_id, g.deleted_at FROM strabogroups.projects gp
@@ -171,6 +186,7 @@ class RgProjects {
 			}
 			$db->q("INSERT INTO strabogroups.projects (group_id, app, project_id, added_by) VALUES ($1, $2, $3, $4)",
 				array($g['id'], $app, $p['project_id'], $me));
+			self::tellApp($db, $app, $p['project_id'], $me);
 			$db->commit();
 		} catch (Exception $e) {
 			$db->rollback();
@@ -183,7 +199,7 @@ class RgProjects {
 	 * Take a project out of the group (its owner, or the group's owner);
 	 * answers its name. $keepCopy is the group owner's choice about someone
 	 * else's project. $copies gets the copy that was made, if one was; pass
-	 * it to ExpProjectCopy::finish().
+	 * it to finishCopies().
 	 */
 	public static function remove($db, $me, $gid, $groupProjectId, $keepCopy = false, &$copies = null) {
 		$copies = array();
@@ -197,7 +213,7 @@ class RgProjects {
 			if ($gp['owner_pkey'] === $g['owner_pkey']) {
 				$copy = false;
 			} elseif ($gp['owner_pkey'] === (int)$me) {
-				$copy = self::othersWorked($db, $gp['project_id']);
+				$copy = self::othersWorked($db, $gp['project_id'], $gp['app']);
 			} else {
 				$copy = (bool)$keepCopy;
 			}
@@ -205,6 +221,7 @@ class RgProjects {
 			$db->commit();
 		} catch (Exception $e) {
 			$db->rollback();
+			self::undoFiles();
 			throw self::told($e);
 		}
 		$copies = $made === null ? array() : array($made);
@@ -238,13 +255,57 @@ class RgProjects {
 	private static function takeAway($db, $gp, $g, $copy, $how, $by) {
 		if (!$copy) {
 			$db->q("DELETE FROM strabogroups.projects WHERE id = $1", array($gp['id']));
+			self::tellApp($db, $gp['app'], $gp['project_id'], $by);
 			return null;
 		}
-		require_once __DIR__ . '/../../experimental/lib/ExpProjectCopy.php';
-		$made = ExpProjectCopy::make($db, $gp['project_id'], $g['owner_pkey'], $how, $g['id'], $by);
+		if ($gp['app'] === 'micro') {
+			$made = RgMicro::copy($db, $gp['project_id'], $g['owner_pkey'], $how, $g['id'], $by);
+		} else {
+			require_once __DIR__ . '/../../experimental/lib/ExpProjectCopy.php';
+			$made = ExpProjectCopy::make($db, $gp['project_id'], $g['owner_pkey'], $how, $g['id'], $by);
+			$made['project_id'] = $made['uuid'];
+		}
+		$made['app'] = $gp['app'];
 		$db->q("UPDATE strabogroups.projects SET project_id = $2, added_by = $3, added_at = now(), others_worked = false WHERE id = $1",
-			array($gp['id'], $made['uuid'], $g['owner_pkey']));
+			array($gp['id'], $made['project_id'], $g['owner_pkey']));
+		self::tellApp($db, $gp['app'], $gp['project_id'], $by);
+		self::tellApp($db, $gp['app'], $made['project_id'], $by);
 		return $made;
+	}
+
+	/** Who may work in this project changed: StraboMicro keeps its own list. Inside the transaction. */
+	private static function tellApp($db, $app, $projectId, $by) {
+		if ($app === 'micro') {
+			MsGroups::refresh($db, (int)$projectId, $by);
+		}
+	}
+
+	/** The same for every project of a group: someone joined, left or got another role, or the group was deleted. */
+	public static function tellApps($db, $gid, $by) {
+		MsGroups::refreshGroup($db, $gid, $by);
+	}
+
+	/** After the commit: build what the website and the search show of the copies. $site is the site's $db wrapper. */
+	public static function finishCopies($site, $copies) {
+		$exp = array();
+		foreach ((array)$copies as $c) {
+			if ($c['app'] === 'micro') {
+				MsProjectCopy::finish($c['pid']);
+			} else {
+				$exp[] = $c;
+			}
+		}
+		if (count($exp) > 0) {
+			require_once __DIR__ . '/../../experimental/lib/ExpProjectCopy.php';
+			ExpProjectCopy::finish($site, $exp);
+		}
+	}
+
+	/** After a rollback: the files of copies that did not come to be. */
+	public static function undoFiles() {
+		if (class_exists('MsProjectCopy', false)) {
+			MsProjectCopy::undoFiles();
+		}
 	}
 
 	/** What to tell the person: a refusal as it is, anything else as a copy that could not be made. */
@@ -261,8 +322,11 @@ class RgProjects {
 		$db->q("UPDATE strabogroups.projects SET others_worked = true WHERE app = $1 AND project_id = $2 AND NOT others_worked", array($app, (string)$projectId));
 	}
 
-	/** Has anyone but the project's owner entered or changed an experiment in it? */
-	public static function othersWorked($db, $projectId) {
+	/** Has anyone but the project's owner entered or changed something in it? */
+	public static function othersWorked($db, $projectId, $app = 'experimental') {
+		if ($app === 'micro') {
+			return RgMicro::othersWorked($db, $projectId);
+		}
 		return MsDb::bool($db->val(
 			"SELECT EXISTS (SELECT 1 FROM strabogroups.projects gp WHERE gp.app = 'experimental' AND gp.project_id = $1 AND gp.others_worked)
 			     OR EXISTS (
@@ -318,6 +382,7 @@ class RgProjects {
 					"INSERT INTO strabogroups.project_access (group_project_id, user_pkey, access, set_by) VALUES ($1, $2, $3, $4)
 					 ON CONFLICT (group_project_id, user_pkey) DO UPDATE SET access = EXCLUDED.access, set_by = EXCLUDED.set_by, set_at = now()",
 					array($gp['id'], (int)$pkey, $new, $me));
+				self::tellApp($db, $gp['app'], $gp['project_id'], $me);
 			}
 			$row = $db->row("SELECT access, set_by, " . self::SET_ON . " AS set_on FROM strabogroups.project_access a WHERE group_project_id = $1 AND user_pkey = $2",
 				array($gp['id'], (int)$pkey));
@@ -347,7 +412,8 @@ class RgProjects {
 	 * null when hidden from me: those are left out), canRemove, canSetLevels
 	 * (the project's owner and the group's owner), othersWorked (someone but
 	 * its owner worked in it), origin (what it was copied from, '' = not a
-	 * copy) and for those two:
+	 * copy), viewable (false: its website pages are not built yet), leftOut (StraboMicro: people of the group who cannot open it
+	 * because they have their own copy) and for those two:
 	 * exceptions (user pkey => access) and setNotes (user pkey => who set the
 	 * level and when).
 	 */
@@ -358,9 +424,12 @@ class RgProjects {
 			        (SELECT count(*) FROM straboexp.experiment e WHERE e.project_pkey = p.pkey) AS item_count
 			   FROM strabogroups.projects gp
 			   JOIN straboexp.project p ON gp.app = 'experimental' AND p.uuid = gp.project_id
-			  WHERE gp.group_id = $1
-			  ORDER BY lower(p.name), gp.id",
+			  WHERE gp.group_id = $1",
 			array($g['id']));
+		$rows = array_merge($rows, RgMicro::rows($db, $g['id']));
+		usort($rows, function ($a, $b) {
+			return strcmp(mb_strtolower($a['name']), mb_strtolower($b['name'])) ?: (int)$a['id'] - (int)$b['id'];
+		});
 		if (count($rows) === 0) {
 			return array();
 		}
@@ -388,12 +457,27 @@ class RgProjects {
 			     JOIN straboexp.project p ON p.pkey = e.project_pkey
 			     JOIN strabogroups.projects gp ON gp.app = 'experimental' AND gp.project_id = p.uuid AND gp.group_id = $1
 			 ) x WHERE place <= 3 ORDER BY project_pkey, place", array($g['id'])) as $e) {
-			$recent[(int)$e['project_pkey']][] = $e;
+			$e['label'] = (string)$e['experiment_id'] !== '' ? $e['experiment_id'] : 'Experiment';
+			$recent['experimental'][(int)$e['project_pkey']][] = $e;
 			$people[] = $e['saved_by'];
+		}
+		foreach (RgMicro::recent($db, $g['id']) as $e) {
+			$recent['micro'][(int)$e['project_pkey']][] = $e;
+			$people[] = $e['saved_by'];
+		}
+		$leftOut = array();
+		foreach ($rows as $r) {
+			if ($r['app'] === 'micro') {
+				$leftOut[(int)$r['id']] = MsGroups::leftOut($db, (int)$r['project_pkey']);
+				$people = array_merge($people, $leftOut[(int)$r['id']]);
+			}
 		}
 		$users = RgGroups::users($db, $people);
 		require_once __DIR__ . '/../../experimental/lib/ExpProjectCopy.php';
-		$origins = ExpProjectCopy::origins($db, array_column($rows, 'project_id'));
+		$origins = array();
+		foreach (self::APPS as $app) {
+			$origins[$app] = ExpProjectCopy::origins($db, array_column(array_filter($rows, function ($r) use ($app) { return $r['app'] === $app; }), 'project_id'), $app);
+		}
 		$out = array();
 		foreach ($rows as $r) {
 			$id = (int)$r['id'];
@@ -421,19 +505,21 @@ class RgProjects {
 				'projectKey' => (int)$r['project_pkey'],
 				'name'       => $r['name'],
 				'itemCount'  => (int)$r['item_count'],
+				'viewable'   => !isset($r['built']) || MsDb::bool($r['built']),
 				'owner'      => RgGroups::user($users, (int)$r['owner_pkey']),
 				'mine'       => $mine,
 				'myLevel'    => $level,
 				'canRemove'  => $mine || $g['role'] === 'owner',
 				'canSetLevels' => $sets,
-				'othersWorked' => $mine && $g['role'] !== 'owner' && self::othersWorked($db, $r['project_id']),
-				'origin'     => isset($origins[$r['project_id']]) ? $origins[$r['project_id']] : '',
+				'othersWorked' => $mine && $g['role'] !== 'owner' && self::othersWorked($db, $r['project_id'], $r['app']),
+				'origin'     => isset($origins[$r['app']][$r['project_id']]) ? $origins[$r['app']][$r['project_id']] : '',
+				'leftOut'    => array_map(function ($pkey) use ($users) { return RgGroups::user($users, $pkey); }, isset($leftOut[$id]) ? $leftOut[$id] : array()),
 				'exceptions' => $sets ? $ex : array(),
 				'setNotes'   => $notes,
 				'recent'     => array_map(function ($e) use ($users) {
-					return array('pkey' => (int)$e['pkey'], 'experimentId' => (string)$e['experiment_id'], 'savedOn' => $e['saved_on'],
+					return array('pkey' => isset($e['pkey']) ? (int)$e['pkey'] : null, 'label' => (string)$e['label'], 'savedOn' => $e['saved_on'],
 						'savedBy' => RgGroups::user($users, (int)$e['saved_by'])['name']);
-				}, isset($recent[(int)$r['project_pkey']]) ? $recent[(int)$r['project_pkey']] : array()),
+				}, isset($recent[$r['app']][(int)$r['project_pkey']]) ? $recent[$r['app']][(int)$r['project_pkey']] : array()),
 			);
 		}
 		return $out;
@@ -470,6 +556,9 @@ class RgProjects {
 
 	/** A project of an application: project_id, name, owner_pkey; null when missing. */
 	private static function project($db, $app, $projectId) {
+		if ($app === 'micro') {
+			return RgMicro::project($db, $projectId);
+		}
 		$p = $db->row("SELECT uuid AS project_id, name, userpkey AS owner_pkey FROM straboexp.project WHERE uuid = $1",
 			array((string)$projectId));
 		if ($p !== null) {
@@ -486,7 +575,7 @@ class RgProjects {
 		if ($p === null) {
 			throw new RgError('not_found', 'That project is not in this group.');
 		}
-		return array('id' => (int)$gp['id'], 'project_id' => $p['project_id'], 'name' => $p['name'], 'owner_pkey' => $p['owner_pkey']);
+		return array('id' => (int)$gp['id'], 'app' => $gp['app'], 'project_id' => $p['project_id'], 'name' => $p['name'], 'owner_pkey' => $p['owner_pkey']);
 	}
 
 	private static function textArray($values) {

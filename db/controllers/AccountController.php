@@ -37,7 +37,7 @@ class AccountController extends MyController
 		require_once __DIR__ . '/../../researchgroups/lib/RgGroups.php';
 		try {
 			RgGroups::closeAccount(new MsDb($this->strabo->db), $this->strabo->userpkey, $copies);
-			if(count($copies) > 0) ExpProjectCopy::finish($this->strabo->db, $copies);
+			if(count($copies) > 0) RgProjects::finishCopies($this->strabo->db, $copies);
 		} catch (RgError $e) {
 			header("Conflict", true, 409);
 			$data["Error"] = $e->getMessage();

@@ -87,7 +87,7 @@ if($_POST['accountsubmit'] != ""){
 		require_once(__DIR__ . '/researchgroups/lib/RgGroups.php');
 		try {
 			RgGroups::closeAccount(new MsDb($db), $pkey, $copies);
-			if(count($copies) > 0) ExpProjectCopy::finish($db, $copies);
+			if(count($copies) > 0) RgProjects::finishCopies($db, $copies);
 		} catch (RgError $e) {
 			$error = htmlspecialchars($e->getMessage());
 		}

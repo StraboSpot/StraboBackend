@@ -12,6 +12,7 @@
 
 SESSION_START();
 include("prepare_connections.php");
+require_once(__DIR__ . '/microdb/lib/sync_guard.php');
 include 'microdb/microLandingClass.php';
 
 function generateRandomString($length = 10) {
@@ -28,7 +29,7 @@ $type = $_GET['type'] ?? '';
 $id = isset($_GET['id']) ? (string)$_GET['id'] : '';   // string: micrograph / spot ids are not always numeric (PHP 8 no longer matches 0 == "abc")
 $pkey = isset($_GET['pkey']) ? (int)$_GET['pkey'] : 0;
 
-$row = $db->get_row_prepared("SELECT * FROM micro_projectmetadata WHERE id = $1 AND (ispublic OR userpkey=$2)", array($pkey, $userpkey));
+$row = $db->get_row_prepared("SELECT * FROM micro_projectmetadata WHERE id = $1 AND " . micro_sync_readable_sql(), array($pkey, $userpkey));
 
 if($row->id == ""){
 	echo "Error! Project not found.";

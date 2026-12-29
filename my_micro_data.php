@@ -30,6 +30,29 @@ try {
 $microInviteResult = isset($_SESSION['micro_invite_result']) ? $_SESSION['micro_invite_result'] : null;
 unset($_SESSION['micro_invite_result']);
 
+// Research groups: waiting invitations, other people's projects I am in (invited,
+// or through a group), the group each of my own projects is in, and which are group copies
+$rgInvites = array();
+$rgProjects = array();
+$rgOrigins = array();
+$rgOf = array();
+$rgResult = null;
+try {
+	require_once(__DIR__ . '/researchgroups/lib/rg_web.php');
+	require_once(__DIR__ . '/experimental/lib/ExpProjectCopy.php');
+	$rgdb = rg_db($db);
+	$rgInvites = RgGroups::myInvitations($rgdb, (int)$userpkey);
+	$rgResult = rg_take_result(-1);
+	$rgProjects = RgMicro::sharedWith($rgdb, (int)$userpkey);
+	foreach ((array)$microrows as $mr) {
+		$grp = MsGroups::groupOf($rgdb, (int)$mr->id);
+		if ($grp !== null) $rgOf[(int)$mr->id] = $grp;
+	}
+	$rgOrigins = ExpProjectCopy::origins($rgdb, array_merge(array_map(function($mr){ return $mr->id; }, (array)$microrows), array_column($rgProjects, 'id')), 'micro');
+} catch (Throwable $e) {
+	error_log('my_micro_data research groups: ' . $e->getMessage());
+}
+
 // Synced projects deleted from StraboSpot that can still be restored (v3 17ad)
 $microDeleted = array();
 try {
@@ -125,6 +148,17 @@ if($microInviteResult !== null){
 		<div style="border:1px solid <?php echo $microInviteResult['ok'] ? '#2e7d32' : '#c0392b'?>;padding:10px 14px;margin-bottom:20px;"><?php echo htmlspecialchars($microInviteResult['text'])?></div>
 	<?php
 }
+if($rgResult !== null){
+	?>
+		<div style="border:1px solid <?php echo $rgResult['ok'] ? '#2e7d32' : '#c0392b'?>;padding:10px 14px;margin-bottom:20px;"><?php echo htmlspecialchars($rgResult['text'])?></div>
+	<?php
+}
+if(!empty($rgInvites)){
+	rg_invitations_block($rgInvites, rg_token(), 'micro');
+	?>
+		<div style="padding-bottom:40px;"></div>
+	<?php
+}
 if(!empty($microInvites)){
 	?>
 		<div>You have been invited to collaborate on the following StraboMicro projects:</div>
@@ -174,10 +208,67 @@ if(!empty($microInvites)){
 }
 if(isset($_GET['deleteblocked'])){
 	?>
-		<div style="border:1px solid #c0392b;padding:10px 14px;margin-bottom:20px;">This project is shared with other people and cannot be deleted here. Manage it from StraboMicro.</div>
+		<div style="border:1px solid #c0392b;padding:10px 14px;margin-bottom:20px;">This project is shared with other people or in a research group, so it cannot be deleted here.</div>
 	<?php
 }
-if(empty($microrows)){
+if(!empty($rgProjects)){
+	?>
+								<header><h2 style="font-size:1.6em;margin:0 0 0.6em 0;">Shared with me</h2></header>
+<?php
+	foreach($rgProjects as $rp){
+		$rpid = (int)$rp['id'];
+?>
+								<section>
+									<h3><?php echo htmlspecialchars($rp['name'])?></h3>
+									<div style="margin-top:-5px;margin-bottom:8px;">
+<?php if($rp['group_id'] !== null){ ?>
+										Research group: <a href="/research_group?g=<?php echo (int)$rp['group_id']?>"><?php echo htmlspecialchars($rp['group_name'])?></a> &middot;
+<?php } ?>
+										Owner: <?php echo htmlspecialchars($rp['owner']['name'])?>
+										&middot; Your role: <?php echo htmlspecialchars(micro_role_label($rp['role']))?>
+										<br>Last Changed: <?php echo htmlspecialchars(trim(preg_replace('/\s+/', ' ', (string)$rp['changed_on'])))?>
+<?php if(isset($rgOrigins[$rpid])){ ?>
+										<br><?php echo htmlspecialchars($rgOrigins[$rpid])?>
+<?php } ?>
+									</div>
+									<div class="table-wrapper">
+		<div class="strabotable" style="margin-left:0px;margin-top:3px;">
+			<table>
+				<tr>
+					<td style="width:300px;">&nbsp;</td>
+					<td>Num Micrographs</td>
+					<td>Num Spots</td>
+				</tr>
+				<tr>
+					<td nowrap>
+						<select class="myDataSelect" id="mdl-<?php echo $rpid?>" onChange="doMicroProjectDownload(<?php echo $rpid?>, '', '/microproject?id=<?php echo $rpid?>', '');">
+							<option value=""  style="display:none">Options...</option>
+<?php if($rp['built']){ ?>
+							<option value="view">View</option>
+							<option value="download">Download</option>
+<?php } ?>
+							<option value="collaborators">Collaborators</option>
+							<option value="history">History</option>
+						</select>
+					</td>
+					<td><?php echo (int)$rp['micrographs']?></td>
+					<td><?php echo (int)$rp['spots']?></td>
+				</tr>
+			</table>
+		</div>
+									</div>
+								</section>
+<?php
+	}
+	if(!empty($microrows)){
+	?>
+								<header><h2 style="font-size:1.6em;margin:0 0 0.6em 0;">My projects</h2></header>
+	<?php
+	}
+}
+if(empty($microrows) && !empty($rgProjects)){
+	// Only other people's projects: listed above
+}elseif(empty($microrows)){
 	?>
 		<div style="text-align:center;margin-bottom:500px;">No Projects found.</div>
 	<?php
@@ -226,6 +317,14 @@ if(empty($microrows)){
 								<!-- foreach project -->
 								<section>
 									<h3><?php echo $mr->name?></h3>
+<?php if(isset($rgOf[(int)$projectid]) || isset($rgOrigins[$projectid])){ ?>
+									<div style="margin-top:-5px;margin-bottom:12px;">
+<?php if(isset($rgOf[(int)$projectid])){ ?>
+										Shared with the research group <a href="/research_group?g=<?php echo (int)$rgOf[(int)$projectid]['id']?>"><?php echo htmlspecialchars($rgOf[(int)$projectid]['name'])?></a><br>
+<?php } ?>
+<?php if(isset($rgOrigins[$projectid])){ echo htmlspecialchars($rgOrigins[$projectid]); } ?>
+									</div>
+<?php } ?>
 									<div style="margin-top:-5px" class="myDataTable">
 										<ul class="actions MyDataUL">
 											<li><h3><?php echo $mr->sync_format === 'entity' ? 'Last Changed' : 'Upload Date'?>: <?php echo $mr->uploaddate?></li>
@@ -257,7 +356,11 @@ if(empty($microrows)){
 							<option value="history">History</option>
 <?php } ?>
 							<option value="doi">Get DOI</option>
+<?php if(isset($rgOf[(int)$projectid])){ ?>
+							<option value="" disabled>Delete (take it out of the group first)</option>
+<?php }else{ ?>
 							<option value="<?php echo $mr->sync_format === 'entity' ? 'deletesynced' : 'delete'?>">Delete</option>
+<?php } ?>
 						</select>
 					</td>
 					<td><?php echo $micrographcount?></td>

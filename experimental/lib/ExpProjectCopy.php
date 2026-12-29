@@ -113,9 +113,10 @@ class ExpProjectCopy {
 	/**
 	 * For each of these projects that is a group's copy: one sentence, such as
 	 * "Group copy of Maria Lopez's project, made Dec 15, 2026 when Maria Lopez
-	 * left the group". uuid => text. A copy of a copy names both.
+	 * left the group". uuid => text. A copy of a copy names both. Also for the
+	 * copies of other applications' projects ($app).
 	 */
-	public static function origins($db, $uuids) {
+	public static function origins($db, $uuids, $app = 'experimental') {
 		$uuids = array_values(array_filter(array_map('strval', (array)$uuids), function ($u) { return preg_match('/^[0-9a-fA-F-]{1,64}$/', $u); }));
 		if (count($uuids) === 0) {
 			return array();
@@ -125,10 +126,10 @@ class ExpProjectCopy {
 			"SELECT c.copy_project_id, c.source_project_id, c.reason, to_char(c.made_at, 'Mon DD, YYYY') AS made_on,
 			        COALESCE(NULLIF(btrim(concat_ws(' ', u.firstname, u.lastname)), ''), 'a former member') AS who
 			   FROM strabogroups.project_copies c LEFT JOIN public.users u ON u.pkey = c.source_owner
-			  WHERE c.app = 'experimental' AND c.copy_project_id = ANY($1::varchar[])", array('{' . implode(',', $uuids) . '}')) as $r) {
+			  WHERE c.app = $2 AND c.copy_project_id = ANY($1::varchar[])", array('{' . implode(',', $uuids) . '}', $app)) as $r) {
 			$text = 'Group copy of ' . $r['who'] . "'s project, made " . $r['made_on'] . ' when '
 				. (in_array($r['reason'], array('taken_out', 'released'), true) ? 'the project was taken out of the group' : $r['who'] . ' left the group');
-			$before = self::origins($db, array($r['source_project_id']));
+			$before = self::origins($db, array($r['source_project_id']), $app);
 			$out[$r['copy_project_id']] = $text . (count($before) > 0 ? '. That project was itself a g' . substr(reset($before), 1) : '');
 		}
 		return $out;

@@ -12,6 +12,7 @@
 
 SESSION_START();
 include("prepare_connections.php");
+require_once(__DIR__ . '/microdb/lib/sync_guard.php');
 
 include 'includes/header.php';
 include 'microdb/microLandingClass.php';
@@ -51,7 +52,7 @@ include 'microdb/microLandingClass.php';
 
 $id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
 
-$row = $db->get_row_prepared("SELECT * FROM micro_projectmetadata WHERE id = $1 AND (ispublic OR userpkey=$2)", array($id, $userpkey));
+$row = $db->get_row_prepared("SELECT * FROM micro_projectmetadata WHERE id = $1 AND " . micro_sync_readable_sql(), array($id, $userpkey));
 
 if($row->id == ""){
 	echo "Error! Project not found.";

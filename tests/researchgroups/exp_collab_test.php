@@ -287,7 +287,7 @@ try {
 	};
 	check('a shared project cannot go into a group', $add($UUID) === 'shared' && RgProjects::groupOf($rg, 'experimental', $UUID) === null);
 	$b = page('GET', "/research_group?g=$G", $S['owner'])['body'];
-	check('the group page names it, not to be chosen, and says why', preg_match('#<option value="' . $UUID . '" disabled>[^<]*\(shared with collaborators\)#', $b) === 1 && strpos($b, 'not both') !== false);
+	check('the group page names it, not to be chosen, and says why', strpos($b, 'value="experimental:' . $UUID . '"') === false && preg_match('#Shared with individual collaborators \(1\).*?<li>#s', $b) === 1 && strpos($b, 'not both') !== false);
 	list($PROJ2, $UUID2) = $newProject("{$PREFIX}Second $run");
 	ExpCollab::invite($rg, $P['owner'], $UUID2, $U['editor']['email'], 'viewer');
 	check('a waiting invitation counts as shared', $add($UUID2) === 'shared');
