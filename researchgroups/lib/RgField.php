@@ -177,6 +177,13 @@ class RgField {
 			"MATCH (p:Project)-[:HAS_DATASET]->(d:Dataset) WHERE p.id = {$k[1]} AND p.userpkey = {$k[0]} AND d.created_by <> {$k[0]} RETURN count(d)") > 0;
 	}
 
+	/** Can anyone but the project's owner change it through the group now? They may have work on a device that the server has not seen. */
+	public static function othersCanEdit($db, $key) {
+		$k = self::split($key);
+		return $k !== null && $db->val("SELECT 1 FROM public.collaborators WHERE strabo_project_id = $1 AND project_owner_user_pkey = $2
+			   AND group_id IS NOT NULL AND accepted AND NOT disabled AND collaboration_level <> 'readonly' LIMIT 1", array((string)$k[1], $k[0])) !== null;
+	}
+
 	// ------------------------------------------------------------ the list
 
 	/** One change at a time for all projects of an id: whether someone may be on one list depends on the others. */

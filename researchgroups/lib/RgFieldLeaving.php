@@ -5,10 +5,10 @@
  *
  *              Work done in the field reaches the server only when somebody
  *              uploads it, and the server refuses it once the project has
- *              left. So a project that others worked in stays in the group,
- *              shared as before, for another DAYS days; the people who can
- *              change it are told by email to upload their work. Then, or at
- *              once when nobody else worked in it, a background worker
+ *              left. So a project that others can change (or worked in) stays
+ *              in the group, shared as before, for another DAYS days; the
+ *              people who can change it are told by email to upload their
+ *              work. Then, or at once when nobody else can, a background worker
  *              (researchgroups/tools/run_field_leaving.php) makes the group's
  *              copy and puts it in the project's place.
  *
@@ -44,18 +44,19 @@ class RgFieldLeaving {
 	}
 
 	/**
-	 * Write down that the project leaves: now, or in DAYS days when others
-	 * worked in it. Inside the transaction. Answers what finishCopies() and
+	 * Write down that the project leaves: now, or in DAYS days when others may
+	 * have work to upload ($wait). $copy null: the group gets a copy only if
+	 * somebody else has worked in it by then. Inside the transaction. Answers what finishCopies() and
 	 * the messages need; null when it is leaving already (the first plan holds).
 	 */
-	public static function plan($db, $gp, $g, $copy, $worked, $how, $by) {
+	public static function plan($db, $gp, $g, $copy, $wait, $how, $by) {
 		if (self::isLeaving($db, $gp['id'])) {
 			return null;
 		}
-		$days = $worked ? self::DAYS : 0;
+		$days = $wait ? self::DAYS : 0;
 		$db->q("UPDATE strabogroups.projects SET leave_at = now() + make_interval(days => $2), leave_copy = $3, leave_reason = $4, leave_by = $5, leave_error = NULL WHERE id = $1",
-			array($gp['id'], $days, $copy ? 't' : 'f', $how, (int)$by));
-		return array('app' => 'field', 'name' => $gp['name'], 'project_id' => $gp['project_id'], 'group' => $g['name'], 'group_id' => $g['id'], 'days' => $days, 'copy' => (bool)$copy,
+			array($gp['id'], $days, $copy === null ? null : ($copy ? 't' : 'f'), $how, (int)$by));
+		return array('app' => 'field', 'name' => $gp['name'], 'project_id' => $gp['project_id'], 'group' => $g['name'], 'group_id' => $g['id'], 'days' => $days, 'copy' => $copy,
 			'on' => $db->val("SELECT " . self::ON . " FROM strabogroups.projects WHERE id = $1", array($gp['id'])));
 	}
 
@@ -84,7 +85,7 @@ class RgFieldLeaving {
 		return $gp['name'];
 	}
 
-	/** The group's projects that are leaving, for its page: id => on (the date), copy, due (being copied), failed, canKeep. */
+	/** The group's projects that are leaving, for its page: id => on (the date), copy (null = if others worked in it by then), due (being copied), failed, canKeep. */
 	public static function of($db, $g, $me) {
 		$out = array();
 		foreach ($db->rows(
@@ -93,7 +94,7 @@ class RgFieldLeaving {
 			                 AND m.user_pkey::text = split_part(p.project_id, '-', 1)) AS owner_in
 			   FROM strabogroups.projects p WHERE p.group_id = $1 AND p.app = 'field' AND p.leave_at IS NOT NULL", array($g['id'])) as $r) {
 			$owner = RgField::split($r['project_id'])[0];
-			$out[(int)$r['id']] = array('on' => $r['on_day'], 'copy' => MsDb::bool($r['leave_copy']), 'due' => MsDb::bool($r['due']), 'failed' => MsDb::bool($r['failed']),
+			$out[(int)$r['id']] = array('on' => $r['on_day'], 'copy' => $r['leave_copy'] === null ? null : MsDb::bool($r['leave_copy']), 'due' => MsDb::bool($r['due']), 'failed' => MsDb::bool($r['failed']),
 				'canKeep' => MsDb::bool($r['owner_in']) && ((int)$r['leave_by'] === (int)$me || $owner === (int)$me));
 		}
 		return $out;
@@ -121,7 +122,7 @@ class RgFieldLeaving {
 				'button'   => array('Open the group', 'https://strabospot.org/research_group?g=' . (int)$c['group_id']),
 				'after'    => array(
 					'Until then you can work in it as before. If you have work in this project on a device that is not uploaded yet, please upload it before that day. The server cannot take it afterwards.',
-					$c['copy'] ? 'On that day the group gets its own copy of the project, with everything uploaded by then. After that, download the copy and go on working there.'
+					$c['copy'] !== false ? ($c['copy'] === null ? 'If anyone but its owner has uploaded work to it by then, on that day' : 'On that day') . ' the group gets its own copy of the project, with everything uploaded by then. After that, download the copy and go on working there.'
 						: 'The group does not keep a copy. What you uploaded stays in the project, with its owner.',
 				),
 				'site_url' => 'https://strabospot.org',
@@ -194,7 +195,8 @@ class RgFieldLeaving {
 			self::removeHalf($db, $site, $neodb, $fc, $id, $gp['leave_half']);
 		}
 		$made = null;
-		if (MsDb::bool($gp['leave_copy']) && $owner !== $to && RgField::project($gp['project_id']) !== null) {
+		$copy = $gp['leave_copy'] === null ? RgField::othersWorked($gp['project_id']) : MsDb::bool($gp['leave_copy']);
+		if ($copy && $owner !== $to && RgField::project($gp['project_id']) !== null) {
 			$sum = $fc->summary($owner, $pid);
 			$free = @disk_free_space(dirname(__DIR__, 2) . '/dbimages');
 			if ($free !== false && $free < $sum['photo_bytes'] + FieldCopyJob::DISK_MARGIN_BYTES) {

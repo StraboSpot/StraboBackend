@@ -292,9 +292,10 @@ include 'includes/mheader.php';
 					<div class="rgLeaving">
 <?php if ($lv['due'] || $lv['failed']) { ?>
 						<div><?php echo $lv['failed'] ? 'This project is leaving the group, but the group\'s copy could not be made yet. It is tried again every hour, and the project stays shared until then.'
-							: ($lv['copy'] ? 'This project is leaving the group. The group\'s copy is being made and takes its place in a few minutes.' : 'This project is leaving the group now.')?></div>
+							: ($lv['copy'] === false ? 'This project is leaving the group now.' : 'This project is leaving the group. ' . ($lv['copy'] ? 'The group\'s copy' : 'If others have worked in it, the group\'s copy')
+								. ' is being made and takes its place in a few minutes.')?></div>
 <?php } else { ?>
-						<div><b>Leaves the group on <?php echo htmlspecialchars($lv['on'])?>.</b> Please upload any work you still have on a device before then; the server cannot take it afterwards. <?php echo $lv['copy'] ? 'The group then gets its own copy.' : 'The group does not keep a copy.'?></div>
+						<div><b>Leaves the group on <?php echo htmlspecialchars($lv['on'])?>.</b> Please upload any work you still have on a device before then; the server cannot take it afterwards. <?php echo $lv['copy'] ? 'The group then gets its own copy.' : ($lv['copy'] === null ? 'If others have worked in it by then, the group gets its own copy.' : 'The group does not keep a copy.')?></div>
 <?php } ?>
 <?php if ($lv['canKeep']) { ?>
 						<form method="post" action="/research_group_action" class="rgForm">
@@ -390,8 +391,7 @@ include 'includes/mheader.php';
 <?php if ($pr['canRemove'] && $pr['leaving'] === null) { ?>
 <?php if ($pr['mine'] || (int)$pr['owner']['pkey'] === (int)$g['owner_pkey']) {
 	$ask = 'Take this project out of the group? The members lose access to it. The project itself is not changed.'
-		. ($field !== null && $pr['othersWorked'] ? ' Others in the group have worked in it, so it stays shared for ' . RgFieldLeaving::DAYS . ' more days for uploads from the field. Then the group gets a copy, owned by the group\'s owner.'
-		: ($field !== null ? ' Work in it that others have not uploaded yet can no longer be uploaded, so ask them first.' : ''))
+		. ($pr['waits'] ? ' Others can change it, so it stays shared for ' . RgFieldLeaving::DAYS . ' more days for uploads from the field.' . ($isOwner ? '' : ' If they have worked in it, the group then gets a copy, owned by the group\'s owner.') : '')
 		. ($field === null && $pr['othersWorked'] ? ' Others in the group have worked in it, so the group keeps a copy, owned by the group\'s owner.' : '');
 ?>
 						<form method="post" action="/research_group_action" class="rgForm" onsubmit="return confirm(<?php echo htmlspecialchars(json_encode($ask))?>)">
@@ -407,7 +407,7 @@ include 'includes/mheader.php';
 								<?php echo rg_form_fields($gid, $csrf)?>
 								<input type="hidden" name="action" value="remove_project">
 								<input type="hidden" name="gpid" value="<?php echo $pr['id']?>">
-								<p class="rgHelp"><?php echo htmlspecialchars($pr['owner']['name'])?> keeps the original, and the group loses access to it. With a copy, the group goes on working in a project that you own.<?php echo $field !== null ? ' If others have worked in it, it stays shared for ' . RgFieldLeaving::DAYS . ' more days for uploads from the field.' : ''?></p>
+								<p class="rgHelp"><?php echo htmlspecialchars($pr['owner']['name'])?> keeps the original, and the group loses access to it. With a copy, the group goes on working in a project that you own.<?php echo $field !== null ? ($pr['waits'] ? ' Either way it stays shared for ' . RgFieldLeaving::DAYS . ' more days for uploads from the field.' : '') : ''?></p>
 								<button type="submit" name="keep" value="1" class="button primary small">Take Out, Keep a Copy</button>
 								<button type="submit" name="keep" value="0" class="button small">Take Out, No Copy</button>
 							</form>
@@ -471,7 +471,7 @@ include 'includes/mheader.php';
 <?php } elseif ($app === 'field') { ?>
 						<p class="rgHelp">Members find the project in the StraboField app, among the projects on the server. In StraboField everyone changes only the datasets they made themselves, so Editor and Contributor are the same there. While others are in the project, you edit it in the app and not on the website.</p>
 <?php if (!$isOwner) { ?>
-						<p class="rgHelp">If you leave the group after others have worked in the project, it stays shared for <?php echo RgFieldLeaving::DAYS?> more days, so that they can upload work done in the field.</p>
+						<p class="rgHelp">If you leave the group or take the project out, it stays shared for <?php echo RgFieldLeaving::DAYS?> more days, so that they can upload work done in the field.</p>
 <?php } ?>
 <?php } else { ?>
 						<p class="rgHelp">Group members can also see the samples used in the project and link them to their own work in the group.</p>

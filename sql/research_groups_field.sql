@@ -11,9 +11,10 @@
 -- strabogroups.projects.project_id of a StraboField project is
 -- "<owner's pkey>-<project id>": StraboField ids are unique per account only.
 --
--- leave_*: a StraboField project others worked in leaves its group some days
+-- leave_*: a StraboField project others can change leaves its group some days
 -- after somebody asked for it, so that unsent field work can still be uploaded.
--- leave_at says when; NULL = not leaving. leave_half: the copy being made right
+-- leave_at says when; NULL = not leaving.
+-- leave_copy NULL while leaving: a copy only if others worked in it by then. leave_half: the copy being made right
 -- now, so that one a dead worker left half done is found and taken out.
 --
 -- Written by researchgroups/lib/RgField.php; tools: researchgroups/tools/

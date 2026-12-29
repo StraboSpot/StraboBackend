@@ -41,7 +41,7 @@
  *              written to that list in the same transaction
  *              (microsync/lib/MsGroups.php, RgField::refresh).
  *
- *              A StraboField project somebody else worked in leaves a group
+ *              A StraboField project that others in the group can change leaves
  *              some days later, so that unsent field work can still be
  *              uploaded, and its copy is made in the background
  *              (RgFieldLeaving.php).
@@ -271,9 +271,11 @@ class RgProjects {
 	 */
 	private static function takeAway($db, $gp, $g, $copy, $how, $by) {
 		if ($gp['app'] === 'field') {
-			$worked = self::othersWorked($db, $gp['project_id'], 'field');
-			if ($copy || $worked) {
-				return RgFieldLeaving::plan($db, $gp, $g, $copy, $worked, $how, $by);
+			$wait = RgField::othersCanEdit($db, $gp['project_id']) || self::othersWorked($db, $gp['project_id'], 'field');
+			if ($copy || $wait) {
+				// Taken out by its owner before anyone uploaded: known only when the day has come
+				$later = !$copy && $how === 'taken_out' && $gp['owner_pkey'] !== $g['owner_pkey'];
+				return RgFieldLeaving::plan($db, $gp, $g, $later ? null : $copy, $wait, $how, $by);
 			}
 		}
 		if (!$copy) {
@@ -445,8 +447,8 @@ class RgProjects {
 	 * (the project's owner and the group's owner), othersWorked (someone but
 	 * its owner worked in it), origin (what it was copied from, '' = not a
 	 * copy), viewable (false: its website pages are not built yet), leftOut (StraboMicro, StraboField: people of the group who cannot open it
-	 * because they have their own copy), leaving and guests (StraboField:
-	 * RgFieldLeaving::of, and people in this one project only) and for those two:
+	 * because they have their own copy), waits, leaving and guests (StraboField:
+	 * it would leave after some days only, RgFieldLeaving::of, and people in this one project only) and for those two:
 	 * exceptions (user pkey => access) and setNotes (user pkey => who set the
 	 * level and when).
 	 */
@@ -556,6 +558,7 @@ class RgProjects {
 				'othersWorked' => $mine && $g['role'] !== 'owner' && self::othersWorked($db, $r['project_id'], $r['app']),
 				'origin'     => isset($origins[$r['app']][$r['project_id']]) ? $origins[$r['app']][$r['project_id']] : '',
 				'leftOut'    => array_map(function ($pkey) use ($users) { return RgGroups::user($users, $pkey); }, isset($leftOut[$id]) ? $leftOut[$id] : array()),
+				'waits'      => $r['app'] === 'field' && ($mine || $g['role'] === 'owner') && (RgField::othersCanEdit($db, $r['project_id']) || RgField::othersWorked($r['project_id'])),
 				'leaving'    => isset($leaving[$id]) ? $leaving[$id] : null,
 				'guests'     => array_map(function ($pkey, $lv) use ($users) { return array('user' => RgGroups::user($users, $pkey), 'level' => $lv); },
 					array_keys($guests[$id] ?? array()), array_values($guests[$id] ?? array())),

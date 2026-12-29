@@ -94,7 +94,7 @@ if (!rg_token_ok(isset($_POST['csrf']) ? $_POST['csrf'] : null)) {
 			$planned = count($copies) > 0 && $copies[0]['app'] === 'field' ? $copies[0] : null;
 			$result = array('gid' => $shownOn, 'ok' => true, 'text' => $planned !== null
 				? ($planned['days'] > 0
-					? '"' . $name . '" leaves the group on ' . $planned['on'] . '. Until then everyone can still upload work done in the field, and those who can change it were asked by email to do so.' . ($planned['copy'] ? ' The group then gets its copy.' : '')
+					? '"' . $name . '" leaves the group on ' . $planned['on'] . '. Until then everyone can still upload work done in the field, and those who can change it were asked by email to do so.' . ($planned['copy'] ? ' The group then gets its copy.' : ($planned['copy'] === null ? ' If others have worked in it by then, the group gets a copy.' : ''))
 					: 'The group\'s copy of "' . $name . '" is being made. It takes the project\'s place here in a few minutes.')
 				: '"' . $name . '" was taken out of the group. The project itself was not changed.'
 				. (count($copies) > 0 ? ' The group keeps a copy of it.' : ''));

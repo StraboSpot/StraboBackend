@@ -256,18 +256,43 @@ $x = $act('contributor', 'remove_guest', array('gpid' => $gpid($keyB), 'pkey' =>
 check('the project\'s owner removes a guest', $x['ok'] === true && $perm('outsider', $B['p']) === 'none', $x);
 $hand('outsider', 't', 'f'); // stays for the next part
 
-section('leaving at once, when nobody else worked in it');
+section('leaving at once, only when nobody else can change it');
+$O = project($P['owner'], $PREFIX . 'O');
+$keyO = RgField::key($P['owner'], $O['p']);
+RgProjects::add($rg, $P['owner'], $gid, 'field', $keyO);
+foreach (array('manager', 'editor', 'contributor') as $w) RgProjects::setAccess($rg, $P['owner'], $gid, $gpid($keyO), $P[$w], 'viewer');
 $copies = null;
-RgProjects::remove($rg, $P['contributor'], $gid, $gpid($keyB), false, $copies);
-check('taken out by its owner: gone, no copy, the guest stays', $copies === array() && $gpid($keyB) === 0 && $list($P['contributor'], $B['p']) === 'outsider=edit', $list($P['contributor'], $B['p']));
+RgProjects::remove($rg, $P['owner'], $gid, $gpid($keyO), false, $copies);
+check('everyone else could only look: gone at once, no copy', $copies === array() && $gpid($keyO) === 0 && $list($P['owner'], $O['p']) === '', $copies);
+$takeB = function () use ($rg, $P, $gid, $gpid, $keyB) { $c = null; RgProjects::remove($rg, $P['contributor'], $gid, $gpid($keyB), false, $c); return $c; };
+$c = $takeB();
+$plan = $rg->row("SELECT leave_copy, round(extract(epoch FROM leave_at - now()) / 86400) AS days FROM strabogroups.projects WHERE id = $1", array($gpid($keyB)));
+check('nobody has uploaded, but others can change it: seven days, the copy decided then', count($c) === 1 && $c[0]['days'] === 7 && $plan === array('leave_copy' => null, 'days' => '7'), array($c, $plan));
+$r = web('/research_group?g=' . $gid, 'editor');
+check('the page says what becomes of it', clean($r) && strpos($r[1], 'If others have worked in it by then, the group gets its own copy.') !== false);
+$due = function ($id) use ($db) { $db->query("UPDATE strabogroups.projects SET leave_at = now() - interval '1 minute' WHERE id = " . (int)$id); };
+$id = $gpid($keyB); $due($id);
+$run = RgFieldLeaving::run($db, $neodb, null, array($id));
+check('nobody did: gone without a copy, the guest stays', $run === array($id => 'left') && $gpid($keyB) === 0 && $list($P['contributor'], $B['p']) === 'outsider=edit', array($run, $list($P['contributor'], $B['p'])));
 $db->prepare_query("DELETE FROM collaborators WHERE strabo_project_id = $1 AND collaborator_user_pkey = $2", array((string)$B['p'], $P['outsider']));
-$addB();
+$addB(); $takeB();
+$W = array('d' => ++$n);
+api('POST', '/dataset', 'editor', array('id' => $W['d'], 'name' => 'Unsent until now', 'date' => '2026-12-29', 'modified_timestamp' => 1798500100000));
+api('POST', '/projectDatasets/' . $B['p'], 'editor', array('id' => $W['d']));
+$id = $gpid($keyB); $due($id);
+$run = RgFieldLeaving::run($db, $neodb, null, array($id));
+$k = RgField::split($rg->val("SELECT project_id FROM strabogroups.projects WHERE id = $1", array($id)));
+check('someone uploaded during the wait: the group gets its copy, with that work', $run === array($id => 'copied') && $k[0] === $P['owner']
+	&& (int)$neodb->get_var("MATCH (p:Project)-[:HAS_DATASET]->(d) WHERE p.id = {$k[1]} AND p.userpkey = {$k[0]} AND d.name = 'Unsent until now' AND d.created_by = {$P['editor']} RETURN count(d)") === 1, array($run, $k));
+$B = project($P['contributor'], $PREFIX . 'B2');
+$keyB = RgField::key($P['contributor'], $B['p']);
+RgProjects::add($rg, $P['contributor'], $gid, 'field', $keyB);
 
-section('a member leaves: seven days for the project others worked in');
+section('a member leaves: seven days for their projects');
 $x = $act('contributor', 'leave', array());
-$leave = $rg->row("SELECT leave_copy, leave_reason, round(extract(epoch FROM leave_at - now()) / 86400) AS days FROM strabogroups.projects WHERE id = $1", array($gpid($keyA)));
-check('the project others worked in stays for 7 days, the other leaves now', $x['ok'] === true && $leave === array('leave_copy' => 't', 'leave_reason' => 'left', 'days' => '7')
-	&& strpos($x['text'], '"' . $PREFIX . 'B" in a few minutes') !== false && strpos($x['text'], '"' . $PREFIX . 'A" stays shared') !== false, array($x, $leave));
+$leave = $rg->rows("SELECT leave_copy, leave_reason, round(extract(epoch FROM leave_at - now()) / 86400) AS days FROM strabogroups.projects WHERE project_id IN ($1, $2)", array($keyA, $keyB));
+check('both stay for 7 days, then the group gets its copies', $x['ok'] === true && $leave === array_fill(0, 2, array('leave_copy' => 't', 'leave_reason' => 'left', 'days' => '7'))
+	&& strpos($x['text'], 'stay shared with the group until') !== false, array($x, $leave));
 check('the members can still upload', $perm('editor', $A['p']) === 'edit' && strpos($list($P['contributor'], $A['p']), 'viewer=readonly*') !== false);
 $r = web('/research_group?g=' . $gid, 'editor');
 check('the page says until when', clean($r) && strpos($r[1], 'Leaves the group on ') !== false && strpos($r[1], 'Keep in the Group') === false);
@@ -278,7 +303,8 @@ $holds = function () use ($neodb, $P) {
 	foreach (array('Project', 'Dataset', 'Spot', 'Image', 'Sample') as $label) $h += (int)$neodb->get_var("MATCH (n:$label) WHERE n.userpkey = {$P['owner']} RETURN count(n)");
 	return $h;
 };
-// The page has started the real worker for the project that leaves at once
+// Opening the group's page starts the real worker for a project that is due
+$due($idB); web('/research_group?g=' . $gid, 'editor');
 for ($w = 0; $w < 60 && $rg->val("SELECT 1 FROM strabogroups.projects WHERE id = $1 AND leave_at IS NOT NULL", array($idB)) !== null; $w++) usleep(500000);
 check('the worker the page started made the copy of the other one', RgField::split($rg->val("SELECT project_id FROM strabogroups.projects WHERE id = $1", array($idB)))[0] === $P['owner']);
 sleep(1);
@@ -312,7 +338,7 @@ $img = $neodb->get_results("MATCH (p:Project)-[:HAS_DATASET]->()-[:HAS_SPOT]->(s
 $orig = $neodb->get_var("MATCH (i:Image) WHERE i.id = {$A['i']} RETURN i.filename");
 check('with the spot and its own photo file', count($img) === 1 && $img[0]->get('f') !== $orig && file_get_contents("$ROOT/dbimages/" . $img[0]->get('f')) === file_get_contents("$ROOT/dbimages/$orig"));
 $smp = $rg->rows("SELECT id, name, userpkey FROM strabosamples.samples WHERE userpkey IN ($ALL)");
-check('the sample is there, owned by the group\'s owner', count(array_filter($smp, function ($x) use ($P) { return (int)$x['userpkey'] === $P['owner']; })) === 3, $smp);
+check('the sample is there, owned by the group\'s owner', count(array_filter($smp, function ($x) use ($P) { return (int)$x['userpkey'] === $P['owner']; })) === 5, $smp);
 check('the members are on the copy\'s list and off the original\'s', $list($cOwner, $cPid) === 'manager=readonly* editor=edit* viewer=readonly*' && $list($P['contributor'], $A['p']) === '', array($list($cOwner, $cPid), $list($P['contributor'], $A['p'])));
 check('the original is still its owner\'s, unchanged', (int)$neodb->get_var("MATCH (p:Project)-[:HAS_DATASET]->(d)-[:HAS_SPOT]->(s) WHERE p.id = {$A['p']} AND p.userpkey = {$P['contributor']} RETURN count(s)") === 1 && $perm('contributor', $A['p']) !== 'none' && $perm('editor', $A['p']) === 'none');
 $r = web('/research_group?g=' . $gid, 'editor');
