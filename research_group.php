@@ -419,7 +419,7 @@ include 'includes/mheader.php';
 				</div>
 <?php } ?>
 <?php if (count($projects) > 0) { ?>
-				<p class="rgHelp">The group's projects are also listed on each member's <a href="/my_experimental_data">My StraboExperimental Data</a>, <a href="/my_field_data">My StraboField Data</a> and <a href="/my_micro_data">My StraboMicro Data</a> pages.</p>
+				<p class="rgHelp">The group's projects are also listed on each member's <a href="/my_field_data">My StraboField Data</a>, <a href="/my_micro_data">My StraboMicro Data</a> and <a href="/my_experimental_data">My StraboExperimental Data</a> pages.</p>
 <?php } ?>
 <?php if ($mayAdd) { ?>
 				<div class="rgAdd">

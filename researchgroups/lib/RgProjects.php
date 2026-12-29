@@ -60,7 +60,7 @@ require_once __DIR__ . '/RgFieldLeaving.php';
 
 class RgProjects {
 
-	const APPS = array('experimental', 'field', 'micro');
+	const APPS = array('field', 'micro', 'experimental');
 
 	const APP_LABEL = array('experimental' => 'StraboExperimental', 'field' => 'StraboField', 'micro' => 'StraboMicro');
 
