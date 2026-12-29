@@ -23,7 +23,9 @@ require_once '/srv/app/www/db.php';
 require_once '/srv/app/www/researchgroups/lib/rg_web.php';
 require_once '/srv/app/www/experimental/lib/ExpCollab.php';
 $siteOpen = RgPilot::isOpen();
+$fieldOpen = RgPilot::fieldIsOpen();
 $GLOBALS['sharing_open_to_all'] = false; // this process: as the live site
+$GLOBALS['sharing_field_open_to_all'] = false;
 
 $PREFIX = 'ZZ pilot test ';
 $run = bin2hex(random_bytes(4));
@@ -94,7 +96,14 @@ try {
 	check('the pilot can', $G > 0);
 	$GLOBALS['sharing_open_to_all'] = true;
 	check('open to all: everyone may', RgPilot::canStart($other) && !RgPilot::canStart(0));
+	check('that does not open StraboField projects', !RgField::mayAdd($other) && RgField::addable($rg, $other) === array());
+	$own = $other . '-1';
+	check('and the server refuses them', refused(function () use ($rg, $other, $own) { RgField::needAddable($rg, $other, 0, array('project_id' => $own, 'owner_pkey' => $other)); })
+		=== 'Sharing StraboField projects is not available for your account yet.');
+	$GLOBALS['sharing_field_open_to_all'] = true;
 	$GLOBALS['sharing_open_to_all'] = false;
+	check('the StraboField switch opens those, and no groups', RgField::mayAdd($other) && !RgPilot::canStart($other));
+	$GLOBALS['sharing_field_open_to_all'] = false;
 
 	if ($siteOpen) {
 		echo "\n== The pages: SKIPPED, this site is open to all\n";

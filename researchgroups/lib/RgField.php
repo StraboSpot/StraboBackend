@@ -112,11 +112,11 @@ class RgField {
 		return count($rows) === 0 ? null : array('project_id' => self::key($k[0], $k[1]), 'name' => (string)$rows[0]->get('name'), 'owner_pkey' => $k[0]);
 	}
 
-	/** May this person add StraboField projects? The list of the website's Invite Collaborators, until that opens. */
+	/** May this person add StraboField projects? The list of the website's Invite Collaborators, until StraboField opens (its own switch). */
 	public static function mayAdd($me) {
 		require_once __DIR__ . '/RgPilot.php';
 		require_once __DIR__ . '/../../db/services/ProjectGuests.php';
-		return RgPilot::isOpen() || ProjectGuests::ownerMay((int)$me);
+		return RgPilot::fieldIsOpen() || ProjectGuests::ownerMay((int)$me);
 	}
 
 	/** Rows of single people on the list: live or waiting, not through a group, and not a guest. Needs alias c. */

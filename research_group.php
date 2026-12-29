@@ -55,6 +55,8 @@ $appIcon = array('experimental' => 'beaker', 'field' => 'pickaxe', 'micro' => 'm
 $appPage = array('experimental' => '/my_experimental_data', 'field' => '/my_field_data', 'micro' => '/my_micro_data');
 $projects = RgProjects::listing($rgdb, $g, $me);
 $mayAdd = RgProjects::mayAdd($g['role']);
+// StraboField is mentioned only to people who can add such projects, or whose group has one
+$showField = RgField::mayAdd($me) || in_array('field', array_column($projects, 'app'), true);
 $addable = array();
 foreach ($mayAdd ? RgProjects::APPS : array() as $app) {
 	if ($app === 'field' && !RgField::mayAdd($me)) {
@@ -419,7 +421,7 @@ include 'includes/mheader.php';
 				</div>
 <?php } ?>
 <?php if (count($projects) > 0) { ?>
-				<p class="rgHelp">The group's projects are also listed on each member's <a href="/my_field_data">My StraboField Data</a>, <a href="/my_micro_data">My StraboMicro Data</a> and <a href="/my_experimental_data">My StraboExperimental Data</a> pages.</p>
+				<p class="rgHelp">The group's projects are also listed on each member's <?php if ($showField) { ?><a href="/my_field_data">My StraboField Data</a>, <?php } ?><a href="/my_micro_data">My StraboMicro Data</a> and <a href="/my_experimental_data">My StraboExperimental Data</a> pages.</p>
 <?php } ?>
 <?php if ($mayAdd) { ?>
 				<div class="rgAdd">
@@ -613,7 +615,7 @@ include 'includes/mheader.php';
 					<ul class="rgHelp rgRoles">
 						<li>Viewers can only look.</li>
 						<li>Contributors add anything, change or delete what they added, and can add their own projects to the group.</li>
-						<li>Editors can change anything, and can add their own projects to the group. (In StraboField everyone changes only the datasets they made themselves.)</li>
+						<li>Editors can change anything, and can add their own projects to the group.<?php echo $showField ? ' (In StraboField everyone changes only the datasets they made themselves.)' : ''?></li>
 <?php if ($isOwner) { ?>
 						<li>Managers can do the same as Editors in every project, and can invite and remove people.</li>
 <?php } ?>
