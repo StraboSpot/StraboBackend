@@ -260,7 +260,7 @@ include 'includes/mheader.php';
 				<div class="rgCard">
 					<div class="rgCardHead">
 						<img src="/fullsearch/images/<?php echo $appIcon[$pr['app']]?>.png" alt="">
-						<span><?php echo htmlspecialchars(RgProjects::APP_LABEL[$pr['app']])?> <span class="rgWhat">&middot; <?php echo $pr['itemCount']?> <?php echo $pr['itemCount'] === 1 ? $what : $what . 's'?><?php echo count($pr['recent']) > 0 ? ' &middot; Last saved ' . htmlspecialchars($pr['recent'][0]['savedOn']) : ''?></span></span>
+						<span><?php echo htmlspecialchars(RgProjects::APP_LABEL[$pr['app']])?> <span class="rgWhat">&middot; <?php echo $pr['itemCount']?> <?php echo $pr['itemCount'] === 1 ? $what : $what . 's'?><?php echo count($pr['recent']) > 0 && $pr['recent'][0]['savedOn'] !== '' ? ' &middot; Last saved ' . htmlspecialchars($pr['recent'][0]['savedOn']) : ''?></span></span>
 						<span class="rgCardBtns">
 <?php if ($micro) { ?>
 							<a class="button small" href="/micro_history?project_id=<?php echo $pr['projectKey']?>">History</a>
@@ -323,7 +323,7 @@ include 'includes/mheader.php';
 <?php } else { ?>
 						<a href="/experimental/view_experiment?e=<?php echo $re['pkey']?>"><?php echo htmlspecialchars($re['label'])?></a>
 <?php } ?>
-						<span><?php echo htmlspecialchars($re['savedOn'])?> &middot; <?php echo htmlspecialchars($re['savedBy'])?></span>
+						<span><?php echo $re['savedOn'] !== '' ? htmlspecialchars($re['savedOn']) . ' &middot; ' : ''?><?php echo htmlspecialchars($re['savedBy'])?></span>
 					</div>
 <?php } ?>
 <?php if (count($pr['guests']) > 0) { ?>
@@ -613,7 +613,7 @@ include 'includes/mheader.php';
 					<ul class="rgHelp rgRoles">
 						<li>Viewers can only look.</li>
 						<li>Contributors add anything, change or delete what they added, and can add their own projects to the group.</li>
-						<li>Editors can change anything, and can add their own projects to the group.</li>
+						<li>Editors can change anything, and can add their own projects to the group. (In StraboField everyone changes only the datasets they made themselves.)</li>
 <?php if ($isOwner) { ?>
 						<li>Managers can do the same as Editors in every project, and can invite and remove people.</li>
 <?php } ?>

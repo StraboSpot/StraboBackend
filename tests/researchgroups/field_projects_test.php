@@ -85,6 +85,9 @@ function web($path, $who, $post = null) {
 	curl_setopt_array($ch, array(CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 60, CURLOPT_HEADER => true, CURLOPT_HTTPHEADER => array('Cookie: PHPSESSID=' . $S[$who]))
 		+ ($post === null ? array() : array(CURLOPT_POSTFIELDS => http_build_query($post))));
 	$raw = (string)curl_exec($ch); $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+	// RGF_SNAP=<folder>: keep every page, to look at it in a browser
+	static $snap = 0;
+	if (getenv('RGF_SNAP') && $code === 200) file_put_contents(getenv('RGF_SNAP') . sprintf('/%02d-%s-%s.html', ++$snap, $who, preg_replace('/\W+/', '_', explode('?', $path)[0])), preg_replace('/^.*?\r\n\r\n/s', '', $raw));
 	return array($code, trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($raw), ENT_QUOTES))), preg_match('/^Location:\s*(.+)$/mi', $raw, $m) ? trim($m[1]) : '', $raw);
 }
 function clean($r) { return $r[0] === 200 && !preg_match('~<b>(Warning|Notice|Deprecated|Fatal error|Parse error)</b>~', $r[3]); }
