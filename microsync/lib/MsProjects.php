@@ -203,7 +203,8 @@ class MsProjects {
 	/**
 	 * GET projects/{pid}/snapshot: every live entity, blob, and ref as of
 	 * headSeq, read in one REPEATABLE READ transaction and streamed. Child
-	 * orders are normalized (v3 §4.3). Bodies are passed through as stored.
+	 * orders are normalized (v3 §4.3). Bodies are passed through as stored,
+	 * less any per-user field an old one still holds.
 	 */
 	public static function snapshot($ctx, $pid) {
 		$db = $ctx->db;
@@ -247,6 +248,12 @@ class MsProjects {
 				$r['entity_type'],
 				isset($stored[$key]) ? $stored[$key] : array(),
 				isset($children[$key]) ? $children[$key] : array());
+			foreach (MsModel::perUserFields($r['entity_type']) as $f) {
+				if (strpos($r['body'], '"' . $f . '"') !== false) {
+					$r['body'] = MsHttp::encode(MsModel::withoutPerUser($r['entity_type'], json_decode($r['body'])));
+					break;
+				}
+			}
 			echo ($first ? '' : ',') . '{"type":' . MsHttp::encode($r['entity_type'])
 				. ',"id":' . MsHttp::encode($r['entity_id'])
 				. ',"parentType":' . MsHttp::encode($r['parent_type'])

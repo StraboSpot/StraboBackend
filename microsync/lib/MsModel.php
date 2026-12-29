@@ -80,6 +80,29 @@ class MsModel {
 		return array('isExpanded', 'isSpotExpanded', 'isMicroVisible');
 	}
 
+	/** A stored body as it is sent out: without per-user fields it may still hold. */
+	public static function withoutPerUser($type, $body) {
+		if (is_object($body)) {
+			foreach (self::perUserFields($type) as $f) {
+				unset($body->$f);
+			}
+		}
+		return $body;
+	}
+
+	/** Do these update fields name per-user fields only (which are ignored)? */
+	public static function onlyPerUser($type, $fields) {
+		if (!is_object($fields) || count(get_object_vars($fields)) === 0) {
+			return false;
+		}
+		foreach (array_keys(get_object_vars($fields)) as $path) {
+			if (!in_array(explode('.', (string)$path)[0], self::perUserFields($type), true)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	public static function isType($type) {
 		return is_string($type) && array_key_exists($type, self::$PARENT);
 	}
