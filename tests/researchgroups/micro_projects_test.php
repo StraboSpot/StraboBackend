@@ -177,7 +177,9 @@ try {
 	$list = array_column(RgProjects::addable($rg, $P['editor'], 'micro'), null, 'project_id');
 	check('the list to choose from marks each of them', isset($list[$pid]) && $list[$pid]['synced'] && !$list[$pid]['shared'] && $list[$H['pid']]['shared'] && !$list[$legacy]['synced'] && !$list[$N['pid']]['synced']);
 	$b = page("/research_group?g=$G", $S['editor'])['body'];
-	check('so does the page', strpos($b, '<option value="micro:' . $pid . '">') !== false && preg_match('#micro:' . $H['pid'] . '" disabled>[^<]*shared with collaborators#', $b) === 1 && preg_match('#micro:' . $legacy . '" disabled>[^<]*not synced#', $b) === 1);
+	$cannot = strstr($b, 'id="rgAdd-micro"');
+	check('the page offers only what can be added, and lists the rest by reason', strpos($b, '<option value="micro:' . $pid . '">') !== false && strpos($b, 'value="micro:' . $H['pid'] . '"') === false && strpos($b, 'value="micro:' . $legacy . '"') === false
+		&& preg_match('#Shared with individual collaborators \(\d+\).*?<li>' . "{$PREFIX}shared $run" . '</li>#s', $cannot) === 1 && preg_match('#Not synced \(\d+\).*?<li>' . "{$PREFIX}legacy $run" . '</li>#s', $cannot) === 1);
 	preg_match('/name="csrf" value="([0-9a-f]{64})"/', $b, $m);
 	page('/research_group_action', $S['editor'], array('gid' => $G, 'csrf' => $m[1], 'action' => 'add_project', 'project' => "micro:$pid"));
 	check('added through the page', $gpid($pid) > 0);

@@ -56,14 +56,22 @@ foreach ($mayAdd ? RgProjects::APPS : array() as $app) {
 	$addable[$app] = RgProjects::addable($rgdb, $me, $app);
 }
 $addableCount = array_sum(array_map('count', $addable));
-$addableShared = false;
-$addableUnsynced = false;
-foreach ($addable as $list) {
+// What can be chosen, and the names of what cannot yet, by reason
+$canAdd = array();
+$cannotAdd = array();
+foreach ($addable as $app => $list) {
+	$canAdd[$app] = array();
+	$cannotAdd[$app] = array();
 	foreach ($list as $ap) {
-		$addableShared = $addableShared || $ap['shared'];
-		$addableUnsynced = $addableUnsynced || (isset($ap['synced']) && !$ap['synced']);
+		$why = $ap['shared'] ? 'shared' : (isset($ap['synced']) && !$ap['synced'] ? 'unsynced' : null);
+		if ($why === null) {
+			$canAdd[$app][] = $ap;
+		} else {
+			$cannotAdd[$app][$why][] = $ap['name'] !== '' ? $ap['name'] : 'Untitled project';
+		}
 	}
 }
+$firstApp = array_key_first(array_filter($canAdd) ?: array_filter($addable) ?: $addable);
 $differs = $manages ? RgProjects::exceptionCounts($rgdb, $gid) : array();
 // What happens to the projects a person added when they leave or are removed
 $owned = array_count_values(array_map(function ($pr) { return (int)$pr['owner']['pkey']; }, $projects));
@@ -165,6 +173,20 @@ include 'includes/mheader.php';
 .rgCard .rgLevel .rgSaved { flex:0 0 3.5em; }
 .rgAdd { margin-top:1.2em; padding-top:1em; border-top:1px solid rgba(255,255,255,0.12); }
 .rgAdd .rgRow { margin-bottom:0.6em; }
+/* Which application the project is from: one button each */
+.rgApps { display:flex; flex-wrap:wrap; gap:0.8em; margin:1em 0; }
+.rgApps[hidden], .rgAppPanel[hidden] { display:none; }
+.rgApps .rgApp { border:0; font-family:inherit; display:flex; align-items:center; gap:0.8em; flex:0 1 17em; height:auto; padding:0.7em 1em; margin:0; line-height:1.4; text-align:left; font-size:1em; font-weight:400; letter-spacing:0; white-space:normal; border-radius:6px; background:rgba(255,255,255,0.04); box-shadow:inset 0 0 0 1px rgba(255,255,255,0.25); color:#ffffff !important; }
+.rgApps .rgApp:hover { background:rgba(255,255,255,0.09); }
+.rgApps .rgApp[aria-pressed="true"] { background:rgba(228,76,101,0.14); box-shadow:inset 0 0 0 2px #e44c65; }
+.rgApp img { width:28px; height:28px; object-fit:contain; flex:0 0 auto; }
+.rgApp small { display:block; font-size:0.82em; color:rgba(255,255,255,0.66); }
+.rgAppPanel .rgHelp { margin-bottom:0.8em; }
+.rgCannot summary { cursor:pointer; }
+.rgCannot h5 { margin:1em 0 0.2em 0; color:#ffffff; font-size:0.95em; }
+.rgCannot ul { margin:0; columns:16em; font-size:0.92em; }
+.rgCannot li { overflow-wrap:anywhere; break-inside:avoid; }
+@media (max-width: 736px) { .rgApps .rgApp { flex:1 1 100%; } }
 @media (max-width: 736px) {
 	.rgCardHead { flex-wrap:wrap; }
 	.rgCardHead > img { flex:0 0 auto; }
@@ -337,42 +359,82 @@ include 'includes/mheader.php';
 				<div class="rgAdd">
 					<h4>Add your project to this group</h4>
 <?php if ($addableCount > 0) { ?>
-				<form method="post" action="/research_group_action">
-					<?php echo rg_form_fields($gid, $csrf)?>
-					<input type="hidden" name="action" value="add_project">
 					<ul class="rgTerms">
 						<li>Everyone in the group gets access at their group role, including people who join later. <?php echo $isOwner ? 'The group\'s managers' : 'The group\'s owner and managers'?> can edit everything in it.</li>
 						<li><?php echo htmlspecialchars($reachText)?></li>
-						<li>In a StraboExperimental project, group members can also see the samples used in it and link them to their own work in the group.</li>
-						<li>A StraboMicro project must sync with StraboSpot. Everyone needs StraboMicro 2.0.55 or newer to open it, and its people are then managed here, not in the app.</li>
 						<li>You still own the project. Only you can make it public or delete it, and it has to leave the group before you can delete it.</li>
 <?php if (!$isOwner) { ?>
 						<li>If you leave the group or are removed, the group keeps a copy of this project, owned by the group's owner. You keep your original.</li>
 <?php } ?>
+						<li>Once it is added, you can set a different level for one person on this project, or hide it from them.</li>
 					</ul>
-					<div class="rgRow">
-						<select id="rgProject" name="project" aria-label="Which of your projects" required>
-							<option value="" selected disabled>Choose a project...</option>
-<?php foreach ($addable as $app => $list) { if (count($list) === 0) { continue; } ?>
-							<optgroup label="<?php echo htmlspecialchars(RgProjects::APP_LABEL[$app])?>">
-<?php foreach ($list as $ap) {
-	$why = $ap['shared'] ? ' (shared with collaborators)' : (isset($ap['synced']) && !$ap['synced'] ? ' (not synced)' : '');
-?>
-								<option value="<?php echo $app . ':' . htmlspecialchars($ap['project_id'])?>"<?php echo $why !== '' ? ' disabled' : ''?>><?php echo htmlspecialchars($ap['name'] !== '' ? $ap['name'] : 'Untitled project')?><?php echo $why?></option>
+					<div class="rgApps" role="group" aria-label="Application" hidden>
+<?php foreach ($addable as $app => $list) { ?>
+						<button type="button" class="rgApp" data-app="<?php echo $app?>" aria-pressed="false" aria-controls="rgAdd-<?php echo $app?>">
+							<img src="/fullsearch/images/<?php echo $app === 'micro' ? 'microscope' : 'beaker'?>.png" alt="">
+							<span><?php echo htmlspecialchars(RgProjects::APP_LABEL[$app])?><small><?php $n = count($canAdd[$app]); echo $n === 0 ? 'none to add' : ($n === 1 ? '1 project to add' : $n . ' projects to add')?></small></span>
+						</button>
 <?php } ?>
-							</optgroup>
-<?php } ?>
-						</select>
-						<button type="submit" class="button primary small">Add to Group</button>
 					</div>
-					<p class="rgHelp">Once it is added, you can set a different level for one person on this project, or hide it from them.</p>
-<?php if ($addableUnsynced) { ?>
-					<p class="rgHelp">To add a StraboMicro project that is marked "not synced", open it in StraboMicro and turn on sync for it first.</p>
+<?php foreach ($addable as $app => $list) {
+	$label = RgProjects::APP_LABEL[$app];
+	$dataPage = $app === 'micro' ? '/my_micro_data' : '/my_experimental_data';
+?>
+					<div class="rgAppPanel" id="rgAdd-<?php echo $app?>">
+<?php if (count($canAdd[$app]) > 0) { ?>
+						<form method="post" action="/research_group_action">
+							<?php echo rg_form_fields($gid, $csrf)?>
+							<input type="hidden" name="action" value="add_project">
+							<div class="rgRow">
+								<select name="project" aria-label="Which of your <?php echo $label?> projects" required>
+									<option value="" selected disabled>Choose a <?php echo $label?> project...</option>
+<?php foreach ($canAdd[$app] as $ap) { ?>
+									<option value="<?php echo $app . ':' . htmlspecialchars($ap['project_id'])?>"><?php echo htmlspecialchars($ap['name'] !== '' ? $ap['name'] : 'Untitled project')?></option>
 <?php } ?>
-<?php if ($addableShared) { ?>
-					<p class="rgHelp">A project is shared either with a research group or with individual collaborators, not both. To add one that is marked "shared with collaborators", first remove the people on its Collaborators page (under Options on <a href="/my_experimental_data">My StraboExperimental Data</a> or <a href="/my_micro_data">My StraboMicro Data</a>).</p>
+								</select>
+								<button type="submit" class="button primary small">Add to Group</button>
+							</div>
+						</form>
+<?php } elseif (count($list) > 0) { ?>
+						<p class="rgHelp">None of your <?php echo $label?> projects can be added right now. The reasons are below.</p>
+<?php } else { ?>
+						<p class="rgHelp">You have no <?php echo $label?> project to add: each of yours is already in a research group, or you have not made one yet.</p>
 <?php } ?>
-				</form>
+<?php if ($app === 'micro') { ?>
+						<p class="rgHelp">Everyone needs StraboMicro 2.0.55 or newer to open the project. Its people are then managed here, not in the app.</p>
+<?php } else { ?>
+						<p class="rgHelp">Group members can also see the samples used in the project and link them to their own work in the group.</p>
+<?php } ?>
+<?php if (count($cannotAdd[$app]) > 0) { $n = array_sum(array_map('count', $cannotAdd[$app])); ?>
+						<details class="rgCannot">
+							<summary><?php echo $n === 1 ? '1 project' : $n . ' projects'?> that cannot be added yet</summary>
+<?php foreach ($cannotAdd[$app] as $why => $names) { ?>
+							<h5><?php echo $why === 'shared' ? 'Shared with individual collaborators' : 'Not synced'?> (<?php echo count($names)?>)</h5>
+							<p class="rgHelp"><?php echo $why === 'shared'
+								? 'A project is shared either with a research group or with individual collaborators, not both. First remove the people on its Collaborators page (under Options on <a href="' . $dataPage . '">My ' . $label . ' Data</a>).'
+								: 'Open the project in StraboMicro and turn on sync for it first.'?></p>
+							<ul><?php foreach ($names as $name) { ?><li><?php echo htmlspecialchars($name)?></li><?php } ?></ul>
+<?php } ?>
+						</details>
+<?php } ?>
+					</div>
+<?php } ?>
+					<script>
+					// One application at a time; without JavaScript both lists show, one under the other
+					(function () {
+						var apps = document.querySelector('.rgApps'), buttons = apps.querySelectorAll('.rgApp');
+						function show(app) {
+							buttons.forEach(function (b) {
+								var on = b.dataset.app === app;
+								b.setAttribute('aria-pressed', on ? 'true' : 'false');
+								document.getElementById('rgAdd-' + b.dataset.app).hidden = !on;
+							});
+						}
+						buttons.forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.app); }); });
+						apps.hidden = false;
+						show(<?php echo json_encode($firstApp)?>);
+					})();
+					</script>
 <?php } else { ?>
 				<p class="rgHelp">You have no StraboExperimental or StraboMicro project to add: each of yours is already in a research group, or you have not made one yet. <a href="/experimental/add_project">Add a StraboExperimental project</a></p>
 <?php } ?>
