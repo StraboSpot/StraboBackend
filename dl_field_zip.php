@@ -17,16 +17,16 @@ include("doi/doiOutputClass.php");
 
 $doiOut = new doiOutputClass($strabo,$_GET);
 
-$uuid=$_GET['u'];
+// The id becomes part of a file path below: letters, digits and hyphens only.
+$uuid = preg_replace('/[^a-zA-Z0-9\-]/', '', (string)(is_string($_GET['u'] ?? null) ? $_GET['u'] : ''));
 
-if(!is_dir("fieldZips/$uuid")){
+if($uuid == "" || !is_dir("fieldZips/$uuid")){
 	sleep(2);
 	include("includes/header.php");
 	echo "Download link has expired";
 	include("includes/footer.php");
+	exit();
 }
-
-if(!$uuid) Die("No UUID provided.");
 
 $doiOut->setGlobalUUID($uuid);
 

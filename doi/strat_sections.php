@@ -11,7 +11,8 @@
  */
 
 //include("logincheck.php");
-$uuid = pg_escape_string($_GET['u']);
+// The id becomes part of a file path below: letters, digits and hyphens only.
+$uuid = preg_replace('/[^a-zA-Z0-9\-]/', '', (string)(is_string($_GET['u'] ?? null) ? $_GET['u'] : ''));
 if($uuid == "") die("No UUID provided.");
 
 function dumpVar($var){

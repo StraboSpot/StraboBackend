@@ -17,8 +17,14 @@ include("doiOutputClass.php");
 
 $doiOut = new doiOutputClass($strabo,$_GET);
 
-$type=$_GET['type'];
-$uuid=$_GET['u'];
+$type = $_GET['type'] ?? '';
+// The id becomes part of a file path below: letters, digits and hyphens only.
+$uuid = preg_replace('/[^a-zA-Z0-9\-]/', '', (string)(is_string($_GET['u'] ?? null) ? $_GET['u'] : ''));
+if($uuid == ""){
+	http_response_code(404);
+	die("No UUID provided.");
+}
+$_GET['u'] = $uuid;
 
 $doiOut->setGlobalUUID($uuid);
 
