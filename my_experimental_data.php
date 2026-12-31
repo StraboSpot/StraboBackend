@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: my_experimental_data.php
  * Description: My StraboExperimental Data: my own projects, then the projects
@@ -274,7 +275,7 @@ if(empty($experimentalrows)){
 				$checked = "";
 			}
 
-			$projectname = addslashes($er->name);
+			$projectname = $er->name;
 			$pkey = $er->pkey;
 			$modified_timestamp = $er->timestamp;
 
@@ -307,7 +308,7 @@ if(empty($experimentalrows)){
 								<section class="exBlock<?php echo $badge === null ? '' : ($shared ? ' exTheirs' : ' exMineShared')?>">
 									<div class="exHead">
 										<div class="exHeadText">
-											<h3><?php echo exp_h($er->name)?><?php if($badge !== null){ ?> <a class="exBadge" href="<?php echo $badge[1]?>" title="<?php echo exp_h($badge[2])?>"><i class="fas fa-users"></i> <?php echo $badge[0]?></a><?php } ?><?php if(isset($origins[$er->uuid])){ ?> <span class="exBadge exCopy" title="<?php echo exp_h($origins[$er->uuid])?>">Group Copy</span><?php } ?></h3>
+											<h3><?php echo exp_h($er->name)?><?php if($badge !== null){ ?> <a class="exBadge" href="<?php echo strabo_h($badge[1])?>" title="<?php echo exp_h($badge[2])?>"><i class="fas fa-users"></i> <?php echo strabo_h($badge[0])?></a><?php } ?><?php if(isset($origins[$er->uuid])){ ?> <span class="exBadge exCopy" title="<?php echo exp_h($origins[$er->uuid])?>">Group Copy</span><?php } ?></h3>
 <?php if(isset($origins[$er->uuid])){ ?>
 											<div class="exMeta"><?php echo exp_h($origins[$er->uuid])?></div>
 <?php } ?>
@@ -317,14 +318,14 @@ if(empty($experimentalrows)){
 <?php }elseif(isset($myGroups[$er->uuid])){ ?>
 											<div class="exMeta">Shared with the research group <a href="/research_group?g=<?php echo (int)$myGroups[$er->uuid]['id']?>"><?php echo htmlspecialchars($myGroups[$er->uuid]['name'])?></a></div>
 <?php }elseif(isset($myShares[$er->uuid])){ $sh = $myShares[$er->uuid]; $n = $sh['active'] + $sh['invited']; ?>
-											<div class="exMeta">Shared with <a href="/experimental_collaborators?p=<?php echo exp_h($er->uuid)?>"><?php echo $n?> <?php echo $n === 1 ? 'collaborator' : 'collaborators'?></a><?php echo $sh['invited'] > 0 ? ' (' . $sh['invited'] . ' not accepted yet)' : ''?></div>
+											<div class="exMeta">Shared with <a href="/experimental_collaborators?p=<?php echo exp_h($er->uuid)?>"><?php echo $n?> <?php echo $n === 1 ? 'collaborator' : 'collaborators'?></a><?php echo $sh['invited'] > 0 ? ' (' . strabo_h($sh['invited']) . ' not accepted yet)' : ''?></div>
 <?php } ?>
 										</div>
 										<div class="exHeadTools">
 <?php if(!$shared){ ?>
-											<span class="exPublic"><span>Public? </span><label class="switch"><input type="checkbox" name="switch_<?php echo $pkey?>" id="switch_<?php echo $pkey?>" onclick="projectExperimentalPub(<?php echo $pkey?>)"<?php echo $checked?>><div class="slider sliderFront"></div></label></span>
+											<span class="exPublic"><span>Public? </span><label class="switch"><input type="checkbox" name="switch_<?php echo strabo_h($pkey)?>" id="switch_<?php echo strabo_h($pkey)?>" onclick="projectExperimentalPub(<?php echo (int)$pkey?>)"<?php echo $checked?>><div class="slider sliderFront"></div></label></span>
 <?php } ?>
-												<select class="myDataSelect" id="edl-<?php echo $er->pkey?>" onChange="doExperimentalProjectDownload(<?php echo $er->pkey?>,'<?php echo $projectname?>','<?php echo $er->uuid?>');">
+												<select class="myDataSelect" id="edl-<?php echo strabo_h($er->pkey)?>" onChange="doExperimentalProjectDownload(<?php echo (int)$er->pkey?>,'<?php echo strabo_js($projectname)?>','<?php echo strabo_js($er->uuid)?>');">
 													<option value=""  style="display:none">Options...</option>
 <?php if($canAdd){ ?>
 													<option value="newexperiment">Add Experiment</option>
@@ -401,7 +402,7 @@ if(empty($experimentalrows)){
 												<!-- foreach dataset -->
 												<div class="exRow">
 													<div class="exCell exOpt">
-														<select class="myDataSelect" id="exp-<?php echo $epkey?>" onChange="doExperimentalExperimentDownload(<?php echo $epkey?>,'<?php echo $experiment_id?>','<?php echo $euuid?>');">
+														<select class="myDataSelect" id="exp-<?php echo strabo_h($epkey)?>" onChange="doExperimentalExperimentDownload(<?php echo (int)$epkey?>,'<?php echo strabo_js($experiment_id)?>','<?php echo strabo_js($euuid)?>');">
 															<option value="" style="display:none;">Options...</option>
 															<option value="view">View</option>
 <?php if($canChange){ ?>
@@ -417,7 +418,7 @@ if(empty($experimentalrows)){
 
 														</select>
 													</div>
-													<div class="exCell exId"><a href="/experimental/view_experiment?e=<?php echo $epkey?>"><?php echo exp_h($experiment_id !== '' && $experiment_id !== null ? $experiment_id : 'Experiment')?></a></div>
+													<div class="exCell exId"><a href="/experimental/view_experiment?e=<?php echo strabo_h($epkey)?>"><?php echo exp_h($experiment_id !== '' && $experiment_id !== null ? $experiment_id : 'Experiment')?></a></div>
 													<div class="exCell exApp" data-label="Apparatus"><?php echo $apparatus_type !== '' ? exp_h($apparatus_type) : '<span class="exQuiet">None</span>'?></div>
 													<div class="exCell exFeat" data-label="Test features"><?php if(count($features) === 0){ ?><span class="exQuiet">None</span><?php }elseif(count($features) === 1){ echo exp_h($features[0]); }else{ ?><span class="exMore" title="<?php echo exp_h(implode(', ', $features))?>"><?php echo count($features)?> features</span><?php } ?></div>
 													<div class="exCell exData" data-label="Data entered"><span class="exParts" title="<?php echo exp_h($partsTitle)?>"><?php foreach($has as $on){ ?><i<?php echo $on ? ' class="on"' : ''?>></i><?php } ?></span><span class="exPartsText"><?php echo count($missing) === 0 ? 'All 6' : (6 - count($missing)) . ' of 6'?></span></div>

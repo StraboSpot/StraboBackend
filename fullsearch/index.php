@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../includes/html_out.php';
 /**
  * File: index.php
  * Description: Main page or directory index
@@ -93,7 +94,7 @@ $words = array(
 						foreach($wordss as $word){
 							$newuuid = $uuid->v4();
 						?>
-							   <li id="<?php echo $newuuid?>"><a href="javascript:removeSearchTerm('<?php echo $newuuid?>');"><?php echo $word?></a></li>
+							   <li id="<?php echo $newuuid?>"><a href="javascript:removeSearchTerm('<?php echo $newuuid?>');"><?php echo strabo_h($word)?></a></li>
 						<?php
 						}
 						?>
@@ -195,7 +196,7 @@ $words = array(
 					</div>
 				</div>
 
-				<script src="js/fullsearch.js"></script>
+				<script src="js/fullsearch.js?v=<?php echo @filemtime(__DIR__ . '/js/fullsearch.js'); ?>"></script>
 
 <!--<a href="javascript:doDebug();">here</a>-->
 

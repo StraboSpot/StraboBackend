@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../includes/html_out.php';
 /**
  * File: view.php
  * Description: Displays information from dois table(s)
@@ -19,7 +20,7 @@ $u = preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($_GET['u'] ?? ''));
 //determine if project exists
 $row = $db->get_row_prepared("select * from dois where uuid = $1", array($u));
 if(empty($row->pkey)){
-	echo "Unable to load project $u.";
+	echo "Unable to load project ".strabo_h($u).".";
 	exit();
 }
 
@@ -40,6 +41,7 @@ if($doi == "" && ($_SESSION['loggedin'] ?? '') != "yes"){
 <link rel="stylesheet" href="assets/microView.css" type="text/css" />
 <link rel="stylesheet" href="assets/jquery-ui/jquery-ui.css">
 <script src='assets/jquery.min.js'></script>
+<script src="/assets/js/clean_json.js?v=<?php echo @filemtime($_SERVER['DOCUMENT_ROOT'] . '/assets/js/clean_json.js'); ?>"></script>
 <script src="assets/jquery-ui/jquery-ui.js"></script>
 <script src='assets/microFields.js'></script>
 <script src='assets/microView_config.js'></script>
@@ -92,8 +94,8 @@ if($doi == "" && ($_SESSION['loggedin'] ?? '') != "yes"){
 				</div>
 
 				<div style="float:left; width: 300px; text-align:left; padding-left: 100px; vertical-align:baseline; font-size:1.2em; background-color:white; padding-bottom:10px;">
-					<a href="/doi/doisearchdownload?type=microzip&u=<?php echo $u?>"><img src="/assets/files/micro_download.png" width="13px" style="vertical-align:baseline;"> Download .SMZ</a><br>
-					<a href="/doi/doisearchdownload?type=micropdf&u=<?php echo $u?>" target="_blank"><img src="/assets/files/micro_download.png" width="13px" style="vertical-align:baseline;"> Download .PDF</a>
+					<a href="/doi/doisearchdownload?type=microzip&u=<?php echo strabo_h($u)?>"><img src="/assets/files/micro_download.png" width="13px" style="vertical-align:baseline;"> Download .SMZ</a><br>
+					<a href="/doi/doisearchdownload?type=micropdf&u=<?php echo strabo_h($u)?>" target="_blank"><img src="/assets/files/micro_download.png" width="13px" style="vertical-align:baseline;"> Download .PDF</a>
 				</div>
 
 				<div style="clear:left;"></div>

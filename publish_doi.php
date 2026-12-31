@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: publish_doi.php
  * Description: Ready to Continue?
@@ -85,7 +86,7 @@ include "includes/mheader.php";
 					<div class="container">
 
 						<header class="major">
-							<h2>Get DOI for Project: <?php echo $projectname?></h2>
+							<h2>Get DOI for Project: <?php echo strabo_h($projectname)?></h2>
 						</header>
 
 							<section id="content">

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../includes/html_out.php';
 /**
  * File: editgeotiff.php
  * Description: Edits records in geotiffs table(s)
@@ -127,7 +128,7 @@ include("../includes/mheader.php");
 
 		<div style="margin-top:-5px" class="myDataTable">
 			<ul class="actions MyDataUL">
-				<li><input type="text" name="mapname" value="<?php echo $name?>"></li>
+				<li><input type="text" name="mapname" value="<?php echo strabo_h($name)?>"></li>
 				<li>
 					<input type="submit" name="submit" value="Save">
 				</li>

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: microLogView.php
  * Description: Displays information from users table(s)
@@ -36,12 +37,12 @@ $log = file_get_contents("microLogs/$pkey.txt");
 	<h2>Error Report</h2>
 </div>
 
-<h3>Reported By: <?php echo $row->name?> (<a href="mailto:<?php echo $row->email?>"><?php echo $row->email?></a>)</h3>
-<h3>Time Reported: <?php echo $row->uploaded?>
-<h3>StraboMicro Version: <?php echo $row->appversion?>
+<h3>Reported By: <?php echo strabo_h($row->name)?> (<a href="mailto:<?php echo strabo_h($row->email)?>"><?php echo strabo_h($row->email)?></a>)</h3>
+<h3>Time Reported: <?php echo strabo_h($row->uploaded)?>
+<h3>StraboMicro Version: <?php echo strabo_h($row->appversion)?>
 
 <h3 style="padding-top:25px;">Description of Error:</h3>
-<div style="padding-left:50px;"><?php echo $row->notes?></div>
+<div style="padding-left:50px;"><?php echo strabo_h($row->notes)?></div>
 
 <h3 style="padding-top:25px;">Log File:</h3>
 <pre style="padding-left:50px;"><?php echo $log?></pre>

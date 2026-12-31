@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: microErrorReports.php
  * Description: Displays and manages Strabo Micro error reports and diagnostics
@@ -44,10 +45,10 @@ $rows = $db->get_results("
 		foreach($rows as $row){
 		?>
 		<tr>
-			<td style="width:50px;"><a href="microLogView?pkey=<?php echo $row->pkey?>" target="_blank">View</a></td>
-			<td><?php echo $row->name?> (<?php echo $row->email?>)</td>
-			<td><?php echo $row->uploaded?></td>
-			<td><?php echo substr($row->notes, 0, 40)."..."?></td>
+			<td style="width:50px;"><a href="microLogView?pkey=<?php echo strabo_h($row->pkey)?>" target="_blank">View</a></td>
+			<td><?php echo strabo_h($row->name)?> (<?php echo strabo_h($row->email)?>)</td>
+			<td><?php echo strabo_h($row->uploaded)?></td>
+			<td><?php echo strabo_h(mb_substr((string)$row->notes, 0, 40))."..."?></td>
 		</tr>
 		<?php
 		}

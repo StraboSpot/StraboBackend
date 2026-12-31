@@ -84,6 +84,7 @@ if(isset($_GET['u']) && $_GET['u'] != ""){
 	<script src="/assets/js/underscore/underscore-min.js"></script>
 
 	<script src="/assets/js/jquery/jquery.min.js"></script>
+	<script src="/assets/js/clean_json.js?v=<?php echo @filemtime($_SERVER['DOCUMENT_ROOT'] . '/assets/js/clean_json.js'); ?>"></script>
 	<script src="/assets/js/jquery-sidebar/jquery.sidebar.min.js"></script>
 	<script src="/assets/js/jquery-ui/jquery-ui.js"></script>
 

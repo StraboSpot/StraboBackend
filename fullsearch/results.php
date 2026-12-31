@@ -35,6 +35,7 @@ $json = json_decode($json);
 $db->dumpVar($json);exit();
 */
 
+require_once __DIR__ . "/../includes/html_out.php";
 include("../includes/mheader.php");
 
 //$json = file_get_contents("php://input");
@@ -432,18 +433,18 @@ for($x=5; $x<5; $x++){
 					</div>
 				</div>
 
-				<script src="js/fullsearch.js"></script>
+				<script src="js/fullsearch.js?v=<?php echo @filemtime(__DIR__ . '/js/fullsearch.js'); ?>"></script>
 
 				<script>
 
 					//Load incoming JSON results
-					resultType = '<?php echo $resultType?>';
-					allResultsJSON = '<?php echo $allResultsJSON?>';
+					resultType = '<?php echo strabo_js($_POST['resultType'] ?? '')?>';
+					allResultsJSON = '<?php echo strabo_js($_POST['allResultsJSON'] ?? '')?>';
 					if(allResultsJSON != ''){
 						allResults = JSON.parse(allResultsJSON);
 					}
 
-					addIncomingQueryParams('<?php echo $queryJSON?>');
+					addIncomingQueryParams('<?php echo strabo_js($_POST['queryJSON'] ?? '')?>');
 
 					window.onload = function() {
 						//showProjectResults(0);

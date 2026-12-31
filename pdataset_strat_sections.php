@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: pdataset_strat_sections.php
  * Description: Displays stratigraphic sections for datasets
@@ -55,8 +56,8 @@ if(count($strat_spots)>0){
 		$strat_spot_id = $spot['properties']['id'];
 	?>
 			<tr>
-				<td><div align="center"><a href="pstrat_section?id=<?php echo $strat_spot_id?>&did=<?php echo $dataset_id?>" target="_blank">Download</a></div></td>
-				<td><?php echo $name?></td>
+				<td><div align="center"><a href="pstrat_section?id=<?php echo strabo_h($strat_spot_id)?>&did=<?php echo strabo_h($dataset_id)?>" target="_blank">Download</a></div></td>
+				<td><?php echo strabo_h($name)?></td>
 			</tr>
 	<?php
 	}

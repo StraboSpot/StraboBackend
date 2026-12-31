@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: micrographDetailsPane.php
  * Description: Displays detailed micrograph information and metadata
@@ -43,7 +44,8 @@ $json = json_decode($json);
 // which differs from the session viewer for a public project.
 require_once __DIR__ . '/microdb/lib/sample_overlay.php';
 micro_sample_overlay_apply($json, $db, (int)$row->userpkey);
-$json->pkey = $pkey;
+$json = strabo_h_deep($json);   // this pane only shows it
+$json->pkey = (int)$pkey;
 $ml = new MicroLanding($json);
 
 if($type == "spot"){

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../includes/html_out.php';
 /**
  * File: index.php
  * Description: Main page or directory index
@@ -60,6 +61,7 @@ $userlevel = $_SESSION['userlevel'];
 	<!-- External Libraries-->
 	<script src="/assets/js/underscore/underscore-min.js"></script>
 	<script src="/assets/js/jquery/jquery.min.js"></script>
+	<script src="/assets/js/clean_json.js?v=<?php echo @filemtime($_SERVER['DOCUMENT_ROOT'] . '/assets/js/clean_json.js'); ?>"></script>
 	<script src="/assets/js/jquery-sidebar/jquery.sidebar.min.js"></script>
 	<script src="/assets/js/jquery-ui/jquery-ui.js"></script>
 	<script src="/assets/js/featherlight/featherlight.js"></script>
@@ -178,7 +180,7 @@ $userlevel = $_SESSION['userlevel'];
 		$c = $_GET['c'];
 	?>
 	<script>
-		zoomToCenterAndExtent('<?php echo $c?>');
+		zoomToCenterAndExtent('<?php echo strabo_js($c)?>');
 	</script>
 	<?php
 	}

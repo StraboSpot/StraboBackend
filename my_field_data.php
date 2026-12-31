@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: my_field_data2.php
  * Description: My StraboField Data
@@ -319,11 +320,11 @@ if($clevel == "admin") $showlevel = "Admin";
 ?>
 			<!-- foreach collaboration request -->
 			<tr>
-				<td><?php echo $c->project_name?></td>
+				<td><?php echo strabo_h($c->project_name)?></td>
 				<td class="hideSmall"><?php echo $showlevel?> </td>
-				<td class="hideSmall"><?php echo $c->firstname?> <?php echo $c->lastname?> (<?php echo $c->email?>)</td>
-				<td><a href="accept_collaboration?p=<?php echo $c->strabo_project_id?>&u=<?php echo $c->uuid?>" class="button primary fit small">Accept</a></td>
-				<td><a href="deny_collaboration?p=<?php echo $c->strabo_project_id?>&u=<?php echo $c->uuid?>" class="button primary fit small">Deny</a></td>
+				<td class="hideSmall"><?php echo strabo_h($c->firstname)?> <?php echo strabo_h($c->lastname)?> (<?php echo strabo_h($c->email)?>)</td>
+				<td><a href="accept_collaboration?p=<?php echo strabo_h($c->strabo_project_id)?>&u=<?php echo strabo_h($c->uuid)?>" class="button primary fit small">Accept</a></td>
+				<td><a href="deny_collaboration?p=<?php echo strabo_h($c->strabo_project_id)?>&u=<?php echo strabo_h($c->uuid)?>" class="button primary fit small">Deny</a></td>
 			</tr>
 <?php
 }
@@ -444,7 +445,7 @@ if($collaboration_rows != ""){
 		if($collaboration_level == "readonly") $showlevel = "Read Only";
 
 		$owner_row = $db->get_row_prepared("select * from users where pkey = $1", array($collab->project_owner_user_pkey));
-		$owner_name = $owner_row->firstname." ".$owner_row->lastname." <span class=\"hideSmall\">(".$owner_row->email.")</span>";
+		$owner_name = strabo_h($owner_row->firstname." ".$owner_row->lastname)." <span class=\"hideSmall\">(".strabo_h($owner_row->email).")</span>";
 
 		$projectrow = $crow->project;
 		
@@ -476,7 +477,7 @@ if($collaboration_rows != ""){
 
 								<!-- foreach project -->
 								<section>
-									<h3><?php echo $projectname?></h3>
+									<h3><?php echo strabo_h($projectname)?></h3>
 
 									<div class="row" style="padding-bottom:10px;">
 										<div class="col-6 col-12-xsmall">
@@ -484,7 +485,7 @@ if($collaboration_rows != ""){
 										</div>
 
 										<div class="col-6 col-12-xsmall">
-												<h4>Collaboration Level: <?php echo $showlevel?> <?php if($collab->group_id == ''){ ?><a href="/delete_collaborator?u=<?php echo $cuuid?>" onclick="return confirm('Are you sure you want to stop collaborating on <?php echo $projectname?>?')" style="color: #ed7287;">(Remove)</a><?php } ?></h4>
+												<h4>Collaboration Level: <?php echo $showlevel?> <?php if($collab->group_id == ''){ ?><a href="/delete_collaborator?u=<?php echo strabo_h($cuuid)?>" onclick="return confirm('Are you sure you want to stop collaborating on <?php echo strabo_js($projectname)?>?')" style="color: #ed7287;">(Remove)</a><?php } ?></h4>
 										</div>
 									</div>
 
@@ -495,7 +496,7 @@ if($collaboration_rows != ""){
 										<ul class="actions MyDataUL">
 											<li>Last Uploaded: <?php echo $uploaddate?></li>
 											<li>
-												<select class="myDataSelect" id="pdl-<?php echo $projectid?>" data-owner="<?php echo (int)$collab->project_owner_user_pkey?>" onChange="doProjectDownload(<?php echo $projectid?>,'<?php echo $dropdown_projectname?>');">
+												<select class="myDataSelect" id="pdl-<?php echo strabo_h($projectid)?>" data-owner="<?php echo (int)$collab->project_owner_user_pkey?>" onChange="doProjectDownload(<?php echo (int)$projectid?>,'<?php echo strabo_js($dropdown_projectname)?>');">
 													<option value="" style="display:none">Options...</option>
 <?php
 if($collaboration_level == "editttt"){ //Turn this option off for now per request from Jessica Novak 20260831
@@ -519,7 +520,7 @@ if($collaboration_level == "editttt"){ //Turn this option off for now per reques
 <?php
 if($collaboration_level == "admin"){
 ?>
-												<span>Public? </span><label class="switch"><input type="checkbox" name="switch_<?php echo $projectid?>" id="switch_<?php echo $projectid?>" onclick="projectPub(<?php echo $projectid?>)"<?php echo $checked?>><div class="slider sliderFront"></div></label>
+												<span>Public? </span><label class="switch"><input type="checkbox" name="switch_<?php echo strabo_h($projectid)?>" id="switch_<?php echo strabo_h($projectid)?>" onclick="projectPub(<?php echo (int)$projectid?>)"<?php echo $checked?>><div class="slider sliderFront"></div></label>
 <?php
 }
 ?>
@@ -528,7 +529,7 @@ if($collaboration_level == "admin"){
 if($collabcount > 0){
 ?>
 											<li>
-											<a href="collaborate?p=<?php echo $projectid?>">(<?php echo $collabcount?> <?php if($collabcount == 1){ echo "Collaborator";}else{echo "Collaborators";}?>)</a>
+											<a href="collaborate?p=<?php echo strabo_h($projectid)?>">(<?php echo strabo_h($collabcount)?> <?php if($collabcount == 1){ echo "Collaborator";}else{echo "Collaborators";}?>)</a>
 											</li>
 <?php
 }
@@ -575,7 +576,7 @@ if($collabcount > 0){
 												<!-- foreach dataset -->
 												<tr>
 													<td>
-														<select class="myDataSelect" id="dl-<?php echo $id?>" data-owner="<?php echo (int)$collab->project_owner_user_pkey?>" data-name="<?php echo htmlspecialchars((string)$name, ENT_QUOTES, 'UTF-8')?>" onChange="doDownload(<?php echo $id?>);">
+														<select class="myDataSelect" id="dl-<?php echo strabo_h($id)?>" data-owner="<?php echo (int)$collab->project_owner_user_pkey?>" data-name="<?php echo htmlspecialchars((string)$name, ENT_QUOTES, 'UTF-8')?>" onChange="doDownload(<?php echo (int)$id?>);">
 															<option value="" style="display:none;">Options...</option>
 															<option value="view_page">View Dataset Page</option>
 															<option value="landing_link">Get Landing Page Link</option>
@@ -604,8 +605,8 @@ if($datasetCreatedBy == $userpkey || $collaboration_level == "admin"){
 ?>
 														</select>
 													</td>
-													<td><?php echo $name?></td>
-													<td><?php echo $featurecount?></td>
+													<td><?php echo strabo_h($name)?></td>
+													<td><?php echo strabo_h($featurecount)?></td>
 													<td class="hideSmall">
 														&nbsp;
 													</td>
@@ -688,7 +689,7 @@ if(empty($projectrows)){
 
 								<!-- foreach project -->
 								<section<?php if($collabcount > 0) echo ' class="mfd-collab"'?>>
-									<h3><?php echo $projectname?><?php if($collabcount > 0){ ?> <a class="mfd-collab-badge" href="collaborate?p=<?php echo $projectid?>" title="Open to collaboration: <?php echo $collabcount?> active <?php echo $collabcount == 1 ? "collaborator" : "collaborators"?>"><i class="fas fa-users"></i> Collaborating</a><?php } ?></h3>
+									<h3><?php echo strabo_h($projectname)?><?php if($collabcount > 0){ ?> <a class="mfd-collab-badge" href="collaborate?p=<?php echo strabo_h($projectid)?>" title="Open to collaboration: <?php echo strabo_h($collabcount)?> active <?php echo $collabcount == 1 ? "collaborator" : "collaborators"?>"><i class="fas fa-users"></i> Collaborating</a><?php } ?></h3>
 <?php $rgKey = (int)$userpkey . '-' . $projectid; if(isset($rgOf[$rgKey])){ ?>
 									<div class="mfd-group-note">Shared with the research group <a href="/research_group?g=<?php echo (int)$rgOf[$rgKey]['id']?>"><?php echo htmlspecialchars($rgOf[$rgKey]['name'])?></a><?php if(isset($rgOrigins[$rgKey])) echo '<br>' . htmlspecialchars($rgOrigins[$rgKey]); ?></div>
 <?php } ?>
@@ -699,7 +700,7 @@ if(empty($projectrows)){
 										<ul class="actions MyDataUL">
 											<li>Last Uploaded: <?php echo $uploaddate?></li>
 											<li>
-												<select class="myDataSelect" id="pdl-<?php echo $projectid?>" data-owner="<?php echo (int)$userpkey?>" onChange="doProjectDownload(<?php echo $projectid?>,'<?php echo $dropdown_projectname?>');">
+												<select class="myDataSelect" id="pdl-<?php echo strabo_h($projectid)?>" data-owner="<?php echo (int)$userpkey?>" onChange="doProjectDownload(<?php echo (int)$projectid?>,'<?php echo strabo_js($dropdown_projectname)?>');">
 													<option value="" style="display:none">Options...</option>
 <?php
 if($collabcount == 0){ // the web app has no collaboration rules: owners of a project with active collaborators would edit everyone's data (Field app devs 2026-11-05)
@@ -746,13 +747,13 @@ if(ProjectTransfer::canInitiate($userpkey, $_SESSION['username'] ?? '')){ // Pro
 												</select>
 											</li>
 											<li>
-												<span>Public? </span><label class="switch"><input type="checkbox" name="switch_<?php echo $projectid?>" id="switch_<?php echo $projectid?>" onclick="projectPub(<?php echo $projectid?>)"<?php echo $checked?>><div class="slider sliderFront"></div></label>
+												<span>Public? </span><label class="switch"><input type="checkbox" name="switch_<?php echo strabo_h($projectid)?>" id="switch_<?php echo strabo_h($projectid)?>" onclick="projectPub(<?php echo (int)$projectid?>)"<?php echo $checked?>><div class="slider sliderFront"></div></label>
 											</li>
 <?php
 if($collabcount > 0){
 ?>
 											<li>
-											<a href="collaborate?p=<?php echo $projectid?>">(<?php echo $collabcount?> <?php if($collabcount == 1){ echo "Collaborator";}else{echo "Collaborators";}?>)</a>
+											<a href="collaborate?p=<?php echo strabo_h($projectid)?>">(<?php echo strabo_h($collabcount)?> <?php if($collabcount == 1){ echo "Collaborator";}else{echo "Collaborators";}?>)</a>
 											</li>
 <?php
 }
@@ -796,7 +797,7 @@ if($collabcount > 0){
 												<!-- foreach dataset -->
 												<tr>
 													<td>
-														<select class="myDataSelect" id="dl-<?php echo $id?>" data-owner="<?php echo (int)$userpkey?>" data-name="<?php echo htmlspecialchars((string)$name, ENT_QUOTES, 'UTF-8')?>" onChange="doDownload(<?php echo $id?>);">
+														<select class="myDataSelect" id="dl-<?php echo strabo_h($id)?>" data-owner="<?php echo (int)$userpkey?>" data-name="<?php echo htmlspecialchars((string)$name, ENT_QUOTES, 'UTF-8')?>" onChange="doDownload(<?php echo (int)$id?>);">
 															<option value="" style="display:none;">Options...</option>
 															<option value="view_page">View Dataset Page</option>
 															<option value="landing_link">Get Landing Page Link</option>
@@ -830,8 +831,8 @@ if($userpkey==3 || $userpkey==3){
 															</optgroup>
 														</select>
 													</td>
-													<td><?php echo $name?></td>
-													<td><?php echo $featurecount?></td>
+													<td><?php echo strabo_h($name)?></td>
+													<td><?php echo strabo_h($featurecount)?></td>
 													<td class="hideSmall"><?php echo $modified_timestamp?></td>
 												</tr>
 

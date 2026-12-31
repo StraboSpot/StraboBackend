@@ -16,7 +16,10 @@ function doOpenDeleteModal(uuid, projectName) {
 	console.log("uuid: " + uuid);
 	console.log("projectName: " + projectName);
 	
-	document.getElementById("deleteTitle").innerHTML = "Delete Project:<br>" + projectName;
+	let title = document.getElementById("deleteTitle");
+	title.textContent = "Delete Project:";
+	title.appendChild(document.createElement("br"));
+	title.appendChild(document.createTextNode(projectName));   // a name is text, never HTML
 
 	document.getElementById("deleteUUID").value = uuid;
 

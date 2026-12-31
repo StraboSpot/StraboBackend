@@ -17,7 +17,7 @@ session_start();
 
 if($_SESSION['loggedin']=="yes"){
 	$username=$_SESSION['username'];
-	$bartext='<div align="right" style="font-size:.8em;">logged in as: '.$username.' (<a href="/logout">logout</a>)</div>';
+	$bartext='<div align="right" style="font-size:.8em;">logged in as: '.htmlspecialchars((string)$username).' (<a href="/logout">logout</a>)</div>';
 }else{
 	$bartext="";
 }

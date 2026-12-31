@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: load_shapefile.php
  * Description: Loads and imports shapefile geographic data
@@ -279,7 +280,7 @@ if($_POST['submitfile']!="" || $_POST['submitarc']!=""){
 
 					?>
 					<tr>
-					<td><input type="checkbox" name="shapefilename<?php echo $sn?>" value="<?php echo $sf?>" checked="true"></td>
+					<td><input type="checkbox" name="shapefilename<?php echo $sn?>" value="<?php echo strabo_h($sf)?>" checked="true"></td>
 					<td><?php echo $showname?></td>
 					</tr>
 
@@ -732,7 +733,7 @@ if(empty($projectrows)){
 			<?php
 			foreach($projectrows as $pr){
 			?>
-			<option value="<?php echo $pr["id"]?>"><?php echo $pr["name"]?>
+			<option value="<?php echo strabo_h($pr["id"])?>"><?php echo strabo_h($pr["name"])?>
 			<?php
 			}
 			?>

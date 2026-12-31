@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: add_institute_user.php
  * Description: Adds new records to instrument_users table(s)
@@ -39,7 +40,7 @@ if($_POST['submit'] != ""){
 
 	$db->prepare_query("INSERT INTO instrument_users (users_pkey, institution_pkey) VALUES ($1, $2)", array($userpkey, $institutionPkey));
 
-	echo "User $email added to $facilityPkey<br><br>";
+	echo "User ".strabo_h($email)." added to ".strabo_h($facilityPkey)."<br><br>";
 	?>
 	<a href="/apparatus_users_admin">Continue</a>
 	<?php
@@ -57,7 +58,7 @@ Add User to Institute:<br><br>
 	<?php
 	foreach($institutionRows as $row){
 		?>
-		<option value="<?php echo $row->pkey?>"><?php echo $row->institute_name?></option>
+		<option value="<?php echo strabo_h($row->pkey)?>"><?php echo strabo_h($row->institute_name)?></option>
 		<?php
 	}
 	?>

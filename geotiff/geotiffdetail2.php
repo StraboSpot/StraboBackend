@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../includes/html_out.php';
 /**
  * File: geotiffdetail2.php
  * Description: Handles geotiffdetail2 operations
@@ -112,7 +113,7 @@ include("../includes/header.php");
 
 </style>
 
-<div style="display:none">envelope: <?php echo $envelope?></div>
+<div style="display:none">envelope: <?php echo strabo_h($envelope)?></div>
 <link rel="stylesheet" href="/assets/js/ol4/ol.css" type="text/css">
 <link rel="stylesheet" href="/assets/js/layerswitcher/layerswitcher.css" type="text/css">
 
@@ -149,19 +150,19 @@ include("../includes/header.php");
 
 <div id="successmessage"></div>
 
-<h2>Map: <?php echo $name?></h2>
-<h2 style="font-size:16px;padding:.01em 0;">Owned by: <?php echo $ownerstring?></h2>
+<h2>Map: <?php echo strabo_h($name)?></h2>
+<h2 style="font-size:16px;padding:.01em 0;">Owned by: <?php echo strabo_h($ownerstring)?></h2>
 <div id="map" class="map"></div>
 <div>
 	<div align="center" style="padding-top:10px; font-size:1.7em;">
 		To use this map within the StraboSpot app, use the Other Basemaps function and choose "StraboSpot MyMaps" as the map type with the following code:
 	</div>
 	<div align="center" style="padding-top:5px;">
-		<input id="copybox" style="font-size:1.8em;" type="text" value="<?php echo $hash?>" readonly>
+		<input id="copybox" style="font-size:1.8em;" type="text" value="<?php echo strabo_h($hash)?>" readonly>
 
 		<!--<a href="javascript:void(0);" onclick="myCopy();"><img class="copybutton" src="/includes/images/copy-icon.png"></img></a>-->
 
-			<button class="btn" data-clipboard-text="<?php echo $hash?>">
+			<button class="btn" data-clipboard-text="<?php echo strabo_h($hash)?>">
 				<img class="copybutton" src="/includes/images/copy-icon.png"></img>
 			</button>
 
@@ -180,9 +181,9 @@ var baseLayers = new ol.layer.Group({
 			source: new ol.source.OSM()
 		}),
 		new ol.layer.Tile({
-			title: '<?php echo $name?>',
+			title: '<?php echo strabo_js($name)?>',
 			source: new ol.source.XYZ({
-				url: 'https://strabospot.org/geotiff/tiles/<?php echo $hash?>/{z}/{x}/{y}.png'
+				url: 'https://strabospot.org/geotiff/tiles/<?php echo strabo_js($hash)?>/{z}/{x}/{y}.png'
 			})
 		})
 
@@ -217,7 +218,7 @@ layerSwitcher.renderPanel();
 if($envelope!=""){
 ?>
 var newformat = new ol.format.WKT();
-var inpoly = (new ol.format.WKT()).readFeature('<?php echo $envelope?>', {dataProjection: 'EPSG:4326',featureProjection: 'EPSG:3857'});
+var inpoly = (new ol.format.WKT()).readFeature('<?php echo strabo_js($envelope)?>', {dataProjection: 'EPSG:4326',featureProjection: 'EPSG:3857'});
 var newgeometry = inpoly.getGeometry();
 
 console.log(newgeometry);

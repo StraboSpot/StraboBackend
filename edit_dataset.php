@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: edit_dataset.php
  * Description: Dataset editing interface
@@ -116,7 +117,7 @@ Items with (<span style="color:red;font-weight:bold;">*</span>) are required.
 
 <table>
 
-	<tr><td nowrap><div align="right">Dataset Name:<span style="color:red;font-weight:bold;">*</span></div></td><td nowrap><input type="text" id="name" name="name" value="<?php echo $name?>"></td></tr>
+	<tr><td nowrap><div align="right">Dataset Name:<span style="color:red;font-weight:bold;">*</span></div></td><td nowrap><input type="text" id="name" name="name" value="<?php echo strabo_h($name)?>"></td></tr>
 
 </table>
 

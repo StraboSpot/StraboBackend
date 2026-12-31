@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: my_jwts.php
  * Description: JSON Web Token (JWT) management interface
@@ -189,30 +190,30 @@ foreach($rows as $row){
 	<tr>
 		<td nowrap>
 
-			<select class="myDataSelect hideBigNineEighty" id="jwt-<?php echo $jwtuuid?>" onchange="doJWTOption('<?php echo $jwtuuid?>','<?php echo $note?>');">
+			<select class="myDataSelect hideBigNineEighty" id="jwt-<?php echo strabo_h($jwtuuid)?>" onchange="doJWTOption('<?php echo strabo_js($jwtuuid)?>','<?php echo strabo_js($note)?>');">
 				<option value="" style="display:none">Options...</option>
 				<option value="edit">Edit</option>
 				<option value="delete">Delete</option>
 			</select>
 
 			<span class="hideSmallNineEighty">
-				<a href="edit_jwt?u=<?php echo $jwtuuid?>">Edit</a>&nbsp;&nbsp;&nbsp;<a href="delete_jwt?u=<?php echo $jwtuuid?>" onclick="return confirm('Are you sure want to delete this?');">Delete</a>
+				<a href="edit_jwt?u=<?php echo strabo_h($jwtuuid)?>">Edit</a>&nbsp;&nbsp;&nbsp;<a href="delete_jwt?u=<?php echo strabo_h($jwtuuid)?>" onclick="return confirm('Are you sure want to delete this?');">Delete</a>
 			</span>
 
 		</td>
-		<td><?php echo $note?></td>
+		<td><?php echo strabo_h($note)?></td>
 		<td class="hideSmall" nowrap>
 
-			<input type="text" id="<?php echo $jwt?>" value="<?php echo $jwt?>" size="8" style="height: 1.7em; display: inline;" readonly>
+			<input type="text" id="<?php echo strabo_h($jwt)?>" value="<?php echo strabo_h($jwt)?>" size="8" style="height: 1.7em; display: inline;" readonly>
 		</td>
 		<td>
-			<button class="btn" data-clipboard-text="<?php echo $jwt?>">
+			<button class="btn" data-clipboard-text="<?php echo strabo_h($jwt)?>">
 				<img class="clippy" src="/includes/images/clippy.svg" alt="Copy to clipboard" width="13">
 			</button>
 
 		</td>
 
-		<td class="hideSmall"><?php echo $uploaddate?></td>
+		<td class="hideSmall"><?php echo strabo_h($uploaddate)?></td>
 	</tr>
 	<?php
 

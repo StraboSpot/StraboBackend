@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: invite_collaborators.php
  * Description: Collaboration management interface
@@ -24,7 +25,7 @@ if($project_id == "") exit("No project id provided.");
 
 $project = $strabo->getProject($project_id);
 
-if($project->Error != "") exit($project->Error);
+if($project->Error != "") exit(strabo_h($project->Error));
 
 // In a research group: people are invited to the group (collaborate.php says so)
 require_once(__DIR__ . '/researchgroups/lib/RgField.php');
@@ -197,7 +198,7 @@ include 'includes/mheader.php';
 						</header>
 
 <div class="medHeader" style="padding-top:0px;padding-bottom:20px;text-align:center;">
-Invite users to collaborate on <?php echo $project_name?>. Enter Strabo email addresse(s), one line at a time.
+Invite users to collaborate on <?php echo strabo_h($project_name)?>. Enter Strabo email addresse(s), one line at a time.
 <div style="padding-top:30px;">
 
 		<form method="post" onsubmit="return validateForm()" >
@@ -218,7 +219,7 @@ Invite users to collaborate on <?php echo $project_name?>. Enter Strabo email ad
 				<div class="col-12">
 					<ul class="actions">
 						<li><input type="submit" value="Invite Users" class="primary"></li>
-						<li><input type="reset" onclick="window.location='collaborate?p=<?php echo $project_id?>'; return false;" value="Cancel"></li>
+						<li><input type="reset" onclick="window.location='collaborate?p=<?php echo strabo_js($project_id)?>'; return false;" value="Cancel"></li>
 					</ul>
 				</div>
 			</div>

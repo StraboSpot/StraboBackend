@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: igsnland.php
  * Description: International Geo Sample Number (IGSN) integration
@@ -19,13 +20,13 @@ $igsn = $_GET['igsn'];
 					<div class="container">
 
 						<header class="major">
-							<h2>Details for IGSN <?php echo $igsn?></h2>
+							<h2>Details for IGSN <?php echo strabo_h($igsn)?></h2>
 						</header>
 
 <div class="medHeader" style="padding-top:20px;padding-bottom:20px;text-align:center;">
 For Future Development.<br>This page will eventually display details for all StraboField, StraboMicro,
 <br>
-and StraboExperimental projects that contain data for IGSN <?php echo $igsn?>
+and StraboExperimental projects that contain data for IGSN <?php echo strabo_h($igsn)?>
 </div>
 
 					<div class="bottomSpacer"></div>

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: my_dois.php
  * Description: My Published Projects
@@ -19,7 +20,7 @@ include "includes/mheader.php";
 ?>
 
 <link rel="stylesheet" href="/doi/doi.css" type="text/css" />
-<script src='/doi/doi.js'></script>
+<script src='/doi/doi.js?v=20261231'></script>
 <script src='/assets/js/jquery/jquery.min.js'></script>
 
 			<!-- Main -->
@@ -61,20 +62,20 @@ foreach($rows as $row){
 		$landingPageURL = "https://strabospot.org/experimental/doi_$uuid";
 	}
 
-	$sendProjectName = addslashes($row->project_name);
+	$sendProjectName = $row->project_name;
 
 ?>
 
 	<tr>
 		<td nowrap>
-			<a href="<?php echo $landingPageURL?>" target="_blank">View</a>&nbsp;&nbsp;&nbsp;&nbsp;
-			<a href="/edit_doi?u=<?php echo $row->uuid?>">Edit</a>&nbsp;&nbsp;&nbsp;&nbsp;
-			<a href="#" OnClick="doOpenDeleteModal('<?php echo $row->uuid?>','<?php echo $sendProjectName?>');">Delete</a>
+			<a href="<?php echo strabo_h($landingPageURL)?>" target="_blank">View</a>&nbsp;&nbsp;&nbsp;&nbsp;
+			<a href="/edit_doi?u=<?php echo strabo_h($row->uuid)?>">Edit</a>&nbsp;&nbsp;&nbsp;&nbsp;
+			<a href="#" OnClick="doOpenDeleteModal('<?php echo strabo_js($row->uuid)?>','<?php echo strabo_js($sendProjectName)?>');">Delete</a>
 		</td>
-		<td nowrap=""><?php echo $row->doi?></div></td>
-		<td nowrap=""><?php echo $row->project_name?></td>
+		<td nowrap=""><?php echo strabo_h($row->doi)?></div></td>
+		<td nowrap=""><?php echo strabo_h($row->project_name)?></td>
 		<td nowrap=""><?php echo $showtype?></td>
-		<td nowrap="" style="text-align:center;"><?php echo $row->date_created?></td>
+		<td nowrap="" style="text-align:center;"><?php echo strabo_h($row->date_created)?></td>
 	</tr>
 
 <?php

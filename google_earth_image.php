@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: google_earth_image.php
  * Description: Generates Google Earth KML/image exports
@@ -368,7 +369,7 @@ else document.observe('dom:loaded', initFlyouts);
 				<div id='wsite-content' class='wsite-elements wsite-not-footer'>
 <!-- end header -->
 
-<img src="https://www.strabospot.org/mapimage/<?php echo $id?>.jpg" style="width:100%;"/>
+<img src="https://www.strabospot.org/mapimage/<?php echo strabo_h($id)?>.jpg" style="width:100%;"/>
 
 <?php
 

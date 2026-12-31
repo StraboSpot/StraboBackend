@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: add_jwt.php
  * Description: Adds new records to jwts table(s)
@@ -117,7 +118,7 @@ include("includes/mheader.php");
 
 		<div style="margin-top:-5px" class="myDataTable">
 			<ul class="actions MyDataUL">
-				<li><input type="text" name="note" value="<?php echo $note?>" placeholder="Note for JWT..."></li>
+				<li><input type="text" name="note" value="<?php echo strabo_h($note)?>" placeholder="Note for JWT..."></li>
 				<li>
 					<input class="primary" type="submit" name="submit" value="Save">
 				</li>

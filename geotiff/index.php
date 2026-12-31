@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../includes/html_out.php';
 /**
  * File: index.php
  * Description: Main page or directory index
@@ -237,12 +238,12 @@ foreach($rows as $row){
 		<td nowrap>
 			<!--
 			<div align="center">
-				<a href="detail/<?php echo $hash?>">VIEW</a>
-				 | <a href="edit/<?php echo $hash?>">EDIT</a>
-				 | <a href="delete/<?php echo $hash?>" onclick="return confirm('Are you sure?')">DELETE</a>
+				<a href="detail/<?php echo strabo_h($hash)?>">VIEW</a>
+				 | <a href="edit/<?php echo strabo_h($hash)?>">EDIT</a>
+				 | <a href="delete/<?php echo strabo_h($hash)?>" onclick="return confirm('Are you sure?')">DELETE</a>
 			</div>
 			-->
-		<select class="myDataSelect hideBigNineEighty" id="map-<?php echo $hash?>" onchange="doMapOption('<?php echo $hash?>','<?php echo $name?>');">
+		<select class="myDataSelect hideBigNineEighty" id="map-<?php echo strabo_h($hash)?>" onchange="doMapOption('<?php echo strabo_js($hash)?>','<?php echo strabo_js($name)?>');">
 			<option value="" style="display:none">Options...</option>
 			<option value="view">View</option>
 			<option value="edit">Edit</option>
@@ -250,26 +251,26 @@ foreach($rows as $row){
 		</select>
 
 		<span class="hideSmallNineEighty">
-			<a href="detail/<?php echo $hash?>">View</a>&nbsp;&nbsp;&nbsp;<a href="edit/<?php echo $hash?>">Edit</a>&nbsp;&nbsp;&nbsp;<a href="delete/<?php echo $hash?>">Delete</a>
+			<a href="detail/<?php echo strabo_h($hash)?>">View</a>&nbsp;&nbsp;&nbsp;<a href="edit/<?php echo strabo_h($hash)?>">Edit</a>&nbsp;&nbsp;&nbsp;<a href="delete/<?php echo strabo_h($hash)?>">Delete</a>
 		</span>
 
 		</td>
 		<td>
-			<label class="switch"><input type="checkbox" name="switch_<?php echo $hash?>" id="switch_<?php echo $hash?>" onclick="mapPub('<?php echo $hash?>')"<?php echo $checked?>><div class="slider sliderFix"></div></label>
+			<label class="switch"><input type="checkbox" name="switch_<?php echo strabo_h($hash)?>" id="switch_<?php echo strabo_h($hash)?>" onclick="mapPub('<?php echo strabo_js($hash)?>')"<?php echo $checked?>><div class="slider sliderFix"></div></label>
 		</td>
-		<td><?php echo $name?></td>
+		<td><?php echo strabo_h($name)?></td>
 		<td class="hideSmall" nowrap>
 
-			<input type="text" id="<?php echo $hash?>" value="<?php echo $hash?>" size="8" style="height: 1.7em; display: inline;" readonly>
+			<input type="text" id="<?php echo strabo_h($hash)?>" value="<?php echo strabo_h($hash)?>" size="8" style="height: 1.7em; display: inline;" readonly>
 		</td>
 		<td>
-			<button class="btn" data-clipboard-text="<?php echo $hash?>">
+			<button class="btn" data-clipboard-text="<?php echo strabo_h($hash)?>">
 				<img class="clippy" src="/includes/images/clippy.svg" alt="Copy to clipboard" width="13">
 			</button>
 
 		</td>
-		<td class="hideSmall" nowrap><?php echo $filesize?> MB</td>
-		<td class="hideSmall"><?php echo $uploaddate?></td>
+		<td class="hideSmall" nowrap><?php echo strabo_h($filesize)?> MB</td>
+		<td class="hideSmall"><?php echo strabo_h($uploaddate)?></td>
 	</tr>
 	<?php
 

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: passwordreset.php
  * Description: Password reset form handler and email sender
@@ -104,7 +105,7 @@ if(!$linkGone){
 			<div class="col-12"><input type="password" name="passwordconfirm"></div>
 			<div class="col-12"><input class="primary" type="submit" name="submit" value="Submit"></div>
 			</div>
-		<input type="hidden" name="hash" value="<?php echo $token?>">
+		<input type="hidden" name="hash" value="<?php echo strabo_h($token)?>">
 		</form>
 
 					<div class="bottomSpacer"></div>

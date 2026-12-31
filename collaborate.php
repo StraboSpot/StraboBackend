@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: collaborate.php
  * Description: Project Collaborators
@@ -19,7 +20,7 @@ if($project_id == "") exit("No project id provided.");
 
 $project = $strabo->getProject($project_id);
 
-if($project->Error != "") exit($project->Error);
+if($project->Error != "") exit(strabo_h($project->Error));
 
 $project_name = $project->description->project_name;
 
@@ -97,7 +98,7 @@ if($rgGroup !== null){ // its people are managed on the group's page
 						<div style="margin:0 0 1.5em 0;padding:1em 1.25em;border-radius:6px;background:rgba(255,255,255,0.06);border-left:4px solid #6cc3b8;">
 							<p style="margin:0 0 .8em 0;"><strong><?php echo htmlspecialchars((string)$project_name)?></strong> is in the research group <strong><?php echo htmlspecialchars($rgGroup['name'])?></strong>. Who can work in it, and at which level, is set on the group's page.</p>
 							<p style="margin:0 0 1em 0;">While it is in the group it cannot be shared with single people, paused, transferred or deleted. To do that, take it out of the group first.</p>
-							<a class="button primary small" href="/research_group?g=<?php echo $rgGroup['id']?>">Open the Group</a>
+							<a class="button primary small" href="/research_group?g=<?php echo strabo_h($rgGroup['id'])?>">Open the Group</a>
 							<a class="button small" href="/my_field_data">My StraboField Data</a>
 						</div>
 						<div class="bottomSpacer"></div>
@@ -118,10 +119,10 @@ if(!empty($rows)){
 foreach($rows as $row){
 ?>
 	<div class="col-3 col-12-small">
-		<?php echo $row->email?>
+		<?php echo strabo_h($row->email)?>
 	</div>
 	<div class="col-3 col-12-small">
-		<select name="collaborationlevel_<?php echo $row->uuid?>" onchange="updateCollaborationLevel('<?php echo $row->uuid?>');" id="collaborationlevel_<?php echo $row->uuid?>" class="amyDataSelect">
+		<select name="collaborationlevel_<?php echo strabo_h($row->uuid)?>" onchange="updateCollaborationLevel('<?php echo strabo_js($row->uuid)?>');" id="collaborationlevel_<?php echo strabo_h($row->uuid)?>" class="amyDataSelect">
 			<option value="readonly"<?php if($row->collaboration_level=="readonly"){echo " selected";}?>>Read Only</option>
 			<option value="edit"<?php if($row->collaboration_level=="edit"){echo " selected";}?>>Edit</option>
 		</select>
@@ -145,9 +146,9 @@ if($row->accepted == "t"){
 ?>
 	</div>
 	<div class="col-3 col-12-small">
-		<!--<td style="width:10px;"><a href="delete_collaborator?p=<?php echo $project_id?>&u=<?php echo $row->uuid?>" class="amyDataSelect" onclick="return confirm('Are you sure you want to remove <?php echo $row->email?> from your collaborator list? This user will no longer be able to work on this project.')">X</a></td>-->
+		<!--<td style="width:10px;"><a href="delete_collaborator?p=<?php echo strabo_h($project_id)?>&u=<?php echo strabo_h($row->uuid)?>" class="amyDataSelect" onclick="return confirm('Are you sure you want to remove <?php echo strabo_js($row->email)?> from your collaborator list? This user will no longer be able to work on this project.')">X</a></td>-->
 
-		<a href="delete_collaborator?p=<?php echo $project_id?>&u=<?php echo $row->uuid?>" class="button primary fit" onclick="return confirm('Are you sure you want to remove <?php echo $row->email?> from your collaborator list? This user will no longer be able to work on this project.')">Delete</a>
+		<a href="delete_collaborator?p=<?php echo strabo_h($project_id)?>&u=<?php echo strabo_h($row->uuid)?>" class="button primary fit" onclick="return confirm('Are you sure you want to remove <?php echo strabo_js($row->email)?> from your collaborator list? This user will no longer be able to work on this project.')">Delete</a>
 
 	</div>
 	<div class="col-12 col-12-small hideBigNineEighty">
@@ -165,7 +166,7 @@ if($row->accepted == "t"){
 ?>
 
 		<div class="medHeader" style="padding-top:0px;padding-bottom:20px;text-align:center;">
-			No collaborators exist yet for project <?php echo $project_name?>
+			No collaborators exist yet for project <?php echo strabo_h($project_name)?>
 			<div style="padding-top:30px;">
 			</div>
 
@@ -180,13 +181,13 @@ if($row->accepted == "t"){
 		<div class="row aln-center padtop">
 			<div class="col-3 col-6-medium col-12-xsmall">
 				<ul class="actions stacked">
-					<li><a href="invite_collaborators?p=<?php echo $project_id?>" class="button primary fit green">Invite Collaborators</a></li>
+					<li><a href="invite_collaborators?p=<?php echo strabo_h($project_id)?>" class="button primary fit green">Invite Collaborators</a></li>
 				</ul>
 			</div>
 			<?php if(!empty($rows)){?>
 			<div class="col-3 col-6-medium col-12-xsmall">
 				<ul class="actions stacked">
-					<li><a href="halt_collaboration?p=<?php echo $project_id?>" class="button primary fit" onclick="return confirm('Are you sure you want to stop collaborating on this project?\nCollaborators will no longer be able to work on this project.')">Halt Collaboration</a></li>
+					<li><a href="halt_collaboration?p=<?php echo strabo_h($project_id)?>" class="button primary fit" onclick="return confirm('Are you sure you want to stop collaborating on this project?\nCollaborators will no longer be able to work on this project.')">Halt Collaboration</a></li>
 				</ul>
 			</div>
 			<?php } ?>

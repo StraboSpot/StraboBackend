@@ -10,6 +10,7 @@
  * @link       https://strabospot.org
  */
 
+require_once __DIR__ . "/includes/html_out.php";
 include_once "strabo_db_core.php";
 include_once "strabo_db_postgresql.php";
 $db = new StraboDbPostgreSQL($dbusername,$dbpassword,$dbname,$dbhost);

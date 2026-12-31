@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: download_field_project.php
  * Description: Downloads project data in various export formats
@@ -111,7 +112,7 @@ include "includes/mheader.php";
 					<div class="container">
 
 						<header class="major">
-							<h2>Download/Share Project: <?php echo $projectname?></h2>
+							<h2>Download/Share Project: <?php echo strabo_h($projectname)?></h2>
 						</header>
 
 							<section id="content">
