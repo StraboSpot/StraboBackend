@@ -155,8 +155,8 @@ include 'includes/mheader.php';
 .rgCardBtns { margin-left:auto; display:flex; flex-wrap:wrap; gap:0.5em; align-items:center; }
 /* Links and form buttons look the same: one font, one size, wherever they stand in the card */
 .rgBlock .button { font-family:inherit; }
-.rgCard .button { font-size:12px; font-weight:400; }
-.rgCardBtns .button { min-width:10.5em; }
+.rgCardBtns .button { font-size:0.8em; min-width:13em; }
+.rgCardFoot .button { font-size:0.736em; min-width:13em; } /* 0.8em of the head's 0.92em */
 .rgCardName { margin:0.7em 0 0.25em 0; font-size:1.25em; line-height:1.3; overflow-wrap:anywhere; }
 .rgCopy { display:inline-block; margin-left:0.4em; padding:0.1em 0.7em; border:1px solid rgba(255,255,255,0.45); border-radius:999px; color:rgba(255,255,255,0.8); font-size:0.6em; letter-spacing:0.04em; vertical-align:middle; white-space:nowrap; }
 .rgTakeOut { flex:0 1 auto; max-width:100%; min-width:0; margin-left:auto; }
