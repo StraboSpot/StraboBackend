@@ -228,7 +228,7 @@ check('owner gets the private sample\'s card', $r['status'] === 200 && isset($r[
 $r = cards('fcard-mixed', $sidOwner);
 check('owner gets both cards', $r['status'] === 200 && count($r['j']['cards']) === 2);
 $r = cards('fcard-priv', $sidOther);
-check('another signed-in user gets what the page shows them (the card)', $r['status'] === 200 && isset($r['j']['cards'][$OWNER . '|' . $SPOT_D]));
+check('another signed-in user, private sample -> 404, as on the page', $r['status'] === 404 && $r['j'] === array('ok' => false, 'error' => 'not_found'), $r['body']);
 check('no PHP warnings in the answers', !preg_match('/(Warning|Notice|Fatal error|Deprecated)/', $r['body']));
 
 // ===========================================================================
