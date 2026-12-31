@@ -79,7 +79,6 @@ if($email!="" && $password!=""){
 		$_SESSION['firstname']=$rows->firstname;
 		$_SESSION['lastname']=$rows->lastname;
 		$_SESSION['userlevel']=$rows->userlevel;
-		$_SESSION['credentials']=base64_encode($email."*****".$password);
 
 		$uri=$_SESSION['uri'];
 		if($uri==""){

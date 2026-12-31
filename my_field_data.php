@@ -14,7 +14,6 @@ require_once __DIR__ . '/includes/html_out.php';
 include("logincheck.php");
 include("prepare_connections.php");
 
-$credentials = $_SESSION['credentials'];
 $projectrows = $neodb->get_results("match (p:Project {userpkey:$userpkey}) optional match (p)-[HAS_DATASET]->(d:Dataset) optional match (d)-[HAS_SPOT]->(s:Spot) with p,d,count(s) as count with p,collect ({d:d,count:count}) as d return p,d order by p.uploaddate desc;");
 $total=0;
 

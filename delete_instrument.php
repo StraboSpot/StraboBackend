@@ -22,7 +22,6 @@ if($instrument_pkey == 0){
 
 include("prepare_connections.php");
 
-$credentials = $_SESSION['credentials'];
 
 $instcount = $db->get_var_prepared("
 	SELECT count(*) FROM instrument_users WHERE users_pkey = $1

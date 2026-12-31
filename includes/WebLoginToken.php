@@ -12,10 +12,9 @@
  *   TTL seconds after it was made. The table (sql/web_login_tokens.sql) keeps
  *   only a hash of it.
  *
- *   The web site keeps the login in the session for the pages that call the
- *   API from the browser ($_SESSION['credentials']), so a token carries the
- *   login the app used: encrypted with a key made from the token, which the
- *   server does not keep, and removed when the token is used or runs out.
+ *   A token carries the login the app used, encrypted with a key made from the
+ *   token, which the server does not keep; it is removed when the token is used
+ *   or runs out. The web session no longer keeps it (2026-12-31).
  *
  * @package    StraboSpot Web Site
  * @author     Jason Ash <jasonash@ku.edu>

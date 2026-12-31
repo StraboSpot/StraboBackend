@@ -14,7 +14,6 @@ include("logincheck.php");
 include("prepare_connections.php");
 include_once('includes/straboClasses/basemapClass.php');
 
-$credentials = $_SESSION['credentials'];
 
 require_once("includes/dataset_files.php");
 session_write_close();

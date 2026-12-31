@@ -16,7 +16,6 @@ $userpkey = $_SESSION['userpkey'];
 
 include("prepare_connections.php");
 
-$credentials = $_SESSION['credentials'];
 
 if($userpkey != 3) exit();
 

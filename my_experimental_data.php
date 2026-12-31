@@ -16,7 +16,6 @@ require_once __DIR__ . '/includes/html_out.php';
 include("logincheck.php");
 include("prepare_connections.php");
 
-$credentials = $_SESSION['credentials'];
 require_once(__DIR__ . '/experimental/lib/exp_access.php');
 require_once(__DIR__ . '/researchgroups/lib/rg_web.php');
 // Invitations to research groups are answered here too: the email may never arrive

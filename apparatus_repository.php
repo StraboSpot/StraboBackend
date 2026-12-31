@@ -19,7 +19,6 @@ $username = $_SESSION['username'];
 
 include("prepare_connections.php");
 
-$credentials = $_SESSION['credentials'];
 
 if(!in_array($userpkey, $admin_pkeys)){
 	$is_admin = false;

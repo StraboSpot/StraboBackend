@@ -14,7 +14,6 @@ include("logincheck.php");
 
 include("prepare_connections.php");
 
-$credentials = $_SESSION['credentials'];
 
 include 'includes/mheader.php';
 
