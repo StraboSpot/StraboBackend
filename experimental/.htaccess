@@ -5,6 +5,11 @@
     RewriteEngine On
     RewriteBase /experimental/
 
+    # Published projects: these addresses are printed in DOI records, keep them working
+    RewriteRule ^doi_([0-9A-Za-z\-]+)/?$ view_doi_project.php?u=$1 [L]
+    RewriteRule ^view_doi_(project|experiment)$ view_doi_project.php [L,QSA]
+    RewriteRule ^download_doi_experiment$ download_doi_experiment.php [L,QSA]
+
     # Don't rewrite requests for actual files
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d

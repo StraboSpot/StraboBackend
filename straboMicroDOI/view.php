@@ -10,20 +10,28 @@
  * @link       https://strabospot.org
  */
 
-include("../logincheck.php");
+include("../softlogincheck.php");
 include("../prepare_connections.php");
 
 //$userpkey
-$u = $_GET['u'];
+$u = preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($_GET['u'] ?? ''));
 
 //determine if project exists
 $row = $db->get_row_prepared("select * from dois where uuid = $1", array($u));
-if($row->pkey == ""){
+if(empty($row->pkey)){
 	echo "Unable to load project $u.";
 	exit();
 }
 
-$doi = $row->doi;
+$doi = trim((string)$row->doi);
+
+// A project with a DOI is published: anyone may read it, that is what the DOI is for.
+// Without one it is still being prepared, and the page asks for a sign-in as before.
+if($doi == "" && ($_SESSION['loggedin'] ?? '') != "yes"){
+	$_SESSION['uri'] = $_SERVER['REQUEST_URI'];
+	header("Location:/login.php");
+	exit();
+}
 
 ?>
 <!DOCTYPE html>
@@ -77,7 +85,7 @@ $doi = $row->doi;
 					<?php
 					if($doi != ""){
 					?>
-					<h3 id="projectTitle" style="padding-bottom:5px;">DOI: <?php echo $doi?></h3>
+					<h3 id="projectTitle" style="padding-bottom:5px;">DOI: <?php echo htmlspecialchars($doi)?></h3>
 					<?php
 					}
 					?>
