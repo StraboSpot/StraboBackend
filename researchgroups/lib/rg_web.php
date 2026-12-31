@@ -73,6 +73,7 @@ function rg_invitations_styles() {
 			.rgInvMeta b { font-weight:600; color:rgba(255,255,255,0.55); margin-right:0.4em; }
 			.rgInvActs { display:flex; gap:8px; margin-top:0.3em; }
 			.rgInvActs form { margin:0; }
+			.rgInvActs .button { font-family:inherit; }
 			@container (min-width: 800px) {
 				.rgInv { grid-template-columns:minmax(0,1.4fr) 9em minmax(0,1.4fr) auto; align-items:center; gap:1em; }
 				.rgInvActs { margin-top:0; }
@@ -168,6 +169,7 @@ function rg_panel_styles() {
 .rgResult ul { margin:4px 0 12px 0; }
 .rgResult textarea { background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); color:inherit; height:5em; }
 .rgForm { margin:0; }
+.rgBlock .button, .rgActions .button { font-family:inherit; } /* form buttons look like the links beside them */
 .rgActions { display:flex; gap:8px; flex-wrap:wrap; }
 .rgEnd { margin-top:1.5em; }
 /* Each part of the page is a panel of its own, as on the Sample Overview page */
@@ -330,7 +332,9 @@ const RG_MAX_PASTE = 100;
  */
 function rg_invite_addresses($text, $invite) {
 	$parsed = MsMembers::parseEmailList($text);
-	if (count($parsed['valid']) === 0 && count($parsed['invalid']) === 0) {
+	// Words without an @ are skipped (names in a pasted list), but not one like jane.example.edu: say so
+	$noAt = array_values(array_unique(preg_grep('/^[A-Za-z0-9._+-]+\.[a-z]{2,4}$/', preg_split('/[\s,;<>()\[\]"]+/', (string)$text))));
+	if (count($parsed['valid']) === 0 && count($parsed['invalid']) === 0 && count($noAt) === 0) {
 		return array('ok' => false, 'text' => 'No email addresses were found.');
 	}
 	if (count($parsed['valid']) > RG_MAX_PASTE) {
@@ -338,6 +342,9 @@ function rg_invite_addresses($text, $invite) {
 	}
 	set_time_limit(0);
 	$report = array('invited' => array(), 'again' => array(), 'not_emailed' => array(), 'member' => array(), 'no_account' => array(), 'refused' => array());
+	foreach ($noAt as $bad) {
+		$report['refused'][] = array($bad, 'This looks like an email address without its @.');
+	}
 	foreach ($parsed['invalid'] as $bad) {
 		$report['refused'][] = array($bad, 'This is not a valid email address.');
 	}

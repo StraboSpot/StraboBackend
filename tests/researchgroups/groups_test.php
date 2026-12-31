@@ -285,8 +285,14 @@ try {
 	check('role change of a pending invitation', memberOf($db, $W, $P['manager'])->role === 'manager' && memberOf($db, $W, $P['manager'])->state === 'invited');
 	check('the owner\'s role picker offers Manager', strpos($body, '<option value="manager"') !== false);
 	check('an invited person is sent to the list from the group page', page('GET', "/research_group?g=$W", $EDIT)['location'] === '/my_research_groups');
+	check('and told to accept the invitation there, not that the group is missing', strpos($list = page('GET', '/my_research_groups', $EDIT)['body'], 'You are invited to this group.') !== false
+		&& strpos($list, 'Research group not found.') === false);
 	check('a stranger too, with a message', page('GET', "/research_group?g=$W", $OUTS)['location'] === '/my_research_groups'
 		&& strpos(page('GET', '/my_research_groups', $OUTS)['body'], 'Research group not found.') !== false);
+	page('POST', $action, $OWNS, array('gid' => $W, 'csrf' => $CS, 'action' => 'invite', 'role' => 'viewer', 'emails' => "Dr. J.Smith jane.example.edu"));
+	$body = page('GET', "/research_group?g=$W", $OWNS)['body'];
+	check('an address without its @ is named, a person\'s name is not', strpos($body, 'Could not invite (1)') !== false
+		&& strpos($body, 'jane.example.edu: This looks like an email address without its @.') !== false);
 
 	section('Website: accept and decline');
 	$body = page('GET', '/my_research_groups', $EDIT)['body'];

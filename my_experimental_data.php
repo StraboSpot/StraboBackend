@@ -96,7 +96,7 @@ include("includes/mheader.php");
 .exBlock + .exGroupHead { margin-top:2em; }
 .exMeta { font-size:0.9em; color:rgba(255,255,255,0.66); line-height:1.5; }
 .exHeadTools { display:flex; align-items:center; gap:1.2em; flex:0 0 auto; }
-.exHeadTools .myDataSelect { margin:0; }
+.exHeadTools .myDataSelect { margin:0; min-width:90px; }
 .exPublic { display:flex; align-items:center; gap:0.5em; font-size:0.9em; white-space:nowrap; }
 .exPublic .switch { margin:0; }
 .exPublic .switch .slider { margin:0 !important; }
@@ -110,7 +110,7 @@ include("includes/mheader.php");
 .exRow .exOpt { grid-column:2; grid-row:1; }
 .exRow .exApp, .exRow .exFeat, .exRow .exData, .exRow .exBy, .exRow .exWhen { grid-column:1 / -1; display:flex; gap:0.8em; align-items:baseline; font-size:0.92em; }
 .exRow .exCell[data-label]::before { content:attr(data-label); flex:0 0 8em; color:rgba(255,255,255,0.55); font-size:0.9em; }
-.exRow .myDataSelect { margin:0; }
+.exRow .myDataSelect { margin:0; min-width:90px; }
 /* Room for two details side by side */
 @container (min-width: 520px) {
 	.exRow { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) auto; }
