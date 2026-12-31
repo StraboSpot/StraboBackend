@@ -9442,6 +9442,13 @@ class straboOutputClass
 
 	}
 
+	// The project file holds the memos its reader may see. $readerUserpkey is who gets the file when that
+	// is not the $strabo user: the Export Builder's user, 0 for a file that is published.
+	private function hideOthersMemos($project){
+		$me = (int)$this->strabo->userpkey;
+		$this->strabo->hideOthersMemos($project, isset($this->readerUserpkey) ? (int)$this->readerUserpkey : $me, !empty($project->isOwner) ? $me : 0);
+	}
+
 	public function doiDataOut($projectid=""){
 
 		$showout = false;
@@ -9454,6 +9461,7 @@ class straboOutputClass
 		if($projectid != ""){
 
 			$project = $this->strabo->getProject($projectid);
+			$this->hideOthersMemos($project);
 
 			if($project->Error == ""){
 
@@ -27475,6 +27483,7 @@ QML;
 		if($projectid != ""){
 
 			$project = $this->strabo->getProject($projectid);
+			$this->hideOthersMemos($project);
 
 			if($project->Error == ""){
 

@@ -39,6 +39,7 @@ class ProjectController extends MyController
 				}
 
 				$data = $this->strabo->getProject($projectId);
+				$this->strabo->hideOthersMemos($data, $originalUserpkey, $context->effectiveOwner);
 
 				// Restore original userpkey if changed
 				if ($context->effectiveOwner !== $originalUserpkey) {
@@ -181,6 +182,7 @@ class ProjectController extends MyController
 
 				// Pass collaborative edit flag and owner pkey
 				$data = $this->strabo->insertProject($injson, $thisid, $isCollaborativeEdit, $ownerPkey, $originalUserpkey);
+				$this->strabo->hideOthersMemos($data, $originalUserpkey, $ownerPkey);
 
 				// Restore original userpkey if changed
 				if ($ownerPkey !== $originalUserpkey) {

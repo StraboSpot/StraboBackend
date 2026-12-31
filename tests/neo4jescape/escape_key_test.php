@@ -46,7 +46,7 @@ check("backtick in key doubled", $neodb->escape('{"a`b":1}') === '{`a``b`:1}', $
 check("map-ending key stays inside quotes", $neodb->escape('{"a:1}) DETACH DELETE n //":1}') === '{`a:1}) DETACH DELETE n //`:1}');
 check("string value with quotes and backslash", $neodb->escape('{"s":"he said \"hi\" \\\\ it\'s"}') === '{`s`:"he said \"hi\" \\\\ it\\\'s"}', $neodb->escape('{"s":"he said \"hi\" \\\\ it\'s"}'));
 check("int, float, true as before", $neodb->escape('{"i":3,"f":1.5,"t":true}') === '{`i`:3,`f`:1.5,`t`:1}', $neodb->escape('{"i":3,"f":1.5,"t":true}'));
-check("false, null, 0, empty string as before", $neodb->escape('{"b":false,"n":null,"z":0,"e":""}') === '{`b`:"",`n`:"",`z`:"0",`e`:""}', $neodb->escape('{"b":false,"n":null,"z":0,"e":""}'));
+check("false, null, empty string as before; 0 is a number", $neodb->escape('{"b":false,"n":null,"z":0,"e":""}') === '{`b`:"",`n`:"",`z`:0,`e`:""}', $neodb->escape('{"b":false,"n":null,"z":0,"e":""}'));
 check("non-JSON passes through", $neodb->escape('{id:1}') === '{id:1}');
 
 echo "== 2. createNode with hostile keys\n";

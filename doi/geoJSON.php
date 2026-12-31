@@ -39,7 +39,7 @@ $querystring = "match (a:Dataset)-[r:HAS_SPOT]->(s:Spot) where a.id=$datasetid o
 
 
 foreach($p as $key=>$value){
-	if($key!="preferences" && $key!="json_other_features" && $key!="userpkey" && $key!="public" ){
+	if($key!="preferences" && $key!="json_other_features" && $key!="json_reports" && $key!="userpkey" && $key!="public" ){
 		if($key=="json_tags" || $key=="json_description"){
 			$savevalue = json_decode($value);
 		}else{

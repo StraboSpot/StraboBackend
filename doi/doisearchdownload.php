@@ -144,43 +144,12 @@ if($type=="shapefile"){
 	@readfile("/srv/app/www/doi/doiFiles/$uuid/project.pdf");
 
 
-}elseif($type=="fieldbookdev"){
-	$doiOut->fieldbookOutdev();
-}elseif($type=="shapefiledev"){
-	$doiOut->devshapefileOut();
 }elseif($type=="stratsection"){
 	header("Location: strat_sections.php?u=$uuid");
-}elseif($type=="stereonetdev"){
-	$doiOut->devstereonetOut();
-}elseif($type=="xlsdev"){
-	$doiOut->devxlsOut();
-}elseif($type=="download_images"){
-	$doiOut->downloadImages();
-}elseif($type=="debug"){
-	$doiOut->debugOut();
-}elseif($type=="devkml"){
-	$doiOut->devkmlOut();
-}elseif($type=="sample_list"){
-	$doiOut->xlsSampleList();
-}elseif($type=="expandedShapefile"){
-	$doiOut->expandedShapefileOut();
-}elseif($type=="devexpandedShapefile"){
-	$doiOut->devexpandedShapefileOut();
-}elseif($type=="kml_dev"){
-	$doiOut->devkmlOut();
-}elseif($type=="doi"){
-	$doiOut->doiPDFOut();
-}elseif($type=="doidata"){
-	$doiOut->doiDataOut();
+}else{
+	// Published files only. This page has no sign-in: the types that built a download from the
+	// live data (doidata, debug, download_images, kml, xls ...) gave private projects to anybody.
+	// Downloads of live data are in /searchdownload, which checks who may have them.
+	http_response_code(404);
+	die("Not found.");
 }
-
-
-
-
-
-
-
-
-
-
-?>
