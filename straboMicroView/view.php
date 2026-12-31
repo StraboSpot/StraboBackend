@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../includes/html_out.php';
 /**
  * File: view.php
  * Description: Displays information from micro_projectmetadata table(s)

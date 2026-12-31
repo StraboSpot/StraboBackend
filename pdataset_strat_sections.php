@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: pdataset_strat_sections.php
  * Description: Displays stratigraphic sections for datasets

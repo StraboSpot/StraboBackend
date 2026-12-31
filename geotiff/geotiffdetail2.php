@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../includes/html_out.php';
 /**
  * File: geotiffdetail2.php
  * Description: Handles geotiffdetail2 operations

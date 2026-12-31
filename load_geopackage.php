@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: load_geopackage.php
  * Description: Loads the feature layers of a GeoPackage (.gpkg) into StraboSpot datasets,

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: admin_field_camp_instructors.php
  * Description: Admin page (userpkey 3 only) for the Field Camp Wizard's

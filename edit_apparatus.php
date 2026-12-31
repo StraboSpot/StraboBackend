@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: edit_apparatus.php
  * Description: Apparatus editing interface

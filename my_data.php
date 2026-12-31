@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: my_data.php
  * Description: Personal data dashboard and management interface

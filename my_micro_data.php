@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: my_micro_data.php
  * Description: Personal Strabo Micro data dashboard and project listing

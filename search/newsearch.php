@@ -1,4 +1,6 @@
 <?
+require_once __DIR__ . '/../includes/html_out.php';
+
 
 require_once __DIR__ . '/../includes/safe_map_input.php';
 

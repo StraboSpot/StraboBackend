@@ -1,4 +1,6 @@
 <?
+require_once __DIR__ . '/includes/html_out.php';
+
 include("logincheck.php");
 include("prepare_connections.php");
 

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: add_institute_user.php
  * Description: Adds new records to instrument_users table(s)

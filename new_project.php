@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: new_project.php
  * Description: Creates new projects with initial configuration

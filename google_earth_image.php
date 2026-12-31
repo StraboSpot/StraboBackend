@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: google_earth_image.php
  * Description: Generates Google Earth KML/image exports

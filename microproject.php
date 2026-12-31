@@ -1,4 +1,6 @@
 <?
+require_once __DIR__ . '/includes/html_out.php';
+
 
 include("prepare_connections.php");
 require_once(__DIR__ . '/microdb/lib/sync_guard.php');

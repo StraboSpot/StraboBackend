@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: microLogView.php
  * Description: Displays information from users table(s)

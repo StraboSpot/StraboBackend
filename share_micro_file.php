@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: share_micro_file.php
  * Description: Strabo Micro project management interface

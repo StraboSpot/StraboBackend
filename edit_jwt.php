@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: edit_jwt.php
  * Description: Edits records in jwts table(s)

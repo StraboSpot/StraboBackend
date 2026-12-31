@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: experimental_project_landing_page.php
  * Description: Application landing page

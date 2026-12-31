@@ -42,6 +42,8 @@ function web($path, $jar = null, $post = null) {
 }
 /** What a browser would run of our text: '' when nothing. */
 function danger($html) {
+	if (strpos($html, 'Something went wrong on our side') !== false || preg_match('/Fatal error|Uncaught Error/', $html)) return 'the page crashed';
+	if (stripos($html, '<html') !== false && stripos($html, '</html>') === false) return 'the page stops half way';
 	if (preg_match('/.{0,60}<img src=x onerror.{0,20}/s', $html, $m)) return 'tag: ' . $m[0];
 	if (preg_match_all('/\bon[a-z]+\s*=\s*("([^"]*)"|\'([^\']*)\')/i', $html, $m)) foreach ($m[0] as $i => $x) {
 		$js = html_entity_decode($m[2][$i] !== '' ? $m[2][$i] : $m[3][$i], ENT_QUOTES | ENT_HTML5); if (strpos($js, "');window.__xss") !== false) return 'handler: ' . $x; }

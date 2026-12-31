@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: micrographDetailsPane.php
  * Description: Displays detailed micrograph information and metadata

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: microproject2.php
  * Description: Strabo Micro project viewer and management interface

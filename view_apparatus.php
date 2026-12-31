@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: view_apparatus.php
  * Description: Displays apparatus information and specifications

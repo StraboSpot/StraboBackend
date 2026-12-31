@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: loadarcshapefile.php
  * Description: Shapefile Upload

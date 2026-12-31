@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: download_field_project.php
  * Description: Downloads project data in various export formats

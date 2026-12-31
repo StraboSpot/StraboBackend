@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: add_jwt.php
  * Description: Adds new records to jwts table(s)

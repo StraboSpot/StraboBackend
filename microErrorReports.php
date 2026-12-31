@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: microErrorReports.php
  * Description: Displays and manages Strabo Micro error reports and diagnostics

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/html_out.php';
 /**
  * File: passwordreset.php
  * Description: Password reset form handler and email sender
