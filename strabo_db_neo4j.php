@@ -11,6 +11,7 @@
  * @link       https://strabospot.org
  */
 
+	require_once __DIR__ . '/includes/quiet_errors.php';
 	require_once 'includes/classes/vendor/autoload.php';
 
 	use GraphAware\Neo4j\Client\ClientBuilder;

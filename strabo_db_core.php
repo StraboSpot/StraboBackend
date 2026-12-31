@@ -14,6 +14,8 @@
 	*  ezSQL Constants
 	*/
 
+	require_once __DIR__ . '/includes/quiet_errors.php';
+
 	define('EZSQL_VERSION','2.17');
 	define('OBJECT','OBJECT');
 	define('ARRAY_A','ARRAY_A');

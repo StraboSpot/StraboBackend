@@ -60,6 +60,7 @@ try {
 
 } catch (Exception $e) {
     http_response_code(500);
-    echo json_encode(['error' => 'Database error: ' . $e->getMessage()], JSON_PRETTY_PRINT);
+    error_log('get_apprepo_facility: ' . $e->getMessage());
+    echo json_encode(['error' => 'This could not be loaded. Please try again in a few minutes.'], JSON_PRETTY_PRINT);
 }
 ?>
