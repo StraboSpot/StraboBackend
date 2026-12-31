@@ -103,12 +103,12 @@ try {
 		foreach (array("dataset/0+$d", "feature/0+$s", "projectDatasets/0+$p", "project/0+$p", "datasetspots/0+$d") as $q2) { $r = http("/$api/$q2", $auth); check("/$api/$q2: not found, no database error", strpos($r[1], (string)$d) === false && strpos($r[1], (string)$s) === false && !preg_match('/Neo4j|Fatal|Exception|Warning/', $r[1]), "$r[0] $r[1]"); }
 		foreach (array("dataset/$d", "feature/$s", "projectDatasets/$p", "project/$p", "datasetspots/$d") as $q2) { $r = http("/$api/$q2", $auth); check("/$api/$q2: the real id works", $r[0] === 200 && strpos($r[1], 'Error') === false, "$r[0] $r[1]"); }
 		$mt = function ($label, $id) use ($neodb, $u) { return $neodb->get_var("MATCH (n:$label {id: $id, userpkey: $u}) RETURN n.modified_timestamp"); };
-		send("/$api/projectTimestamp/$p", $auth, array('timestamp' => '0+42')); check("/$api/projectTimestamp: a sum is not worked out", (int)$mt('Project', $p) !== 42, $mt('Project', $p));
-		send("/$api/datasetTimestamp/$d", $auth, array('timestamp' => '0+42')); check("/$api/datasetTimestamp: a sum is not worked out", (int)$mt('Dataset', $d) !== 42, $mt('Dataset', $d));
+		send("/$api/projectTimestamp/$p", $auth, array('timestamp' => '0+42')); check("/$api/projectTimestamp: a sum is not worked out, the old time stays", (int)$mt('Project', $p) > 1000000000000, $mt('Project', $p));
+		send("/$api/datasetTimestamp/$d", $auth, array('timestamp' => '0+42')); check("/$api/datasetTimestamp: a sum is not worked out, the old time stays", (int)$mt('Dataset', $d) > 1000000000000, $mt('Dataset', $d));
 		send("/$api/projectTimestamp/$p", $auth, array('timestamp' => $now + 5)); check("/$api/projectTimestamp: a real time is saved", (int)$mt('Project', $p) === $now + 5, $mt('Project', $p));
 		send("/$api/datasetTimestamp/$d", $auth, array('timestamp' => $now + 6)); check("/$api/datasetTimestamp: a real time is saved", (int)$mt('Dataset', $d) === $now + 6, $mt('Dataset', $d));
 		$d2 = $p + 6; send("/$api/dataset", $auth, array('id' => $d2, 'name' => 'Second', 'date' => gmdate('c'), 'modified_timestamp' => $now)); send("/$api/projectDatasets/$p", $auth, array('id' => $d2));
-		send("/$api/moveSpotToDataset", $auth, array('spot_id' => $s, 'dataset_id' => $d2, 'modified_timestamp' => '0+42')); check("/$api/moveSpotToDataset: a sum is not worked out", (int)$mt('Spot', $s) !== 42, $mt('Spot', $s));
+		send("/$api/moveSpotToDataset", $auth, array('spot_id' => $s, 'dataset_id' => $d2, 'modified_timestamp' => '0+42')); check("/$api/moveSpotToDataset: a sum is not worked out, the old time stays", (int)$mt('Spot', $s) > 1000000000000, $mt('Spot', $s));
 		$r = send("/$api/moveSpotToDataset", $auth, array('spot_id' => $s, 'dataset_id' => $d, 'modified_timestamp' => $now + 7)); check("/$api/moveSpotToDataset: a real move works", (int)$mt('Spot', $s) === $now + 7 && (int)$neodb->get_var("MATCH (d:Dataset)-[:HAS_SPOT]->(s:Spot {id: $s, userpkey: $u}) RETURN d.id") === $d, "$r[0] $r[1]");
 	}
 

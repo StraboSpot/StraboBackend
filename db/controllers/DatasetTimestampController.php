@@ -50,7 +50,7 @@ class DatasetTimestampController extends MyController
 				return $this->forbidden("You don't have permission to update this dataset");
 			}
 
-			if($upload['timestamp'] != ""){
+			if(is_numeric($upload['timestamp'] ?? '') && $upload['timestamp'] > 0){
 
 				$timestamp = (int)$upload['timestamp'];
 				$userpkey = $context->effectiveOwner;

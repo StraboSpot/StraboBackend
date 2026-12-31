@@ -42,7 +42,7 @@ class MoveSpotToDatasetController extends MyController
 		}
 
 		$modified_timestamp = $upload['modified_timestamp'];
-		if($modified_timestamp == ""){
+		if(!is_numeric($modified_timestamp) || $modified_timestamp <= 0){
 			//Error, modified timestamp not provided
 			header("Bad Request", true, 404);
 			$data["Error"] = "Modified timestamp not provided.";
