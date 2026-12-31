@@ -107,7 +107,8 @@ function micro_sample_sync($db, $sample, $project_strabo_id, $project_internal_i
 
     $spine = array(
         'name'                   => $name,
-        'igsn'                   => null,    // Micro has no IGSN
+        // No 'igsn' key: Micro has none, and a null here would erase an IGSN
+        // the sample got on the website.
         'description'            => $description,
         'notes'                  => $notes,
         'latitude'               => $lat,
@@ -194,6 +195,9 @@ function micro_sample_sync($db, $sample, $project_strabo_id, $project_internal_i
         array(),  // Micro has no composition/parameters/documents children today
         array(
             'autoSeedCollaborators' => $seedMap,
+            // Row numbers change with every rebuild: alone they are no change
+            // worth a line in the sample's history.
+            'quietKeys' => array('dataset_id', 'project_internal_id'),
         )
     );
 
@@ -233,6 +237,66 @@ function micro_sample_sync_remove_project($db, $project_strabo_id, $project_owne
         $count++;
     }
     return $count;
+}
+
+/**
+ * A project is about to be replaced by a new version of itself: its source rows
+ * are deleted and loaded again. Its samples stay in strabosamples.* meanwhile,
+ * with what the website holds and StraboMicro does not (custom fields, external
+ * links, people, parent sample, IGSN, history). Call before the delete, and give
+ * the result to micro_sample_sync_finish_replace() once the new version is in.
+ *
+ * @return string[] strabo_ids of the samples the project has now
+ */
+function micro_sample_sync_begin_replace($db, $project_strabo_id, $project_owner_pkey) {
+    $rows = $db->get_results_prepared(
+        "SELECT DISTINCT s.strabo_id
+           FROM micro_samplemetadata s
+           JOIN micro_datasetmetadata d ON d.id = s.dataset_id
+           JOIN micro_projectmetadata p ON p.id = d.project_id
+          WHERE p.userpkey = $1 AND p.strabo_id = $2
+            AND s.strabo_id IS NOT NULL AND s.strabo_id <> ''",
+        array((int)$project_owner_pkey, (string)$project_strabo_id)
+    );
+    $ids = array();
+    foreach (is_array($rows) ? $rows : array() as $r) $ids[] = (string)$r->strabo_id;
+    return $ids;
+}
+
+/**
+ * The new version is loaded: drop the links to the project's old number, and
+ * take out the samples the new version no longer has. A sample that another
+ * StraboMicro project still uses loses only the link to this one.
+ *
+ * @param string[] $before  from micro_sample_sync_begin_replace()
+ * @return int number of samples no longer in the project
+ */
+function micro_sample_sync_finish_replace($db, array $before, $project_strabo_id, $project_owner_pkey, $project_internal_id) {
+    $owner = (int)$project_owner_pkey;
+    $now = array_flip(micro_sample_sync_begin_replace($db, $project_strabo_id, $owner));
+    $svc = new StraboSamplesService($db, null);
+    $svc->setUserpkey($owner);
+    $gone = 0;
+    foreach ($before as $id) {
+        $links = $db->get_results_prepared(
+            "SELECT reference_id FROM strabosamples.sample_subsystem_links
+              WHERE sample_id = $1 AND sample_userpkey = $2 AND subsystem = 'micro'
+                AND reference_userpkey = $2 AND reference_metadata->>'project_strabo_id' = $3",
+            array((string)$id, $owner, (string)$project_strabo_id)
+        );
+        $kept = isset($now[$id]);
+        foreach (is_array($links) ? $links : array() as $l) {
+            if ($kept && (string)$l->reference_id === (string)$project_internal_id) continue;
+            $svc->removeSubsystemSampleReference('micro', (string)$id, $owner, (string)$l->reference_id, $owner);
+        }
+        if (!$kept) {
+            // No link of this project found: clear the sample as a delete would,
+            // unless another StraboMicro project uses it.
+            if (empty($links)) $svc->removeSubsystemSampleReference('micro', (string)$id, $owner, (string)$project_internal_id, $owner);
+            $gone++;
+        }
+    }
+    return $gone;
 }
 
 }

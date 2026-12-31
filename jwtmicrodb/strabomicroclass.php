@@ -1780,7 +1780,7 @@ class StraboMicro
 
 				//Delete project just in case. Its files are only set aside until the new ones are in.
 				$setAside = micro_set_files_aside($this->db, $this->userpkey, $strabo_project_id);
-				$this->deleteProject($strabo_project_id);
+				$this->deleteProject($strabo_project_id, true);
 
 				//OK, let's populate the project
 				$project_metadata_id = $this->db->get_var("select nextval('micro_projectmetadata_id_seq')");
@@ -1882,7 +1882,7 @@ class StraboMicro
 
 		// 3. Delete the old rows and load the new ones under the same id.
 		// A synced project keeps its row (deleting it cascades into the store).
-		$this->deleteProjectRows($strabo_project_id, $synced);
+		$this->deleteProjectRows($strabo_project_id, $synced, true);
 		$data = $this->loadProjectJSON($json, $pkey, $shareKey, $synced);
 		if($data->Error != ""){
 			exec("rm -rf ".escapeshellarg($staging));
@@ -2003,7 +2003,7 @@ class StraboMicro
 
 				//Delete project just in case. Its files are only set aside until the new ones are in.
 				$setAside = micro_set_files_aside($this->db, $this->userpkey, $strabo_project_id);
-				$this->deleteProject($strabo_project_id);
+				$this->deleteProject($strabo_project_id, true);
 
 				//OK, let's populate the project
 				$project_metadata_id = $this->db->get_var("select nextval('micro_projectmetadata_id_seq')");
@@ -5199,6 +5199,14 @@ class StraboMicro
 				)
 		");
 
+		// This load replaced an earlier version of the project: its samples were
+		// left in StraboSamples; take out those it no longer has.
+		if($this->replacedSamples !== null){
+			require_once __DIR__ . '/../microdb/lib/sample_sync.php';
+			micro_sample_sync_finish_replace($this->db, $this->replacedSamples, (string)$thisprojectmetadata->id, (int)$userpkey, (int)$project_metadata_id);
+			$this->replacedSamples = null;
+		}
+
 	}
 
 	public function getProjectCount($projectid){
@@ -5207,10 +5215,14 @@ class StraboMicro
 		return $projectcount;
 	}
 
+	/** Sample ids of the project version being replaced (micro_sample_sync_begin_replace), null when none is. */
+	private $replacedSamples = null;
+
 	/**
 	 * Delete a project: its database rows (deleteProjectRows) and its files.
+	 * $replacing: see deleteProjectRows.
 	 */
-	public function deleteProject($projectid) {
+	public function deleteProject($projectid, $replacing = false) {
 
 		// The id goes into SQL below: nothing but an id may pass.
 		if(!self::isProjectId($projectid)) return null;
@@ -5225,7 +5237,7 @@ class StraboMicro
 		if($syncResult !== null){
 			return $syncResult;
 		}
-		$pkey = $this->deleteProjectRows($projectid);
+		$pkey = $this->deleteProjectRows($projectid, false, $replacing);
 		if($pkey != ""){
 			exec("rm -rf ".$_SERVER['DOCUMENT_ROOT']."/straboMicroFiles/".$pkey);
 			exec("rm -rf ".$_SERVER['DOCUMENT_ROOT']."/straboMicroFiles/".$pkey.".zip");
@@ -5243,9 +5255,12 @@ class StraboMicro
 	 * that row would cascade into its entity store). Pair it with
 	 * loadProjectJSON(..., true), which then updates the row.
 	 *
+	 * $replacing: a new version is loaded right after (loadProjectJSON), so the
+	 * samples stay in StraboSamples until it is in. Always so with $keepProjectRow.
+	 *
 	 * @return string micro_projectmetadata.id of the deleted project, or "" if none
 	 */
-	public function deleteProjectRows($projectid, $keepProjectRow = false) {
+	public function deleteProjectRows($projectid, $keepProjectRow = false, $replacing = false) {
 
 		$pkey = $this->db->get_var("select id from micro_projectmetadata where strabo_id='$projectid' and userpkey=$this->userpkey");
 
@@ -5255,7 +5270,11 @@ class StraboMicro
 			// the strabo_ids can't be resolved. jwtmicrodb reuses microdb's
 			// sync lib (no own lib/). Mirrors microdb deleteProject.
 			require_once __DIR__ . '/../microdb/lib/sample_sync.php';
-			micro_sample_sync_remove_project($this->db, $projectid, (int)$this->userpkey);
+			if($replacing || $keepProjectRow){
+				$this->replacedSamples = micro_sample_sync_begin_replace($this->db, $projectid, (int)$this->userpkey);
+			}else{
+				micro_sample_sync_remove_project($this->db, $projectid, (int)$this->userpkey);
+			}
 
 			// StraboSearch live-sync (§5.3): drop the project's index slice.
 			require_once __DIR__ . '/../microdb/lib/search_sync.php';
