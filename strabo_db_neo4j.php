@@ -120,6 +120,9 @@
 						$returnstring = $returnstring.$delim.$key.":".$value;
 					}elseif(is_string($value)){
 						$returnstring = $returnstring.$delim.$key.":"."\"".$value."\"";
+					}elseif($value === 0 || $value === 0.0){
+						//a number stays a number: it used to be stored as the text "0"
+						$returnstring = $returnstring.$delim.$key.":0";
 					}elseif(!$value){
 						$returnstring = $returnstring.$delim.$key.":"."\"".$value."\"";
 					}else{

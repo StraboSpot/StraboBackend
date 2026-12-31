@@ -214,6 +214,7 @@ class FieldExportPlugin implements ExportPlugin
 				$strabo = $this->strabo($sc['owner']);
 				$out = new straboOutputClass($strabo, array('dsids' => '', 'userpkey' => $sc['owner']));
 				$out->captureDir = $dir;
+				$out->readerUserpkey = (int)$job['userpkey'];   // whose "only me" memos may be in project.json
 				ob_start();
 				try {
 					if ($extra === 'project_json') {

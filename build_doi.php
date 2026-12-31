@@ -36,6 +36,7 @@ $uuid = $uuid->v4();
 //Make UUID folder to hold data
 mkdir("doi/doiFiles/$uuid");
 
+$straboOut->readerUserpkey = 0;   // published: nobody's "only me" memos
 $project = $straboOut->doiDataOut($projectid);
 
 $json = json_encode($project, JSON_PRETTY_PRINT);

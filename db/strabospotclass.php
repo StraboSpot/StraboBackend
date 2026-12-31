@@ -1243,7 +1243,8 @@ class StraboSpot
 				unset($injson);
 
 				foreach($image as $key=>$value){
-					if($key!="self" && $value!=null){
+					// 0 is a value: a level photo has a plunge of 0, one facing due north a trend of 0
+					if($key!="self" && ($value!=null || $value===0 || $value===0.0)){
 						if($key=="straboid"){$key='id';}
 						if($key=="id"){
 							$injson[$key]=(int)$value;
@@ -4816,7 +4817,8 @@ public function getSpotName($id){
 		}
 		if($expected === null && !$short){
 			if($makeVersion) $this->createVersion($project->id);
-			return array('data' => $this->insertProject(json_encode($project), null, $isCollaborativeEdit, $ownerPkey, $uploaderPkey));
+			$data = $this->insertProject(json_encode($project), null, $isCollaborativeEdit, $ownerPkey, $uploaderPkey);
+			return array('data' => $this->hideOthersMemos($data, $uploaderPkey, $ownerPkey));
 		}
 
 		$id = (int)$project->id;
@@ -4835,7 +4837,7 @@ public function getSpotName($id){
 		if($code !== ''){
 			$out = array('type' => 'project', 'id' => $id, 'code' => $code, 'modified_timestamp' => $found ? $stored : null);
 			if($found){
-				$out['project'] = $this->getProject($id, $ownerPkey);
+				$out['project'] = $this->hideOthersMemos($this->getProject($id, $ownerPkey), $uploaderPkey, $ownerPkey);
 				$out['project']->isOwner = !$isCollaborativeEdit;
 				$out['project']->isReadOnly = false;
 			}
@@ -4854,7 +4856,7 @@ public function getSpotName($id){
 			$data = $this->insertProject(json_encode($project), null, $isCollaborativeEdit, $ownerPkey, $uploaderPkey);
 		}
 		$this->unlockUpload('project', $id, $ownerPkey);
-		return array('data' => $data);
+		return array('data' => $this->hideOthersMemos($data, $uploaderPkey, $ownerPkey));
 	}
 
 	/**
@@ -5068,8 +5070,38 @@ public function getSpotName($id){
 		}
 	}
 
+	/**
+	 * Takes the "only me" memos of other people out of a project that is about to be sent to $reader.
+	 *
+	 * For answers and downloads only, NEVER for a project that is stored again, versioned or copied.
+	 * An app that was not sent a memo cannot delete it by uploading the project: mergeReports() keeps
+	 * every stored memo an upload does not have.
+	 *
+	 * A memo without an author belongs to the project's owner (as in mergeReports and the Field Book).
+	 *
+	 * @param object $project what getProject() or insertProject() returned
+	 * @param int $reader who gets it; 0 for the public
+	 * @param int $ownerPkey the project's owner; 0 when it is somebody other than the reader
+	 */
+	public function hideOthersMemos($project, $reader, $ownerPkey){
+		if(!is_object($project) || !isset($project->reports) || !is_array($project->reports)) return $project;
+		$kept = array();
+		foreach($project->reports as $r){
+			$privacy = is_object($r) ? ($r->report_privacy ?? $r->privacy ?? '') : '';
+			if($privacy === 'only_me'){
+				$author = !empty($r->straboUserId) ? (int)$r->straboUserId : (int)$ownerPkey;
+				if((int)$reader <= 0 || $author !== (int)$reader) continue;
+			}
+			$kept[] = $r;
+		}
+		if(count($kept) === count($project->reports)) return $project;
+		if($kept) $project->reports = $kept;
+		else unset($project->reports);   // as a project without memos is sent
+		return $project;
+	}
+
 	// Per-report merge with per-section ownership rules:
-	//   - If uploader owns the report (report.straboUserId === uploader pkey),
+	//   - If uploader owns the report (the stored report's straboUserId === uploader pkey),
 	//     the incoming report wins everywhere except comments, which are merged.
 	//   - Otherwise the server's report wins everywhere except comments.
 	// Reports missing straboUserId are treated as owned by the project owner so
@@ -5097,11 +5129,17 @@ public function getSpotName($id){
 			$server_r = isset($server_by_id[$in_r->id]) ? $server_by_id[$in_r->id] : null;
 
 			if($server_r === null){
+				// Older apps do not say who wrote a memo, and one without an author counts as the
+				// project owner's: a collaborator's new memo would be hidden from its own writer.
+				if(empty($in_r->straboUserId) && (int)$uploader_pkey > 0 && (int)$uploader_pkey !== (int)$project_owner_pkey){
+					$in_r->straboUserId = (int)$uploader_pkey;
+				}
 				$out[] = $in_r;
 				continue;
 			}
 
-			$report_owner_pkey = $in_r->straboUserId ?? $server_r->straboUserId ?? $project_owner_pkey;
+			// The stored author comes first: an upload cannot make somebody else's memo its own.
+			$report_owner_pkey = $server_r->straboUserId ?? $in_r->straboUserId ?? $project_owner_pkey;
 			$uploader_is_owner = ((int)$uploader_pkey === (int)$report_owner_pkey);
 
 			$base = $uploader_is_owner ? $in_r : $server_r;
