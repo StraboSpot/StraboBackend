@@ -34,12 +34,19 @@ if (gethostname() && stripos((string)getenv('HOSTNAME'), 'prod') === false) {
 	$u = 999999901; $ds = 17999999999901; $sp = 17999999999902; $p = 17999999999900;
 	$clean = function () use ($neodb, $u) { $neodb->query("MATCH (x) WHERE x.userpkey = $u AND (x:Project OR x:Dataset OR x:Spot) DETACH DELETE x"); };
 	$clean();
-	$neodb->query("CREATE (:Project {id: $p, userpkey: $u, desc_project_name: 'mark'})-[:HAS_DATASET]->(d:Dataset {id: $ds, userpkey: $u, name: 'mark'})-[:HAS_SPOT]->(:Spot {id: $sp, userpkey: $u, name: 'mark', rev: '$mark', wkt: 'POINT(-105 38)', origwkt: 'POINT(-105 38)', geometrytype: 'Point'})");
+	$neodb->query("CREATE (:Project {id: $p, userpkey: $u, desc_project_name: 'mark', json_tags: '" . json_encode(array(array('id' => 7, 'name' => 'T', 'type' => 'concept', 'rev' => $mark, 'spots' => array($sp))), JSON_UNESCAPED_SLASHES) . "'})-[:HAS_DATASET]->(d:Dataset {id: $ds, userpkey: $u, name: 'mark'})-[:HAS_SPOT]->(:Spot {id: $sp, userpkey: $u, name: 'mark', rev: '$mark', wkt: 'POINT(-105 38)', origwkt: 'POINT(-105 38)', geometrytype: 'Point'})");
 	$me = new StraboSpot($neodb, $u, $db);
 	$d = $me->getDatasetSpotsSearch(null, array('dsids' => (string)$ds, 'userpkey' => $u, 'type' => 'doi'));
 	check('a download has the spot, without the mark', count($d['features']) === 1 && $d['features'][0]['properties']['name'] === 'mark' && !isset($d['features'][0]['properties']['rev']), $d);
 	$a = $me->getDatasetSpots($ds);
 	check('the app still gets the mark', strpos(json_encode($a), str_replace('/', '\\/', $mark)) !== false, $a);
+	$pr = json_decode(json_encode($me->getProject($p)), true);
+	check('the app still gets the mark of a tag', ($pr['tags'][0]['rev'] ?? '') === $mark, $pr);
+	// The landing pages (/fpl, dataset detail), as the browser asks for them (Jason saw "Rev" there 12-31)
+	$raw = (string)file_get_contents("http://localhost/StraboFieldDatasetDetail/api/spots.php?dataset_id=$ds&owner=$u"); $l = json_decode($raw, true);
+	$lp = $l['features'][0]['properties'] ?? array();
+	check('the landing page has the spot and its tag', ($lp['name'] ?? '') === 'mark' && ($lp['tags'][0]['name'] ?? '') === 'T' && !isset($lp['tags'][0]['spots']), $raw);
+	check('without the mark on either', $lp && !isset($lp['rev']) && !isset($lp['tags'][0]['rev']), $raw);
 	$clean();
 }
 echo $fail ? "\n$fail of $n FAILED\n" : "\nALL PASS ($n)\n"; exit($fail ? 1 : 0);

@@ -153,6 +153,10 @@ include 'includes/mheader.php';
 .rgCardHead img { width:26px; height:26px; opacity:0.9; object-fit:contain; }
 .rgCardHead .rgWhat { color:rgba(255,255,255,0.62); }
 .rgCardBtns { margin-left:auto; display:flex; flex-wrap:wrap; gap:0.5em; align-items:center; }
+/* Links and form buttons look the same: one font, one size, wherever they stand in the card */
+.rgBlock .button { font-family:inherit; }
+.rgCardBtns .button { font-size:0.8em; min-width:13em; }
+.rgCardFoot .button { font-size:0.736em; min-width:13em; } /* 0.8em of the head's 0.92em */
 .rgCardName { margin:0.7em 0 0.25em 0; font-size:1.25em; line-height:1.3; overflow-wrap:anywhere; }
 .rgCopy { display:inline-block; margin-left:0.4em; padding:0.1em 0.7em; border:1px solid rgba(255,255,255,0.45); border-radius:999px; color:rgba(255,255,255,0.8); font-size:0.6em; letter-spacing:0.04em; vertical-align:middle; white-space:nowrap; }
 .rgTakeOut { flex:0 1 auto; max-width:100%; min-width:0; margin-left:auto; }
@@ -270,7 +274,7 @@ include 'includes/mheader.php';
 							<a class="button small" href="/experimental/add_experiment?ppk=<?php echo $pr['projectKey']?>">Add Experiment</a>
 <?php } ?>
 <?php if ($pr['viewable']) { ?>
-							<a class="button primary small" href="<?php echo $overview?>" target="_blank" rel="noopener"><?php echo $field !== null ? 'Project Page' : 'Overview'?></a>
+							<a class="button primary small" href="<?php echo $overview?>" target="_blank" rel="noopener">Overview</a>
 <?php } ?>
 						</span>
 					</div>

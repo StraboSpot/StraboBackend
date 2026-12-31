@@ -83,9 +83,8 @@ $tag_rows = $neodb->get_results("
 	LIMIT 1
 ");
 
-$tag_map = spotTagMapFromJsonTags($tag_rows ? $tag_rows[0]->value('json_tags') : null);
-
 $strabo = new StraboSpot($neodb, $owner_pkey, $db);
+$tag_map = spotTagMapFromJsonTags($tag_rows ? $tag_rows[0]->value('json_tags') : null, $strabo);
 $strabo->setuuid(new UUID());
 
 // Pull all spots for the dataset plus their images. No bbox filter — we're
@@ -141,6 +140,8 @@ if ($spot_rows) {
 		if (!$feature) continue;
 		if (!isset($feature['geometry'])) $feature['geometry'] = null;
 
+		// The app's sync mark (rev) says nothing to a reader
+		$feature['properties'] = $strabo->withoutSyncMark($feature['properties']);
 		$feature['properties']['datasetid'] = $owner_pkey . '-' . $dataset_id;
 
 		$spot_key = isset($spotvals->id) ? (string)$spotvals->id : '';
@@ -167,17 +168,18 @@ if ($spot_rows) {
  * Membership is each tag's `spots` id array plus the keys of its
  * `features` map (sub-spot tagging — the tag still belongs on that spot's
  * card). The bulky membership fields are stripped from the tag objects
- * before they ride each feature's properties. Tolerates null / empty /
+ * before they ride each feature's properties, and so is the app's sync
+ * mark (rev). Tolerates null / empty /
  * malformed input.
  */
-function spotTagMapFromJsonTags($raw) {
+function spotTagMapFromJsonTags($raw, $strabo) {
 	if ($raw === null || $raw === '' || $raw === false) return array();
 	$tags = json_decode((string)$raw);
 	if (!is_array($tags)) return array();
 	$map = array();
 	foreach ($tags as $t) {
 		if (!is_object($t)) continue;
-		$stripped = clone $t;
+		$stripped = clone $strabo->withoutSyncMark($t);
 		unset($stripped->spots);
 		unset($stripped->features);
 		$spot_ids = array();
