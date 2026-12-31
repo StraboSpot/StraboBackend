@@ -86,8 +86,13 @@ try {
 	check('and it is in the history with the old value', history($A) === $h + 1 && ($d['name']['old'] ?? '') === 'A' && array_keys($d) === array('name', 'notes'), $log);
 	check('removed here, still used by the other project: stays', sample($B) && links($B) === array($two), links($B));
 
-	// deleting a project works as before
-	foreach (array($S, $S2) as $s) { $sm = new StraboMicro(null, $U, $db); $sm->deleteProject($s); }
+	// deleting: a sample the other project uses stays, with its details; the last delete takes it
+	$again($S, array($A => 'A', $P => 'P', $B => 'B')); $pids[] = pid($S);
+	$db->prepare_query("UPDATE strabosamples.samples SET custom_data=$3 WHERE id=$1 AND userpkey=$2", array($B, $U, '{"k":"v"}'));
+	$sm = new StraboMicro(null, $U, $db); $sm->deleteProject($S); $b = sample($B);
+	check('project deleted: the sample another project uses stays, with its custom fields', $b && links($B) === array($two) && strpos((string)$b->custom_data, '"v"') !== false && $b->micro_data !== null, links($B));
+	check('project deleted: its own samples are gone', !sample($A) && !sample($P) && pid($S) === 0);
+	$sm = new StraboMicro(null, $U, $db); $sm->deleteProject($S2);
 	check('deleting the projects removes their samples', (int)one("SELECT count(*) FROM strabosamples.samples WHERE userpkey=$1", array($U)) === 0 && pid($S) === 0);
 } finally {
 	foreach (array($S, $S2) as $s) { if (pid($s)) { $sm = new StraboMicro(null, $U, $db); $sm->deleteProject($s); } }
