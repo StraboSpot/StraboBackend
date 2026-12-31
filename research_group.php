@@ -33,6 +33,8 @@ try {
 	// A message meant for this page (for example after being removed) moves to the list
 	if (isset($_SESSION['rg_result']) && (int)$_SESSION['rg_result']['gid'] === $gid) {
 		$_SESSION['rg_result']['gid'] = 0;
+	} elseif (in_array($gid, array_map('intval', array_column(RgGroups::myInvitations($rgdb, $me), 'id')), true)) {
+		$_SESSION['rg_result'] = array('gid' => 0, 'ok' => true, 'text' => 'You are invited to this group. Accept the invitation below to open it.');
 	} else {
 		$_SESSION['rg_result'] = array('gid' => 0, 'ok' => false, 'text' => $e->getMessage());
 	}
@@ -153,8 +155,7 @@ include 'includes/mheader.php';
 .rgCardHead img { width:26px; height:26px; opacity:0.9; object-fit:contain; }
 .rgCardHead .rgWhat { color:rgba(255,255,255,0.62); }
 .rgCardBtns { margin-left:auto; display:flex; flex-wrap:wrap; gap:0.5em; align-items:center; }
-/* Links and form buttons look the same: one font, one size, wherever they stand in the card */
-.rgBlock .button { font-family:inherit; }
+/* One size for every button of a card, wherever it stands */
 .rgCardBtns .button { font-size:0.8em; min-width:13em; }
 .rgCardFoot .button { font-size:0.736em; min-width:13em; } /* 0.8em of the head's 0.92em */
 .rgCardName { margin:0.7em 0 0.25em 0; font-size:1.25em; line-height:1.3; overflow-wrap:anywhere; }
@@ -210,6 +211,7 @@ include 'includes/mheader.php';
 	.rgCardHead > img { flex:0 0 auto; }
 	.rgCardHead > span:not(.rgCardBtns) { flex:1 1 0; min-width:0; }
 	.rgCardBtns { margin-left:0; flex:1 1 100%; }
+	.rgCardBtns .button { flex:1 1 0; min-width:0; max-width:13em; padding:0 0.8em; }
 	.rgCard .rgLevel { flex-wrap:wrap; }
 	.rgCard .rgLevel .rgWho, .rgCard .rgLevel form { flex:1 1 100%; }
 }
