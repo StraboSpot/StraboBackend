@@ -48,7 +48,7 @@ if(count((array)$exprows) > 0){
 		}
 
 		?>
-		<h3>Project Name: <?php echo $projectname?></h3><br>
+		<h3>Project Name: <?php echo strabo_h($projectname)?></h3><br>
 
 		<div class="strabotable" style="margin-left:0px;margin-bottom:20px;">
 
@@ -73,17 +73,17 @@ if(count((array)$exprows) > 0){
 		?>
 		<tr>
 			<td style="width:100px;">
-				<a href="experimental/api/activate_version.php?p=<?php echo $vr->pkey?>" OnClick="return confirm('Are you sure you want to activate this version from  <?php echo $datecreated?>?')">Enable</a>
+				<a href="experimental/api/activate_version.php?p=<?php echo strabo_h($vr->pkey)?>" OnClick="return confirm('Are you sure you want to activate this version from  <?php echo strabo_js($datecreated)?>?')">Enable</a>
 			</td>
 
 			<td>
-				<?php echo $datecreated?>
+				<?php echo strabo_h($datecreated)?>
 			</td>
 			<td>
-				<?php echo $experimentcount?>
+				<?php echo strabo_h($experimentcount)?>
 			</td>
 			<td style="width:50px;">
-				<a href="experimental/api/delete_version.php?p=<?php echo $vr->pkey?>" OnClick="return confirm('Are you sure you want to delete this version from  <?php echo $datecreated?>?')">Delete</a>
+				<a href="experimental/api/delete_version.php?p=<?php echo strabo_h($vr->pkey)?>" OnClick="return confirm('Are you sure you want to delete this version from  <?php echo strabo_js($datecreated)?>?')">Delete</a>
 			</td>
 		</tr>
 
@@ -127,7 +127,7 @@ if(empty($projectrows)){
 
 		<div style = "padding-left:5px; padding-top:5px; border: 0px dashed #CCCCCC; margin-bottom:15px;">
 
-		<h3>Project Name: <?php echo $projectname?></h3><br>
+		<h3>Project Name: <?php echo strabo_h($projectname)?></h3><br>
 
 		<div class="strabotable" style="margin-left:0px;">
 
@@ -154,20 +154,20 @@ if(empty($projectrows)){
 		?>
 		<tr>
 			<td style="width:100px;">
-				<a href="activate_version?uuid=<?php echo $uuid?>" OnClick="return confirm('Are you sure you want to activate this version from  <?php echo $datecreated?>?')">Enable</a>
+				<a href="activate_version?uuid=<?php echo strabo_h($uuid)?>" OnClick="return confirm('Are you sure you want to activate this version from  <?php echo strabo_js($datecreated)?>?')">Enable</a>
 			</td>
 
 			<td>
-				<?php echo $datecreated?>
+				<?php echo strabo_h($datecreated)?>
 			</td>
 			<td>
-				<?php echo $datasetcount?>
+				<?php echo strabo_h($datasetcount)?>
 			</td>
 			<td>
-				<?php echo $spotcount?>
+				<?php echo strabo_h($spotcount)?>
 			</td>
 			<td style="width:50px;">
-				<a href="delete_version?uuid=<?php echo $uuid?>" OnClick="return confirm('Are you sure you want to delete this version from  <?php echo $datecreated?>?')">Delete</a>
+				<a href="delete_version?uuid=<?php echo strabo_h($uuid)?>" OnClick="return confirm('Are you sure you want to delete this version from  <?php echo strabo_js($datecreated)?>?')">Delete</a>
 			</td>
 		</tr>
 

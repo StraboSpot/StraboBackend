@@ -177,7 +177,7 @@ if($rows){
 					<td><?php echo htmlspecialchars((string)$row->note); ?></td>
 					<td><?php echo htmlspecialchars(substr((string)$row->created_date, 0, 10)); ?></td>
 					<td>
-						<form method="post" action="/admin_field_camp_instructors" style="margin:0;" onsubmit="return confirm('Remove <?php echo htmlspecialchars($row->email, ENT_QUOTES); ?> from the instructor list? Their camps and camp accounts stay.');">
+						<form method="post" action="/admin_field_camp_instructors" style="margin:0;" onsubmit="return confirm('Remove <?php echo strabo_js($row->email); ?> from the instructor list? Their camps and camp accounts stay.');">
 							<input type="hidden" name="csrf" value="<?php echo htmlspecialchars($csrf); ?>">
 							<input type="hidden" name="action" value="remove">
 							<input type="hidden" name="pkey" value="<?php echo (int)$row->pkey; ?>">

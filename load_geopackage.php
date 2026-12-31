@@ -264,7 +264,7 @@ if($startlayers ?? false){
 		?>
 		</table><br>
 
-		<input type="hidden" name="randnum" value="<?php echo $randnum?>">
+		<input type="hidden" name="randnum" value="<?php echo strabo_h($randnum)?>">
 		<input type="hidden" name="projectid" value="<?php echo htmlspecialchars($projectid, ENT_QUOTES)?>">
 		<input type="hidden" name="gpkgname" value="<?php echo htmlspecialchars($gpkgname, ENT_QUOTES)?>">
 

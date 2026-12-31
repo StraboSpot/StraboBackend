@@ -108,9 +108,9 @@ include 'includes/mheader.php';
 				To share this project file, use the following code:
 			</div>
 
-				<p>Share Code: <input type="text" id="copybox" value="<?php echo $sharekey?>" readonly></p>
+				<p>Share Code: <input type="text" id="copybox" value="<?php echo strabo_h($sharekey)?>" readonly></p>
 			<div style="text-align:center;">
-				<p><input class="primary btn" type="submit" name="accountsubmit" value="Copy Link" data-clipboard-text="<?php echo $sharekey?>"></p>
+				<p><input class="primary btn" type="submit" name="accountsubmit" value="Copy Link" data-clipboard-text="<?php echo strabo_h($sharekey)?>"></p>
 			</div>
 		</div>
 

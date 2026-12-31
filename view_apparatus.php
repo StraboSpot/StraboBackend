@@ -175,33 +175,33 @@ include 'includes/header.php';
 		<h2>Facility Information</h2>
 	</div>
 
-	<input type="hidden" id="institute_pkey" value="<?php echo $j->institute_pkey?>">
+	<input type="hidden" id="institute_pkey" value="<?php echo strabo_h($j->institute_pkey)?>">
 
 	<div class="rowdiv">
-		<?php if($j->lab_name!=""){echo $j->lab_name."<br>";}?>
-		<?php if($j->lab_name!=""){echo $j->facility_id."<br>";}?>
-		<?php if($j->lab_name!=""){echo "<a href=\"$j->website\" target=\"_blank\">$j->website</a><br>";}?>
+		<?php if($j->lab_name!=""){echo strabo_h($j->lab_name)."<br>";}?>
+		<?php if($j->lab_name!=""){echo strabo_h($j->facility_id)."<br>";}?>
+		<?php if($j->lab_name!=""){echo "<a href=\"".strabo_h($j->website)."\" target=\"_blank\">".strabo_h($j->website)."</a><br>";}?>
 	</div>
 
 	<div class="rowdiv rowheader">Address</div>
 
 	<div class="rowdiv">
-		<?php if($j->address1!=""){echo $j->address1."<br>";}?>
-		<?php if($j->address2!=""){echo $j->address2."<br>";}?>
-		<?php if($j->city!=""){echo $j->city."<br>";}?>
-		<?php if($j->state!=""){echo $j->state.", ";}?>
-		<?php if($j->country!=""){echo $j->country."<br>";}?>
-		<?php if($j->zip!=""){echo $j->zip."<br>";}?>
+		<?php if($j->address1!=""){echo strabo_h($j->address1)."<br>";}?>
+		<?php if($j->address2!=""){echo strabo_h($j->address2)."<br>";}?>
+		<?php if($j->city!=""){echo strabo_h($j->city)."<br>";}?>
+		<?php if($j->state!=""){echo strabo_h($j->state).", ";}?>
+		<?php if($j->country!=""){echo strabo_h($j->country)."<br>";}?>
+		<?php if($j->zip!=""){echo strabo_h($j->zip)."<br>";}?>
 	</div>
 
 	<div class="rowdiv rowheader">Facility Contact</div>
 
 	<div class="rowdiv">
-		<?php echo $j->contact_title?> <?php echo $j->contact_first_name?> <?php echo $j->contact_last_name?><br>
+		<?php echo strabo_h($j->contact_title)?> <?php echo strabo_h($j->contact_first_name)?> <?php echo strabo_h($j->contact_last_name)?><br>
 		<?php
 		if($j->contact_email != ""){
 		?>
-		<a href="mailto:<?php echo $j->contact_email?>"><?php echo $j->contact_email?></a>
+		<a href="mailto:<?php echo strabo_h($j->contact_email)?>"><?php echo strabo_h($j->contact_email)?></a>
 		<?php
 		}
 		?>
@@ -213,7 +213,7 @@ include 'includes/header.php';
 
 	<div class="rowdiv">
 		<div style="float:left;padding-left:100px;">
-			Apparatus Type: <?php echo $j->apparatus_type?>
+			Apparatus Type: <?php echo strabo_h($j->apparatus_type)?>
 		</div>
 
 		<?php
@@ -236,14 +236,14 @@ include 'includes/header.php';
 		?>
 
 		<div style="float:left;padding-left:30px;display:<?php echo $subtypedisplay?>;" name="apparatus_subtype_wrapper" id="apparatus_subtype_wrapper">
-			Apparatus Subtype: <?php echo $j->apparatus_subtype?>
+			Apparatus Subtype: <?php echo strabo_h($j->apparatus_subtype)?>
 		</div>
 		<div style="clear:left"></div>
 	</div>
 
 	<div class="rowdiv">
 		Apparatus Name:
-		<?php echo $j->apparatus_name?>
+		<?php echo strabo_h($j->apparatus_name)?>
 	</div>
 
 	<?php
@@ -325,7 +325,7 @@ include 'includes/header.php';
 		<div class="checkbody" id="confiningpressure_wrapper"<?php echo $confining_display?>>
 			<div><input type="checkbox" disabled id="cp_servo_controlled"<?php if($j->confining_pressure->servo_controlled == 1) echo " checked";?>> Servo Controlled</div>
 			<div class="rowdivv">
-				Confining Medium: <?php echo $j->confining_pressure->confiningmediumone?>
+				Confining Medium: <?php echo strabo_h($j->confining_pressure->confiningmediumone)?>
 				<?php
 				if($j->confining_pressure->confiningmediumone != ""){
 					$cm1show = "inline";
@@ -333,7 +333,7 @@ include 'includes/header.php';
 					$cm1show = "none";
 				}
 				?>
-				<?php echo $j->confining_pressure->confiningmediumtwo?>
+				<?php echo strabo_h($j->confining_pressure->confiningmediumtwo)?>
 				<?php
 				if($j->confining_pressure->confiningmediumtwo == "Other"){
 					$cmothershow = "inline";
@@ -341,15 +341,15 @@ include 'includes/header.php';
 					$cmothershow = "none";
 				}
 				?>
-				<?php echo $j->confining_pressure->confiningmediumother?>
+				<?php echo strabo_h($j->confining_pressure->confiningmediumother)?>
 			</div>
 			<div class="rowdivv">
 				<?php
 				if($j->confining_pressure->minconfiningpressure != ""){
 				?>
 				Min Confining Pressure:
-				<?php echo $j->confining_pressure->minconfiningpressure?>
-				<?php echo $j->confining_pressure->minconfiningpressureunit?>
+				<?php echo strabo_h($j->confining_pressure->minconfiningpressure)?>
+				<?php echo strabo_h($j->confining_pressure->minconfiningpressureunit)?>
 
 				<?php
 				}
@@ -358,8 +358,8 @@ include 'includes/header.php';
 				?>
 				&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 				Max Confining Pressure:
-				<?php echo $j->confining_pressure->maxconfiningpressure?>
-				<?php echo $j->confining_pressure->maxconfiningpressureunit?>
+				<?php echo strabo_h($j->confining_pressure->maxconfiningpressure)?>
+				<?php echo strabo_h($j->confining_pressure->maxconfiningpressureunit)?>
 
 				<?php
 				}
@@ -392,18 +392,18 @@ include 'includes/header.php';
 
 				<div style="float:left;width:600px;">
 					<div class="rowdivv">
-						Sensor Type: <?php echo $thissensor->sensortype ?>
+						Sensor Type: <?php echo strabo_h($thissensor->sensortype) ?>
 						&nbsp;&nbsp;&nbsp;
-						<?php echo $thissensor->sensorothertype?>
+						<?php echo strabo_h($thissensor->sensorothertype)?>
 					</div>
 					<div class="rowdivv">
-						Sensor Location: <?php echo $thissensor->sensorlocation?>
+						Sensor Location: <?php echo strabo_h($thissensor->sensorlocation)?>
 						&nbsp;&nbsp;&nbsp;
-						Calibration: <?php echo $thissensor->sensorcalibration?>
+						Calibration: <?php echo strabo_h($thissensor->sensorcalibration)?>
 					</div>
 					<div class="rowdivv">
 						Sensor Notes:
-						<?php echo $thissensor->sensornotes?>
+						<?php echo strabo_h($thissensor->sensornotes)?>
 					</div>
 				</div>
 				<div style="float:left;padding-right:10px;font-size:1em;padding-top:60px;padding-left:17px;">Calibration File:</div>
@@ -452,8 +452,8 @@ include 'includes/header.php';
 				if($j->temp->mintemperature != ""){
 				?>
 				Min Temperature:
-				<?php echo $j->temp->mintemperature?>
-				<?php echo $j->temp->mintemperatureunit?>
+				<?php echo strabo_h($j->temp->mintemperature)?>
+				<?php echo strabo_h($j->temp->mintemperatureunit)?>
 				<?php
 				}
 
@@ -461,8 +461,8 @@ include 'includes/header.php';
 				?>
 				&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 				Max Temperature:
-				<?php echo $j->temp->maxtemperature?>
-				<?php echo $j->temp->maxtemperatureunit?>
+				<?php echo strabo_h($j->temp->maxtemperature)?>
+				<?php echo strabo_h($j->temp->maxtemperatureunit)?>
 				<?php
 				}
 				?>
@@ -495,7 +495,7 @@ include 'includes/header.php';
 
 				<div style="float:left;width:610px;">
 					<div class="rowdivv" style="white-space: nowrap;">
-						Sensor Type: <?php echo $thissensor->sensortype?>
+						Sensor Type: <?php echo strabo_h($thissensor->sensortype)?>
 
 						<?php
 						if($thissensor->sensortype=="Thermocouple"){
@@ -506,7 +506,7 @@ include 'includes/header.php';
 						?>
 
 						<span id="temp_thermocoupletypespan_<?php echo $sensor_num?>" style="padding-left:10px;display:<?php echo $display?>;">
-							Thermocouple Type: <?php echo $thissensor->thermocoupletype?>
+							Thermocouple Type: <?php echo strabo_h($thissensor->thermocoupletype)?>
 						</span>
 
 						<?php
@@ -521,7 +521,7 @@ include 'includes/header.php';
 						?>
 
 						<span id="temp_thermocouplesubtypespan_<?php echo $sensor_num?>" style="padding-left:10px;display:<?php echo $display?>;">
-							Sub Type: <?php echo $thissensor->thermocouplesubtype?>
+							Sub Type: <?php echo strabo_h($thissensor->thermocouplesubtype)?>
 						</span>
 
 						<?php
@@ -533,7 +533,7 @@ include 'includes/header.php';
 						?>
 
 						<span id="temp_rtdspan_<?php echo $sensor_num?>" style="padding-left:10px;display:<?php echo $display?>;">
-							RTD Type: <?php echo $thissensor->rtdtype?>
+							RTD Type: <?php echo strabo_h($thissensor->rtdtype)?>
 						</span>
 
 						<?php
@@ -545,7 +545,7 @@ include 'includes/header.php';
 						?>
 
 						<span id="temp_thermistortypespan_<?php echo $sensor_num?>" style="padding-left:10px;display:<?php echo $display?>;">
-							Thermistor Type: <?php echo $thissensor->thermistortype?>
+							Thermistor Type: <?php echo strabo_h($thissensor->thermistortype)?>
 						</span>
 
 						<?php
@@ -557,17 +557,17 @@ include 'includes/header.php';
 						?>
 
 						<span id="temp_othersensortypespan_<?php echo $sensor_num?>" style="padding-left:20px;display:<?php echo $display?>;">
-							<?php echo $thissensor->othersensortype?>
+							<?php echo strabo_h($thissensor->othersensortype)?>
 						</span>
 					</div>
 					<div class="rowdivv">
-						Sensor Location: <?php echo $thissensor->sensorlocation?>
+						Sensor Location: <?php echo strabo_h($thissensor->sensorlocation)?>
 						&nbsp;&nbsp;&nbsp;
-						Calibration: <?php echo $thissensor->sensorcalibration?>
+						Calibration: <?php echo strabo_h($thissensor->sensorcalibration)?>
 					</div>
 					<div class="rowdivv">
 						Sensor Notes:
-						<?php echo $thissensor->sensornotes?>
+						<?php echo strabo_h($thissensor->sensornotes)?>
 					</div>
 				</div>
 				<div style="float:left;padding-right:10px;font-size:1em;padding-top:60px;padding-left:17px;">Calibration File:</div>
@@ -648,15 +648,15 @@ include 'includes/header.php';
 			<div class="displacementbox" id="dispax_wrapper"<?php echo $displacement_axial_display?>>
 				<div class="rowheader">Axial</div>
 				<div class="rowdivv">
-					Min Displacement: <?php echo $j->displacement->axial->mindisplacement?> <?php echo $j->displacement->axial->mindisplacementunit?>
+					Min Displacement: <?php echo strabo_h($j->displacement->axial->mindisplacement)?> <?php echo strabo_h($j->displacement->axial->mindisplacementunit)?>
 
 					&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-					Max Displacement: <?php echo $j->displacement->axial->maxdisplacement?> <?php echo $j->displacement->axial->maxdisplacementunit?>
+					Max Displacement: <?php echo strabo_h($j->displacement->axial->maxdisplacement)?> <?php echo strabo_h($j->displacement->axial->maxdisplacementunit)?>
 				</div>
 				<div class="rowdivv">
-					Min Displacement Rate: <?php echo $j->displacement->axial->mindisplacementrate?> <?php echo $j->displacement->axial->mindisplacementrateunit?>
+					Min Displacement Rate: <?php echo strabo_h($j->displacement->axial->mindisplacementrate)?> <?php echo strabo_h($j->displacement->axial->mindisplacementrateunit)?>
 					&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-					Max Displacement Rate: <?php echo $j->displacement->axial->maxdisplacementrate?> <?php echo $j->displacement->axial->maxdisplacementrateunit?>
+					Max Displacement Rate: <?php echo strabo_h($j->displacement->axial->maxdisplacementrate)?> <?php echo strabo_h($j->displacement->axial->maxdisplacementrateunit)?>
 				</div>
 
 				<div class="separator" style="margin-top:5px;">
@@ -685,7 +685,7 @@ include 'includes/header.php';
 
 					<div style="float:left;width:600px;">
 						<div class="rowdivv" style="white-space: nowrap;">
-							Sensor Type: <?php echo $thissensor->sensortype ?>
+							Sensor Type: <?php echo strabo_h($thissensor->sensortype) ?>
 							<?php
 								if($thissensor->sensortype=="Other"){
 									$display = "inline";
@@ -694,17 +694,17 @@ include 'includes/header.php';
 								}
 							?>
 							<span id="dispax_othersensortypespan_<?php echo $sensor_num?>" style="padding-left:20px;display:<?php echo $display?>;">
-								<?php echo $thissensor->othersensortype?>
+								<?php echo strabo_h($thissensor->othersensortype)?>
 							</span>
 						</div>
 						<div class="rowdivv">
-							Sensor Location: <?php echo $thissensor->sensorlocation?>
+							Sensor Location: <?php echo strabo_h($thissensor->sensorlocation)?>
 							&nbsp;&nbsp;&nbsp;
-							Calibration: <?php echo $thissensor->sensorcalibration?>
+							Calibration: <?php echo strabo_h($thissensor->sensorcalibration)?>
 						</div>
 						<div class="rowdivv">
 							Sensor Notes:
-							<?php echo $thissensor->sensornotes?>
+							<?php echo strabo_h($thissensor->sensornotes)?>
 						</div>
 					</div>
 
@@ -746,34 +746,34 @@ include 'includes/header.php';
 				</div>
 				<div class="rowdivv">
 					Min Sample Diameter:
-					<?php echo $j->displacement->rotary->minsamplediameter?> <?php echo $j->displacement->rotary->minsamplediameterunit?>
+					<?php echo strabo_h($j->displacement->rotary->minsamplediameter)?> <?php echo strabo_h($j->displacement->rotary->minsamplediameterunit)?>
 					&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 					Max Sample Diameter:
-					<?php echo $j->displacement->rotary->maxsamplediameter?> <?php echo $j->displacement->rotary->maxsamplediameterunit?>
+					<?php echo strabo_h($j->displacement->rotary->maxsamplediameter)?> <?php echo strabo_h($j->displacement->rotary->maxsamplediameterunit)?>
 				</div>
 				<div class="rowdivv">
 					Min Sample Thickness:
-					<?php echo $j->displacement->rotary->minsamplethickness?> <?php echo $j->displacement->rotary->minsamplethicknessunit?>
+					<?php echo strabo_h($j->displacement->rotary->minsamplethickness)?> <?php echo strabo_h($j->displacement->rotary->minsamplethicknessunit)?>
 					&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 					Max Sample Thickness:
-					<?php echo $j->displacement->rotary->maxsamplethickness?> <?php echo $j->displacement->rotary->maxsamplethicknessunit?>
+					<?php echo strabo_h($j->displacement->rotary->maxsamplethickness)?> <?php echo strabo_h($j->displacement->rotary->maxsamplethicknessunit)?>
 				</div>
 				<div class="rowdivv">
 					Min Displacement:
-					<?php echo $j->displacement->rotary->mindisplacement?> <?php echo $j->displacement->rotary->mindisplacementunit?>
+					<?php echo strabo_h($j->displacement->rotary->mindisplacement)?> <?php echo strabo_h($j->displacement->rotary->mindisplacementunit)?>
 					&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 					Max Displacement:
-					<?php echo $j->displacement->rotary->maxdisplacement?> <?php echo $j->displacement->rotary->maxdisplacementunit?>
+					<?php echo strabo_h($j->displacement->rotary->maxdisplacement)?> <?php echo strabo_h($j->displacement->rotary->maxdisplacementunit)?>
 					&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 					<input type="checkbox" disabled id="disprot_infinitemaxdisplacement"<?php if($j->displacement->rotary->infinitemaxdisplacement!=""){echo " checked";}?>>&nbsp;Infinite
 				</div>
 				<div class="rowdivv">
 					Min Rotation Rate:
-					<?php echo $j->displacement->rotary->minrotationrate?> <?php echo $j->displacement->rotary->minrotationunit?>
+					<?php echo strabo_h($j->displacement->rotary->minrotationrate)?> <?php echo strabo_h($j->displacement->rotary->minrotationunit)?>
 					&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 					Max Rotation Rate:
-					<?php echo $j->displacement->rotary->maxrotationrate?> <?php echo $j->displacement->rotary->maxrotationunit?>
-					<input type="text" class="only-numeric" id="disprot_maxrotationrate" value="<?php echo $j->displacement->rotary->maxrotationrate?>">
+					<?php echo strabo_h($j->displacement->rotary->maxrotationrate)?> <?php echo strabo_h($j->displacement->rotary->maxrotationunit)?>
+					<input type="text" class="only-numeric" id="disprot_maxrotationrate" value="<?php echo strabo_h($j->displacement->rotary->maxrotationrate)?>">
 				</div>
 
 				<div class="separator" style="margin-top:5px;">
@@ -802,7 +802,7 @@ include 'includes/header.php';
 
 					<div style="float:left;width:600px;">
 						<div class="rowdivv" style="white-space: nowrap;">
-							Sensor Type: <?php echo $thissensor->sensortype?>
+							Sensor Type: <?php echo strabo_h($thissensor->sensortype)?>
 							<?php
 								if($thissensor->sensortype=="Other"){
 									$display = "inline";
@@ -811,17 +811,17 @@ include 'includes/header.php';
 								}
 							?>
 							<span id="disprot_othersensortypespan_<?php echo $sensor_num?>" style="padding-left:20px;display:<?php echo $display?>;">
-								<?php echo $thissensor->othersensortype?>
+								<?php echo strabo_h($thissensor->othersensortype)?>
 							</span>
 						</div>
 						<div class="rowdivv">
-							Sensor Location: <?php echo $thissensor->sensorlocation?>
+							Sensor Location: <?php echo strabo_h($thissensor->sensorlocation)?>
 							&nbsp;&nbsp;&nbsp;
-							Calibration: <?php echo $thissensor->sensorcalibration?>
+							Calibration: <?php echo strabo_h($thissensor->sensorcalibration)?>
 						</div>
 						<div class="rowdivv">
 							Sensor Notes:
-							<?php echo $thissensor->sensornotes?>
+							<?php echo strabo_h($thissensor->sensornotes)?>
 						</div>
 					</div>
 
@@ -880,7 +880,7 @@ include 'includes/header.php';
 
 					<div style="float:left;width:600px;">
 						<div class="rowdivv" style="white-space: nowrap;">
-							Sensor Type: <?php echo $thissensor->sensortype?>
+							Sensor Type: <?php echo strabo_h($thissensor->sensortype)?>
 							<?php
 								if($thissensor->sensortype=="Other"){
 									$display = "inline";
@@ -889,17 +889,17 @@ include 'includes/header.php';
 								}
 							?>
 							<span id="dispvol_othersensortypespan_<?php echo $sensor_num?>" style="padding-left:20px;display:<?php echo $display?>;">
-								<?php echo $thissensor->othersensortype?>
+								<?php echo strabo_h($thissensor->othersensortype)?>
 							</span>
 						</div>
 						<div class="rowdivv">
-							Sensor Location: <?php echo $thissensor->sensorlocation?>
+							Sensor Location: <?php echo strabo_h($thissensor->sensorlocation)?>
 							&nbsp;&nbsp;&nbsp;
-							Calibration: <?php echo $thissensor->sensorcalibration?>
+							Calibration: <?php echo strabo_h($thissensor->sensorcalibration)?>
 						</div>
 						<div class="rowdivv">
 							Sensor Notes:
-							<?php echo $thissensor->sensornotes?>
+							<?php echo strabo_h($thissensor->sensornotes)?>
 						</div>
 					</div>
 					<div style="float:left;padding-right:10px;font-size:1em;padding-top:60px;padding-left:17px;">Calibration File:</div>
@@ -956,7 +956,7 @@ include 'includes/header.php';
 
 					<div style="float:left;width:600px;">
 						<div class="rowdivv" style="white-space: nowrap;">
-							Sensor Type: <?php echo $thissensor->sensortype ?>
+							Sensor Type: <?php echo strabo_h($thissensor->sensortype) ?>
 							<?php
 								if($thissensor->sensortype=="Other"){
 									$display = "inline";
@@ -965,17 +965,17 @@ include 'includes/header.php';
 								}
 							?>
 							<span id="dispshear_othersensortypespan_<?php echo $sensor_num?>" style="padding-left:20px;display:<?php echo $display?>;">
-								<?php echo $thissensor->othersensortype?>
+								<?php echo strabo_h($thissensor->othersensortype)?>
 							</span>
 						</div>
 						<div class="rowdivv">
-							Sensor Location: <?php echo $thissensor->sensorlocation?>
+							Sensor Location: <?php echo strabo_h($thissensor->sensorlocation)?>
 							&nbsp;&nbsp;&nbsp;
-							Calibration: <?php echo $thissensor->sensorcalibration?>
+							Calibration: <?php echo strabo_h($thissensor->sensorcalibration)?>
 						</div>
 						<div class="rowdivv">
 							Sensor Notes:
-							<?php echo $thissensor->sensornotes?>
+							<?php echo strabo_h($thissensor->sensornotes)?>
 						</div>
 					</div>
 					<div style="float:left;padding-right:10px;font-size:1em;padding-top:60px;padding-left:17px;">Calibration File:</div>
@@ -1019,8 +1019,8 @@ include 'includes/header.php';
 
 			<div class="rowdivv">
 				Max Force:
-				<?php echo $j->force->maxforce?>
-				<?php echo $j->force->maxforceunit?>
+				<?php echo strabo_h($j->force->maxforce)?>
+				<?php echo strabo_h($j->force->maxforceunit)?>
 			</div>
 
 			<div class="separator" style="margin-top:5px;">
@@ -1049,7 +1049,7 @@ include 'includes/header.php';
 
 				<div style="float:left;width:600px;">
 					<div class="rowdivv" style="white-space: nowrap;">
-						Sensor Type: <?php echo $thissensor->sensortype ?>
+						Sensor Type: <?php echo strabo_h($thissensor->sensortype) ?>
 						<?php
 							if($thissensor->sensortype=="Other"){
 								$display = "inline";
@@ -1058,17 +1058,17 @@ include 'includes/header.php';
 							}
 						?>
 						<span id="force_othersensortypespan_<?php echo $sensor_num?>" style="padding-left:20px;display:<?php echo $display?>;">
-							<?php echo $thissensor->othersensortype?>
+							<?php echo strabo_h($thissensor->othersensortype)?>
 						</span>
 					</div>
 					<div class="rowdivv">
-						Sensor Location: <?php echo $thissensor->sensorlocation?>
+						Sensor Location: <?php echo strabo_h($thissensor->sensorlocation)?>
 						&nbsp;&nbsp;&nbsp;
-						Calibration: <?php echo $thissensor->sensorcalibration?>
+						Calibration: <?php echo strabo_h($thissensor->sensorcalibration)?>
 					</div>
 					<div class="rowdivv">
 						Sensor Notes:
-						<?php echo $thissensor->sensornotes?>
+						<?php echo strabo_h($thissensor->sensornotes)?>
 					</div>
 				</div>
 				<div style="float:left;padding-right:10px;font-size:1em;padding-top:60px;padding-left:17px;">Calibration File:</div>
@@ -1111,7 +1111,7 @@ include 'includes/header.php';
 
 			<div class="rowdivv">
 				Max Torque:
-				<?php echo $j->torque->maxtorque?> <?php echo $j->torque->maxtorqueunit?>
+				<?php echo strabo_h($j->torque->maxtorque)?> <?php echo strabo_h($j->torque->maxtorqueunit)?>
 			</div>
 
 			<div class="separator" style="margin-top:5px;">
@@ -1141,7 +1141,7 @@ include 'includes/header.php';
 				<div style="float:left;width:600px;">
 					<div class="rowdivv">Torque Cell/Sensor Characteristics:</div>
 					<div class="rowdivv" style="white-space: nowrap;">
-						Geometry of Elastic Element: <?php echo $thissensor->geometryofelasticelement?>
+						Geometry of Elastic Element: <?php echo strabo_h($thissensor->geometryofelasticelement)?>
 						<?php
 						if($thissensor->geometryofelasticelement=="Other"){
 							$display="inline";
@@ -1150,11 +1150,11 @@ include 'includes/header.php';
 						}
 						?>
 						<span id="torque_othergeometryofelasticelementspan_<?php echo $sensor_num?>" style="padding-left:20px;display:<?php echo $display?>;">
-							<?php echo $thissensor->othergeometryofelasticelement?>
+							<?php echo strabo_h($thissensor->othergeometryofelasticelement)?>
 						</span>
 					</div>
 					<div class="rowdivv" style="white-space: nowrap;">
-						Distortion Sensor Type: <?php echo $thissensor->sensortype?>
+						Distortion Sensor Type: <?php echo strabo_h($thissensor->sensortype)?>
 						<?php
 						if($thissensor->sensortype=="Other"){
 							$display="inline";
@@ -1163,7 +1163,7 @@ include 'includes/header.php';
 						}
 						?>
 						<span id="torque_othersensortypespan_<?php echo $sensor_num?>" style="padding-left:20px;display:<?php echo $display?>;">
-							<?php echo $thissensor->othersensortype?>
+							<?php echo strabo_h($thissensor->othersensortype)?>
 						</span>
 						<?php
 						if($thissensor->sensortype=="Strain Gauges"){
@@ -1173,17 +1173,17 @@ include 'includes/header.php';
 						}
 						?>
 						<span id="torque_numberofstraingaugesspan_<?php echo $sensor_num?>" style="padding-left:20px;display:<?php echo $display?>;">
-							Number of Strain Gauges: <?php echo $thissensor->numberofstraingauges?>
+							Number of Strain Gauges: <?php echo strabo_h($thissensor->numberofstraingauges)?>
 						</span>
 					</div>
 					<div class="rowdivv">
-						Sensor Location: <?php echo $thissensor->sensorlocation?>
+						Sensor Location: <?php echo strabo_h($thissensor->sensorlocation)?>
 						&nbsp;&nbsp;&nbsp;
-						Calibration: <?php echo $thissensor->sensorcalibration?>
+						Calibration: <?php echo strabo_h($thissensor->sensorcalibration)?>
 					</div>
 					<div class="rowdivv">
 						Sensor Notes:
-						<?php echo $thissensor->sensornotes?>
+						<?php echo strabo_h($thissensor->sensornotes)?>
 					</div>
 				</div>
 				<div style="float:left;padding-right:10px;font-size:1em;padding-top:60px;padding-left:17px;">Calibration File:</div>
@@ -1231,10 +1231,10 @@ include 'includes/header.php';
 			</div>
 			<div class="rowdivv">
 				Min Pore Fluid Pressure:
-				<?php echo $j->pore->minporefluidpressure?> <?php echo $j->pore->minporefluidpressureunit?>
+				<?php echo strabo_h($j->pore->minporefluidpressure)?> <?php echo strabo_h($j->pore->minporefluidpressureunit)?>
 				&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 				Max Pore Fluid Pressure:
-				<?php echo $j->pore->maxporefluidpressure?> <?php echo $j->pore->maxporefluidpressureunit?>
+				<?php echo strabo_h($j->pore->maxporefluidpressure)?> <?php echo strabo_h($j->pore->maxporefluidpressureunit)?>
 			</div>
 
 			<div class="separator" style="margin-top:5px;">
@@ -1263,7 +1263,7 @@ include 'includes/header.php';
 
 				<div style="float:left;width:600px;">
 					<div class="rowdivv" style="white-space: nowrap;">
-						Sensor Type: <?php echo $thissensor->sensortype?>
+						Sensor Type: <?php echo strabo_h($thissensor->sensortype)?>
 						<?php
 						if($thissensor->sensortype=="Other"){
 							$display="inline";
@@ -1272,17 +1272,17 @@ include 'includes/header.php';
 						}
 						?>
 						<span id="pore_othersensortypespan_<?php echo $sensor_num?>" style="padding-left:20px;display:<?php echo $display?>;">
-							<?php echo $thissensor->othersensortype?>
+							<?php echo strabo_h($thissensor->othersensortype)?>
 						</span>
 					</div>
 					<div class="rowdivv">
-						Sensor Location: <?php echo $thissensor->sensorlocation?>
+						Sensor Location: <?php echo strabo_h($thissensor->sensorlocation)?>
 						&nbsp;&nbsp;&nbsp;
-						Calibration: <?php echo $thissensor->sensorcalibration?>
+						Calibration: <?php echo strabo_h($thissensor->sensorcalibration)?>
 					</div>
 					<div class="rowdivv">
 						Sensor Notes:
-						<?php echo $thissensor->sensornotes?>
+						<?php echo strabo_h($thissensor->sensornotes)?>
 					</div>
 				</div>
 				<div style="float:left;padding-right:10px;font-size:1em;padding-top:60px;padding-left:17px;">Calibration File:</div>
@@ -1338,14 +1338,14 @@ include 'includes/header.php';
 
 			<div class="rowdivv">
 				Frequency Range:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Min:
-				<?php echo $j->acoustic->minfrequencyrange?> <?php echo $j->acoustic->minfrequencyrangeunit?>
+				<?php echo strabo_h($j->acoustic->minfrequencyrange)?> <?php echo strabo_h($j->acoustic->minfrequencyrangeunit)?>
 				&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 				Max:
-				<?php echo $j->acoustic->maxfrequencyrange?> <?php echo $j->acoustic->maxfrequencyrangeunit?>
+				<?php echo strabo_h($j->acoustic->maxfrequencyrange)?> <?php echo strabo_h($j->acoustic->maxfrequencyrangeunit)?>
 			</div>
 			<div class="rowdivv">
 				Sensor Notes:
-				<?php echo $j->acoustic->sensornotes?>
+				<?php echo strabo_h($j->acoustic->sensornotes)?>
 			</div>
 
 		</div>
@@ -1363,7 +1363,7 @@ include 'includes/header.php';
 		<div class="checkbody" id="elasticwave_wrapper"<?php echo $elastic_display?>>
 			<div class="rowdivv">
 				<input type="checkbox" disabled id="elastic_piezoelectricsensors"<?php if($j->elastic->piezoelectricsensors != ""){echo " checked";}?>> Piezoelectric Sensors
-				&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Piezoelectric Transducer Type: <?php echo $j->elastic->piezoelectricyransduceryype?>
+				&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Piezoelectric Transducer Type: <?php echo strabo_h($j->elastic->piezoelectricyransduceryype)?>
 			</div>
 			<div class="rowdivv">
 				<input type="checkbox" disabled id="elastic_pwave"<?php if($j->elastic->pwave != ""){echo " checked";}?>> P-Wave
@@ -1373,14 +1373,14 @@ include 'includes/header.php';
 			</div>
 			<div class="rowdivv">
 				Frequency Range:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Min:
-				<?php echo $j->elastic->minfrequencyrange?> <?php echo $j->elastic->minfrequencyrangeunit?>
+				<?php echo strabo_h($j->elastic->minfrequencyrange)?> <?php echo strabo_h($j->elastic->minfrequencyrangeunit)?>
 				&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 				Max:
-				<?php echo $j->elastic->maxfrequencyrange?> <?php echo $j->elastic->maxfrequencyrangeunit?>
+				<?php echo strabo_h($j->elastic->maxfrequencyrange)?> <?php echo strabo_h($j->elastic->maxfrequencyrangeunit)?>
 			</div>
 			<div class="rowdivv">
 				Sensor Notes:
-				<?php echo $j->elastic->sensornotes?>
+				<?php echo strabo_h($j->elastic->sensornotes)?>
 			</div>
 
 		</div>
@@ -1403,10 +1403,10 @@ include 'includes/header.php';
 						<input type="checkbox" disabled id="electrical_frequencydependent"<?php if($j->electrical->frequencydependent != ""){echo " checked";}?>> Frequency Dependent
 					</div>
 					<div class="rowdivv">
-						Amplitude of Test Pulse: <?php echo $j->electrical->amplitude?>
+						Amplitude of Test Pulse: <?php echo strabo_h($j->electrical->amplitude)?>
 					</div>
 					<div class="rowdivv">
-						Electrode Type: <?php echo $j->electrical->electrodetype?>
+						Electrode Type: <?php echo strabo_h($j->electrical->electrodetype)?>
 						<?php
 						if($j->electrical->electrodetype == "Other Electrode"){
 							$display="inline";
@@ -1414,17 +1414,17 @@ include 'includes/header.php';
 							$display="none";
 						}
 						?>
-						<?php echo $j->electrical->otherelectrodetype?>
+						<?php echo strabo_h($j->electrical->otherelectrodetype)?>
 						&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-						Num Electrodes: <?php echo $j->electrical->numberofelectrodes?>
+						Num Electrodes: <?php echo strabo_h($j->electrical->numberofelectrodes)?>
 					</div>
 
 					<div class="rowdivv">
-						Calibration: <?php echo $j->electrical->sensorcalibration?>
+						Calibration: <?php echo strabo_h($j->electrical->sensorcalibration)?>
 					</div>
 					<div class="rowdivv">
 						Sensor Notes:
-						<?php echo $j->electrical->sensornotes?>
+						<?php echo strabo_h($j->electrical->sensornotes)?>
 					</div>
 				</div>
 				<div style="float:left;padding-right:10px;font-size:1em;padding-top:60px;padding-left:17px;">Calibration File:</div>
@@ -1451,7 +1451,7 @@ include 'includes/header.php';
 
 	<div class="rowdiv rowheader" style="padding-top:25px;">General Apparatus Description and Notes</div>
 	<div class="notesbox" style="text-align:center;margin-left:30px;margin-right:30px;">
-		<textarea readonly id="apparatus_description_notes" rows="10" style="width:100%;"><?php echo $j->apparatusdescriptionnotes?></textarea>
+		<textarea readonly id="apparatus_description_notes" rows="10" style="width:100%;"><?php echo strabo_h($j->apparatusdescriptionnotes)?></textarea>
 	</div>
 
 	<!--</form>-->

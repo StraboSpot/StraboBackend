@@ -84,7 +84,7 @@ if(count($rows ?? array()) == 1){
 						<p style="text-align:center;"><?php echo htmlspecialchars($origin)?></p>
 <?php } ?>
 
-<div class="textRight"><a href="/experimental/download_project.php?u=<?php echo $p?>">Download Project</a></div>
+<div class="textRight"><a href="/experimental/download_project.php?u=<?php echo strabo_h($p)?>">Download Project</a></div>
 
 <div class="table-wrapper">
 										<table class="myDataTable">
@@ -102,11 +102,11 @@ foreach($rows as $row){
 ?>
 												<tr>
 													<td style="width: 200px;">
-														<a href="/experimental/view_experiment?e=<?php echo $row->pkey?>" target="_blank">View</a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-														<a href="/experimental/download_experiment.php?u=<?php echo $row->uuid?>">Download</a>
+														<a href="/experimental/view_experiment?e=<?php echo strabo_h($row->pkey)?>" target="_blank">View</a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+														<a href="/experimental/download_experiment.php?u=<?php echo strabo_h($row->uuid)?>">Download</a>
 													</td>
 													<td>
-														<?php echo $row->id?>
+														<?php echo strabo_h($row->id)?>
 													</td>
 												</tr>
 <?php

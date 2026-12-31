@@ -201,6 +201,7 @@ if($_GET['datasetid']!=""){
 	<!-- External Libraries-->
 	<script src="/assets/js/underscore/underscore-min.js"></script>
 	<script src="/assets/js/jquery/jquery.min.js"></script>
+	<script src="/assets/js/clean_json.js?v=<?php echo @filemtime($_SERVER['DOCUMENT_ROOT'] . '/assets/js/clean_json.js'); ?>"></script>
 	<script src="/assets/js/jquery-sidebar/jquery.sidebar.min.js"></script>
 	<script src="/assets/js/jquery-ui/jquery-ui.js"></script>
 	<script src="/assets/js/featherlight/featherlight.js"></script>
@@ -247,7 +248,7 @@ if($_GET['datasetid']!=""){
 
 	<?php
 	if($_GET['datasetid']!=""){
-		$datasetid = $_GET['datasetid'];
+		$datasetid = (int)($_GET['datasetid'] ?? 0);
 		//$onload = " onload = \"gotoDataset($datasetid)\"";
 		$onload = " onload = \"testSpotLand()\"";
 
@@ -263,7 +264,7 @@ if($_GET['datasetid']!=""){
 		$row = $row->get("d");
 		$d=$row->values();
 
-		$datasetid = $d['id'];
+		$datasetid = (int)$d['id'];
 		$centroid = $d['centroid'];
 		$datasetname = $d['name'];
 		$centroid = str_replace("POINT (","",$centroid);
@@ -287,13 +288,13 @@ if($_GET['datasetid']!=""){
 		  },
 		  "@type": "Dataset",
 		  "isAccessibleForFree": true,
-		  "description": "'.$datasetname.'",
+		  "description": "'.strabo_js($datasetname).'",
 		  "includedInDataCatalog": {
 			"url": "https://strabospot.org",
 			"@id": "https://strabospot.org"
 		  },
 		  "keywords": "strabospot, structure, tectonics",
-		  "name": "'.$datasetname.'",
+		  "name": "'.strabo_js($datasetname).'",
 		  "url": "https://strabospot.org/search/ds/'.$datasetid.'",
 		  "provider": {
 			"@type": "Organization",
@@ -313,8 +314,8 @@ if($_GET['datasetid']!=""){
 			{
 			  "@type": "Place",
 			  "geo": {
-				"latitude": '.$latitude.',
-				"longitude": '.$longitude.',
+				"latitude": '.(float)$latitude.',
+				"longitude": '.(float)$longitude.',
 				"@type": "GeoCoordinates"
 			  }
 			}
@@ -638,7 +639,7 @@ if($_GET['datasetid']!=""){
 		$c = $_GET['c'];
 	?>
 	<script>
-		zoomToCenterAndExtent('<?php echo $c?>');
+		zoomToCenterAndExtent('<?php echo strabo_js($c)?>');
 	</script>
 	<?php
 	}
@@ -646,7 +647,7 @@ if($_GET['datasetid']!=""){
 
 	<?php
 	if($_GET['datasetid']!=""){
-		$c = $_GET['datasetid'];
+		$c = (int)($_GET['datasetid'] ?? 0);
 	?>
 	<script>
 		gotoDataset(<?php echo $c?>);

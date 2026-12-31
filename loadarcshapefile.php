@@ -39,7 +39,7 @@ $projectrows = $neodb->get_results("match (a:Project) where a.userpkey = $safe_u
 
 if(empty($projectrows)){
 	?>
-	No Projects found. You must create a project in which to store your shapefile. Click <a href="new_project?arcid=<?php echo $arcid?>">here</a> to add project.
+	No Projects found. You must create a project in which to store your shapefile. Click <a href="new_project?arcid=<?php echo strabo_h($arcid)?>">here</a> to add project.
 	<?php
 	include 'includes/footer.php';
 	exit();
@@ -85,7 +85,7 @@ if(empty($projectrows)){
 						$pr=$pr->get("a");
 						$pr=(object)$pr->values();
 						?>
-						<option value="<?php echo $pr->id?>"><?php echo $pr->desc_project_name?>
+						<option value="<?php echo strabo_h($pr->id)?>"><?php echo strabo_h($pr->desc_project_name)?>
 						<?php
 						}
 						?>
@@ -98,7 +98,7 @@ if(empty($projectrows)){
 
 		<input type="submit" name="submitarc" value="Submit">
 
-		<input type="hidden" name="arcid" value="<?php echo $arcid?>">
+		<input type="hidden" name="arcid" value="<?php echo strabo_h($arcid)?>">
 	</form>
 
 <?php

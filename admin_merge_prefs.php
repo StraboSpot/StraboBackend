@@ -331,7 +331,7 @@ if($rows){
 				<td><?php echo htmlspecialchars($row->note); ?></td>
 				<td><?php echo htmlspecialchars(substr($row->created_date, 0, 10)); ?></td>
 				<td>
-					<form method="post" action="/admin_merge_prefs" onsubmit="return confirm('Remove the union-merge flag from project <?php echo htmlspecialchars($row->strabo_project_id); ?>? Its uploads go back to solo replace semantics.');">
+					<form method="post" action="/admin_merge_prefs" onsubmit="return confirm('Remove the union-merge flag from project <?php echo strabo_js($row->strabo_project_id); ?>? Its uploads go back to solo replace semantics.');">
 						<input type="hidden" name="action" value="remove">
 						<input type="hidden" name="pkey" value="<?php echo (int)$row->pkey; ?>">
 						<button type="submit" class="amp-remove-btn">Remove</button>

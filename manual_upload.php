@@ -69,7 +69,7 @@ if($_POST){
 		<h3><?=$showtype?> manual uploaded successfully!</h3>
 	</div>
 	<div class="col-12">
-		<h3>Link: <a href="https://strabospot.org/manual/<?=$manualtype?>" target="_blank">https://strabospot.org/manual/<?=$manualtype?></a></h3>
+		<h3>Link: <a href="https://strabospot.org/manual/<?=strabo_h($manualtype)?>" target="_blank">https://strabospot.org/manual/<?=strabo_h($manualtype)?></a></h3>
 	</div>
 	<div class="col-12">
 		<ul class="actions">

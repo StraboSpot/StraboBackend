@@ -332,15 +332,15 @@ if(!empty($experimentalrows)){
 				$checked = "";
 			}
 
-			$projectname = addslashes($er->name);
+			$projectname = $er->name;
 			$pkey = $er->pkey;
 			$modified_timestamp = $er->timestamp;
 
 			?>
 			<span>
-			<h3 style="font-size:1.7em;"><?php echo $er->name?></h3>
+			<h3 style="font-size:1.7em;"><?php echo strabo_h($er->name)?></h3>
 
-			<div align="left"><h3>Last Modified: <?php echo $modified_timestamp?>
+			<div align="left"><h3>Last Modified: <?php echo strabo_h($modified_timestamp)?>
 
 			&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 
@@ -348,10 +348,10 @@ if(!empty($experimentalrows)){
 			if(!in_array($userpkey, array(3, 7724000, 8617))){
 			?>
 
-			<a href="experimental/add_experiment?ppk=<?php echo $er->pkey?>">Add Experiment</a>
-			| <a href="experimental/edit_project?ppk=<?php echo $er->pkey?>">Edit</a>
-			| <a href="experimental/delete_project?ppk=<?php echo $er->pkey?>" OnClick="return confirm('Are you sure you want to delete <?php echo $projectname?>?')">Delete</a>
-			| <a href="/experimental/download_project?ppk=<?php echo $er->pkey?>">JSON</a>
+			<a href="experimental/add_experiment?ppk=<?php echo strabo_h($er->pkey)?>">Add Experiment</a>
+			| <a href="experimental/edit_project?ppk=<?php echo strabo_h($er->pkey)?>">Edit</a>
+			| <a href="experimental/delete_project?ppk=<?php echo strabo_h($er->pkey)?>" OnClick="return confirm('Are you sure you want to delete <?php echo strabo_js($projectname)?>?')">Delete</a>
+			| <a href="/experimental/download_project?ppk=<?php echo strabo_h($er->pkey)?>">JSON</a>
 			| <a href="javascript:alert('Coming Soon...');">Plot Data</a>
 
 			<?php
@@ -362,7 +362,7 @@ if(!empty($experimentalrows)){
 			if(in_array($userpkey, array(3, 7724000, 8617))){
 			?>
 
-						<select class="downloadselect" id="edl-<?php echo $er->pkey?>" onChange="doExperimentalProjectDownload(<?php echo $er->pkey?>,'<?php echo $projectname?>');">
+						<select class="downloadselect" id="edl-<?php echo strabo_h($er->pkey)?>" onChange="doExperimentalProjectDownload(<?php echo (int)$er->pkey?>,'<?php echo strabo_js($projectname)?>');">
 							<option value=""  style="display:none">Options...</option>
 							<option value="newexperiment">Add Experiment</option>
 							<option value="edit">Edit Project</option>
@@ -377,7 +377,7 @@ if(!empty($experimentalrows)){
 
 			| <span style="color:red;">Public?</span>
 
-			<label class="switch"><input type="checkbox" name="switch_exp_<?php echo $pkey?>" id="switch_exp_<?php echo $pkey?>" onclick="projectExperimentalPub(<?php echo $pkey?>)"<?php echo $checked?>><div class="slider"></div></label>
+			<label class="switch"><input type="checkbox" name="switch_exp_<?php echo strabo_h($pkey)?>" id="switch_exp_<?php echo strabo_h($pkey)?>" onclick="projectExperimentalPub(<?php echo (int)$pkey?>)"<?php echo $checked?>><div class="slider"></div></label>
 			<!--<label class="switch"><input type="checkbox"><div class="slider round"></div></label>-->
 
 			</h3></div>
@@ -438,17 +438,17 @@ if(!empty($experimentalrows)){
 						<tr>
 							<td nowrap>
 								&nbsp;&nbsp;&nbsp;&nbsp;
-								<a href="/experimental/view_experiment?e=<?php echo $epkey?>">View</a>&nbsp;&nbsp;&nbsp;&nbsp;
-								<a href="/experimental/edit_experiment?e=<?php echo $epkey?>">Edit</a>&nbsp;&nbsp;&nbsp;&nbsp;
-								<a href="/experimental/download_experiment.php?u=<?php echo $euuid?>">Download</a>&nbsp;&nbsp;&nbsp;&nbsp;
-								<a href="/experimental/delete_experiment?e=<?php echo $epkey?>" OnClick="return confirm('Are you sure you want to delete <?php echo $experiment_id?>?')">Delete</a>&nbsp;&nbsp;&nbsp;&nbsp;
+								<a href="/experimental/view_experiment?e=<?php echo strabo_h($epkey)?>">View</a>&nbsp;&nbsp;&nbsp;&nbsp;
+								<a href="/experimental/edit_experiment?e=<?php echo strabo_h($epkey)?>">Edit</a>&nbsp;&nbsp;&nbsp;&nbsp;
+								<a href="/experimental/download_experiment.php?u=<?php echo strabo_h($euuid)?>">Download</a>&nbsp;&nbsp;&nbsp;&nbsp;
+								<a href="/experimental/delete_experiment?e=<?php echo strabo_h($epkey)?>" OnClick="return confirm('Are you sure you want to delete <?php echo strabo_js($experiment_id)?>?')">Delete</a>&nbsp;&nbsp;&nbsp;&nbsp;
 
 							</td>
-							<td nowrap><?php echo $experiment_id?></td>
-							<td nowrap><?php echo $apparatus_type?></td>
-							<td><?php echo $test_features?></td>
+							<td nowrap><?php echo strabo_h($experiment_id)?></td>
+							<td nowrap><?php echo strabo_h($apparatus_type)?></td>
+							<td><?php echo strabo_h($test_features)?></td>
 							<td><?php echo $data_entered?></td>
-							<td nowrap><?php echo $modified_timestamp?></td>
+							<td nowrap><?php echo strabo_h($modified_timestamp)?></td>
 						</tr>
 				<?php
 				}
@@ -460,7 +460,7 @@ if(!empty($experimentalrows)){
 			}else{
 			?>
 			<div style="padding-top:10px; padding-left:20px;">
-			No experiments found for <?php echo $er->name?>. Click  <a href="experimental/add_experiment?ppk=<?php echo $er->pkey?>">here</a> to add experiment.
+			No experiments found for <?php echo strabo_h($er->name)?>. Click  <a href="experimental/add_experiment?ppk=<?php echo strabo_h($er->pkey)?>">here</a> to add experiment.
 			</div>
 			<?php
 			}
@@ -523,15 +523,15 @@ if(!empty($microrows)){
 
 		?>
 		<span>
-		<h3 style="font-size:1.7em;"><?php echo $mr->name?></h3>
+		<h3 style="font-size:1.7em;"><?php echo strabo_h($mr->name)?></h3>
 
-		<div align="left"><h3><?php echo $mr->sync_format === 'entity' ? 'Last Changed' : 'Upload Date'?>: <?php echo $mr->uploaddate?>
+		<div align="left"><h3><?php echo $mr->sync_format === 'entity' ? 'Last Changed' : 'Upload Date'?>: <?php echo strabo_h($mr->uploaddate)?>
 
 		<?php
 		if(in_array($userpkey, array(2, 8617))){
 		?>
 
-					<select class="downloadselect" id="mdl-<?php echo $projectid?>" onChange="doMicroProjectDownload(<?php echo $projectid?>,'<?php echo $projectname?>');">
+					<select class="downloadselect" id="mdl-<?php echo strabo_h($projectid)?>" onChange="doMicroProjectDownload(<?php echo (int)$projectid?>,'<?php echo strabo_js($projectname)?>');">
 						<option value=""  style="display:none">Options...</option>
 						<option value="delete">Delete Project</option>
 						<option value="doi">Get DOI</option>
@@ -542,7 +542,7 @@ if(!empty($microrows)){
 
 		| <span style="color:red;">Public?</span>
 
-		<label class="switch"><input type="checkbox" name="switch_<?php echo $projectid?>" id="switch_<?php echo $projectid?>" onclick="projectMicroPub(<?php echo $projectid?>)"<?php echo $checked?>><div class="slider"></div></label>
+		<label class="switch"><input type="checkbox" name="switch_<?php echo strabo_h($projectid)?>" id="switch_<?php echo strabo_h($projectid)?>" onclick="projectMicroPub(<?php echo (int)$projectid?>)"<?php echo $checked?>><div class="slider"></div></label>
 		<!--<label class="switch"><input type="checkbox"><div class="slider round"></div></label>-->
 
 		</h3></div>
@@ -561,17 +561,17 @@ if(!empty($microrows)){
 				<tr>
 					<td nowrap>
 						&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-						<a href="<?php echo $murl?>" target="_blank">View</a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-						<a href="download_micro_file?project_id=<?php echo $projectid?>">Download</a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-						<a href="share_micro_file?project_id=<?php echo $projectid?>">Share</a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+						<a href="<?php echo strabo_h($murl)?>" target="_blank">View</a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+						<a href="download_micro_file?project_id=<?php echo strabo_h($projectid)?>">Download</a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+						<a href="share_micro_file?project_id=<?php echo strabo_h($projectid)?>">Share</a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 		<?php
 		if(in_array($userpkey, array(3, 7724000, 8617))){
 		?>
-						<a href="publish_doi?p=<?php echo $projectid?>&t=m">Get DOI</a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+						<a href="publish_doi?p=<?php echo strabo_h($projectid)?>&t=m">Get DOI</a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 		<?php
 		}
 		?>
-						<a href="delete_micrograph_project?project_id=<?php echo $strabo_id?>" OnClick="return confirm('Are you sure you want to delete <?php echo $projectname?>?')">Delete</a>
+						<a href="delete_micrograph_project?project_id=<?php echo strabo_h($strabo_id)?>" OnClick="return confirm('Are you sure you want to delete <?php echo strabo_js($projectname)?>?')">Delete</a>
 					</td>
 					<td><?php echo $micrographcount?></td>
 					<td><?php echo $spotcount?></td>
@@ -628,7 +628,7 @@ if(empty($projectrows)){
 
 		<span>
 
-		<h3 style="font-size:1.7em;"><?php echo $projectname?></h3>
+		<h3 style="font-size:1.7em;"><?php echo strabo_h($projectname)?></h3>
 
 		<div align="left" style="margin-bottom:3px;"><h3>Last Uploaded: <?php echo $uploaddate?>
 
@@ -655,9 +655,9 @@ if(empty($projectrows)){
 
 		<a href="<?php echo $app2link?>" onclick="window.open('<?php echo $app2link?>','_blank', 'width=800,height=600,menubar=yes,toolbar=yes'); return false;">View/Edit/Add Data</a>
 
-		&nbsp;|&nbsp;<a href="delete_project?id=<?php echo $projectid?>" OnClick="return confirm('Are you sure you want to delete <?php echo $projectname?>?')">Delete</a>
+		&nbsp;|&nbsp;<a href="delete_project?id=<?php echo strabo_h($projectid)?>" OnClick="return confirm('Are you sure you want to delete <?php echo strabo_js($projectname)?>?')">Delete</a>
 
-		| <a href="debugproject/<?php echo $projectid?>" target="_blank">JSON</a>
+		| <a href="debugproject/<?php echo strabo_h($projectid)?>" target="_blank">JSON</a>
 
 		<?php
 		}
@@ -667,7 +667,7 @@ if(empty($projectrows)){
 		if(in_array($userpkey, array(3, 7724000))){
 		?>
 
-					<select class="downloadselect" id="pdl-<?php echo $projectid?>" onChange="doProjectDownload(<?php echo $projectid?>,'<?php echo $projectname?>');">
+					<select class="downloadselect" id="pdl-<?php echo strabo_h($projectid)?>" onChange="doProjectDownload(<?php echo (int)$projectid?>,'<?php echo strabo_js($projectname)?>');">
 						<option value=""  style="display:none">Options...</option>
 						<option value="edit">View/Edit/Add Data</option>
 						<option value="delete">Delete Project</option>
@@ -681,7 +681,7 @@ if(empty($projectrows)){
 
 		| <span style="color:red;">Public?</span>
 
-		<label class="switch"><input type="checkbox" name="switch_<?php echo $projectid?>" id="switch_<?php echo $projectid?>" onclick="projectPub(<?php echo $projectid?>)"<?php echo $checked?>><div class="slider"></div></label>
+		<label class="switch"><input type="checkbox" name="switch_<?php echo strabo_h($projectid)?>" id="switch_<?php echo strabo_h($projectid)?>" onclick="projectPub(<?php echo (int)$projectid?>)"<?php echo $checked?>><div class="slider"></div></label>
 		<!--<label class="switch"><input type="checkbox"><div class="slider round"></div></label>-->
 
 		</h3>
@@ -739,10 +739,10 @@ if(empty($projectrows)){
 					
 					?>
 					&nbsp;&nbsp;&nbsp;
-					<a href="delete_dataset?id=<?php echo $id?>" OnClick="return confirm('Are you sure you want to delete <?php echo $name?>?')">Delete</a>
+					<a href="delete_dataset?id=<?php echo strabo_h($id)?>" OnClick="return confirm('Are you sure you want to delete <?php echo strabo_js($name)?>?')">Delete</a>
 					&nbsp;
 					&nbsp;
-					<a href="edit_dataset?id=<?php echo $id?>" >Edit</a>
+					<a href="edit_dataset?id=<?php echo strabo_h($id)?>" >Edit</a>
 				</td>
 				<td style = "white-space: nowrap;">
 					<?php
@@ -750,14 +750,14 @@ if(empty($projectrows)){
 
 					?>
 					<!--
-					<a href="exportshapefile?id=<?php echo $id?>">Shapefile</a>&nbsp;&nbsp;&nbsp;
-					<a href="exportkml?id=<?php echo $id?>">KML</a>&nbsp;&nbsp;&nbsp;
-					<a href="datasetxls?id=<?php echo $id?>">XLS</a>&nbsp;&nbsp;&nbsp;
-					<a href="stereonetoutput/<?php echo $id?>">Stereonet</a>&nbsp;<img width="15" height="15" src="includes/images/questionmark.png" onClick="$.featherlight('https://strabospot.org/stereonetdoc');" />
+					<a href="exportshapefile?id=<?php echo strabo_h($id)?>">Shapefile</a>&nbsp;&nbsp;&nbsp;
+					<a href="exportkml?id=<?php echo strabo_h($id)?>">KML</a>&nbsp;&nbsp;&nbsp;
+					<a href="datasetxls?id=<?php echo strabo_h($id)?>">XLS</a>&nbsp;&nbsp;&nbsp;
+					<a href="stereonetoutput/<?php echo strabo_h($id)?>">Stereonet</a>&nbsp;<img width="15" height="15" src="includes/images/questionmark.png" onClick="$.featherlight('https://strabospot.org/stereonetdoc');" />
 					-->
 
 					<!--Download:-->
-					<select class="selecty" id="dl-<?php echo $id?>" onChange="doDownload(<?php echo $id?>);">
+					<select class="selecty" id="dl-<?php echo strabo_h($id)?>" onChange="doDownload(<?php echo (int)$id?>);">
 						<option value="" style="display:none;">Download...</option>
 						<option value="shapefile">Shapefile</option>
 						<option value="kml">KMZ</option>
@@ -792,16 +792,16 @@ if(empty($projectrows)){
 					?>
 				</td>
 				<td>
-					<?php echo $name?>
+					<?php echo strabo_h($name)?>
 				</td>
 				<td>
-					<?php echo $featurecount?>
+					<?php echo strabo_h($featurecount)?>
 				</td>
 				<?php
 				if(count($projectrows)>1){
 				?>
 				<td>
-				<select id="dataset<?php echo $id?>" onchange="moveDataset(<?php echo $id?>)" style ="-webkit-appearance: none; -moz-appearance: none; appearance: none; padding: 1px; width:100px;">
+				<select id="dataset<?php echo strabo_h($id)?>" onchange="moveDataset(<?php echo (int)$id?>)" style ="-webkit-appearance: none; -moz-appearance: none; appearance: none; padding: 1px; width:100px;">
 					<option value="" style="display:none;">Move to...
 					<?php
 
@@ -813,7 +813,7 @@ if(empty($projectrows)){
 
 						if($thisprojectid!=$projectid){
 						?>
-						<option value="<?php echo $thisprojectid?>"><?php echo $thisprojectname?>
+						<option value="<?php echo strabo_h($thisprojectid)?>"><?php echo strabo_h($thisprojectname)?>
 						<?php
 						}
 					}
@@ -825,7 +825,7 @@ if(empty($projectrows)){
 				}
 				?>
 				<td>
-					<?php echo $modified_timestamp?>
+					<?php echo strabo_h($modified_timestamp)?>
 				</td>
 			</tr>
 

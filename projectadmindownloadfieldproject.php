@@ -81,7 +81,7 @@ include "includes/header.php";
 
 </script>
 
-<h2 style="text-align:center;">Download/Share Project: <?php echo $projectname?></h2>
+<h2 style="text-align:center;">Download/Share Project: <?php echo strabo_h($projectname)?></h2>
 
 <div style="width:800px;margin:auto;padding-top:10px;">
 

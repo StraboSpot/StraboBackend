@@ -36,7 +36,8 @@ $json = json_decode($json);
 // project. No-op when there are no spine edits.
 require_once __DIR__ . '/microdb/lib/sample_overlay.php';
 micro_sample_overlay_apply($json, $db, (int)$row->userpkey);
-$json->pkey = $pkey;
+$json = strabo_h_deep($json);   // this page only shows it
+$json->pkey = (int)$pkey;
 $ml = new MicroLanding($json);
 
 $ml->showMicrograph($micrograph_id);

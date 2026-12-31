@@ -111,11 +111,11 @@ if($count > 0){
 		<form method="POST">
 			<div class="row gtr-uniform gtr-50">
 			<div class="col-12"><h3>Current Password:</h3></div>
-			<div class="col-12"><input type="password" name="currentpassword" value="<?php echo $currentpassword?>"></div>
+			<div class="col-12"><input type="password" name="currentpassword" value="<?php echo strabo_h($currentpassword)?>"></div>
 			<div class="col-12"><h3>New Password:</h3></div>
-			<div class="col-12"><input type="password" name="password" value="<?php echo $password?>"></div>
+			<div class="col-12"><input type="password" name="password" value="<?php echo strabo_h($password)?>"></div>
 			<div class="col-12"><h3>Confirm Password:</h3></div>
-			<div class="col-12"><input type="password" name="passwordconfirm" value="<?php echo $passwordconfirm?>"></div>
+			<div class="col-12"><input type="password" name="passwordconfirm" value="<?php echo strabo_h($passwordconfirm)?>"></div>
 			<div class="col-12"><input class="primary" type="submit" name="submit" value="Submit"></div>
 			</div>
 		</form>

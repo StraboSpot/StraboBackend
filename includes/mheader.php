@@ -19,8 +19,8 @@ if($_SERVER['SCRIPT_NAME']=="/index.php") $landing = " landing";
 
 if($_SESSION['loggedin']=="yes"){
 	$username=$_SESSION['username'];
-	$bartext='<div align="right" style="font-size:.8em;">logged in as: '.$username.' (<a href="/logout">logout</a>)</div>';
-	$accountheader = $username;
+	$bartext='<div align="right" style="font-size:.8em;">logged in as: '.htmlspecialchars((string)$username).' (<a href="/logout">logout</a>)</div>';
+	$accountheader = htmlspecialchars((string)$username);
 }else{
 	$accountheader = "Account";
 	$bartext="";
@@ -157,7 +157,7 @@ if($userpkey == "adsf"){
 
 					<?php
 					if($_SESSION['loggedin']=="yes"){
-						$showname = " (" . $username . ")";
+						$showname = " (" . htmlspecialchars((string)$username) . ")";
 					}
 					?>
 					<h1 id="logo"><a href="/">STRABOSPOT<span id="titleEmail"><?php echo $showname?></span></a></h1>

@@ -67,7 +67,7 @@ if($_GET['n']){
 					<div class="container">
 
 						<header class="major">
-							<h2><?php echo $headstring?></h2>
+							<h2><?php echo strabo_h($headstring)?></h2>
 						</header>
 
 <?php
@@ -112,14 +112,14 @@ Success! DOI saved.
 				</tr>
 				<tr>
 					<td style="text-align:center;">
-						<a href="<?php echo $landingPageURL?>" target="_blank">View Landing Page</a>&nbsp;&nbsp;&nbsp;
+						<a href="<?php echo strabo_h($landingPageURL)?>" target="_blank">View Landing Page</a>&nbsp;&nbsp;&nbsp;
 					</td>
 					<td style="text-align:center;">
 						<a href="#" onClick="copyURL();">Landing Page</a>&nbsp;&nbsp;&nbsp;
 						<?php
 						if($row->doi_type != "experimental"){
 						?>
-						<a href="<?php echo $pdfURL?>" target="_blank">PDF</a>&nbsp;&nbsp;&nbsp;
+						<a href="<?php echo strabo_h($pdfURL)?>" target="_blank">PDF</a>&nbsp;&nbsp;&nbsp;
 						<?php
 						}else{
 						?>
@@ -127,11 +127,11 @@ Success! DOI saved.
 						<?php
 						}
 						?>
-						<a href="<?php echo $projectFileURL?>" target="_blank">Project File</a>&nbsp;&nbsp;&nbsp;
+						<a href="<?php echo strabo_h($projectFileURL)?>" target="_blank">Project File</a>&nbsp;&nbsp;&nbsp;
 					</td>
-					<td nowrap=""><input type="text" name="doi" size="40" value="<?php echo $row->doi?>"></div></td>
-					<td nowrap=""><?php echo $row->project_name?></td>
-					<td nowrap=""><?php echo $row->date_created?></td>
+					<td nowrap=""><input type="text" name="doi" size="40" value="<?php echo strabo_h($row->doi)?>"></div></td>
+					<td nowrap=""><?php echo strabo_h($row->project_name)?></td>
+					<td nowrap=""><?php echo strabo_h($row->date_created)?></td>
 				</tr>
 			</tbody>
 		</table>
@@ -153,7 +153,7 @@ col-3 col-6-medium col-12-xsmall
 				</div>
 
 				<div class="col-12">
-					<div><?php echo $row->project_name?></div>
+					<div><?php echo strabo_h($row->project_name)?></div>
 				</div>
 
 				<div class="col-12">
@@ -161,16 +161,16 @@ col-3 col-6-medium col-12-xsmall
 				</div>
 
 				<div class="col-3 col-6-medium col-12-xsmall">
-					<a href="<?php echo $landingPageURL?>" target="_blank">View Landing Page</a>
+					<a href="<?php echo strabo_h($landingPageURL)?>" target="_blank">View Landing Page</a>
 				</div>
 				<div class="col-3 col-6-medium col-12-xsmall">
 					<a href="#" onClick="copyURL();">Copy Landing Page</a>
 				</div>
 				<div class="col-3 col-6-medium col-12-xsmall">
-					<a href="<?php echo $pdfURL?>" target="_blank">Download PDF</a>
+					<a href="<?php echo strabo_h($pdfURL)?>" target="_blank">Download PDF</a>
 				</div>
 				<div class="col-3 col-6-medium col-12-xsmall">
-					<a href="<?php echo $projectFileURL?>" target="_blank">Download Project File</a>
+					<a href="<?php echo strabo_h($projectFileURL)?>" target="_blank">Download Project File</a>
 				</div>
 
 				<div class="col-12">
@@ -178,7 +178,7 @@ col-3 col-6-medium col-12-xsmall
 				</div>
 
 				<div class="col-12">
-					<input type="text" name="doi" id="doi" value="<?php echo $row->doi?>" placeholder="Enter DOI here...">
+					<input type="text" name="doi" id="doi" value="<?php echo strabo_h($row->doi)?>" placeholder="Enter DOI here...">
 				</div>
 
 				<div class="col-12">
@@ -186,7 +186,7 @@ col-3 col-6-medium col-12-xsmall
 				</div>
 
 				<div class="col-12">
-					<div><?php echo $row->date_created?></div>
+					<div><?php echo strabo_h($row->date_created)?></div>
 				</div>
 
 			</div>
@@ -214,7 +214,7 @@ if($showsaved){
 ?>
 
 <div>
-	<textarea style="display:none;" id="landingPageURL"><?php echo $landingPageURL?></textarea>
+	<textarea style="display:none;" id="landingPageURL"><?php echo strabo_h($landingPageURL)?></textarea>
 </div>
 
 					<div class="bottomSpacer"></div>

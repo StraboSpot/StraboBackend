@@ -183,7 +183,7 @@ if($_POST['submit']!=""){
 	$arcid=$_POST['arcid'];
 	if($arcid!=""){
 	?>
-	<a href="loadarcshapefile?arcid=<?php echo $arcid?>">Click Here to continue loading shapefile...</a>
+	<a href="loadarcshapefile?arcid=<?php echo strabo_h($arcid)?>">Click Here to continue loading shapefile...</a>
 	<?php
 	}else{
 	?>
@@ -252,70 +252,70 @@ Items with (<span style="color:red;font-weight:bold;">*</span>) are required.
 
 <div class="row gtr-uniform gtr-50 padTop15">
 	<div class="col-3 col-12-xsmall textRight textLeftXSmall vMid "><h3>Project Name:<span style="color:red;font-weight:bold;">*</span></h3></div>
-	<div class="col-9 col-12-xsmall"><input type="text" id="projectname" name="projectname" value="<?php echo $_POST['projectname']?>"></div>
+	<div class="col-9 col-12-xsmall"><input type="text" id="projectname" name="projectname" value="<?php echo strabo_h($_POST['projectname'])?>"></div>
 </div>
 
 <div class="row gtr-uniform gtr-50 padTop15">
 	<div class="col-3 col-12-xsmall textRight textLeftXSmall vMid "><h3>Start Date:</h3></div>
-	<div class="col-9 col-12-xsmall"><input type="text" name="startdate" value="<?php echo $_POST['startdate']?>"></div>
+	<div class="col-9 col-12-xsmall"><input type="text" name="startdate" value="<?php echo strabo_h($_POST['startdate'])?>"></div>
 </div>
 
 <div class="row gtr-uniform gtr-50 padTop15">
 	<div class="col-3 col-12-xsmall textRight textLeftXSmall vMid "><h3>End Date:</h3></div>
-	<div class="col-9 col-12-xsmall"><input type="text" name="enddate" value="<?php echo $_POST['enddate']?>"></div>
+	<div class="col-9 col-12-xsmall"><input type="text" name="enddate" value="<?php echo strabo_h($_POST['enddate'])?>"></div>
 </div>
 
 <div class="row gtr-uniform gtr-50 padTop15">
 	<div class="col-3 col-12-xsmall textRight textLeftXSmall vMid "><h3>Purpose of Study:</h3></div>
-	<div class="col-9 col-12-xsmall"><input type="text" name="purposeofstudy" value="<?php echo $_POST['purposeofstudy']?>"></div>
+	<div class="col-9 col-12-xsmall"><input type="text" name="purposeofstudy" value="<?php echo strabo_h($_POST['purposeofstudy'])?>"></div>
 </div>
 
 <div class="row gtr-uniform gtr-50 padTop15">
 	<div class="col-3 col-12-xsmall textRight textLeftXSmall vMid "><h3>Other Team Members:</h3></div>
-	<div class="col-9 col-12-xsmall"><input type="text" name="otherteammembers" value="<?php echo $_POST['otherteammembers']?>"></div>
+	<div class="col-9 col-12-xsmall"><input type="text" name="otherteammembers" value="<?php echo strabo_h($_POST['otherteammembers'])?>"></div>
 </div>
 
 <div class="row gtr-uniform gtr-50 padTop15">
 	<div class="col-3 col-12-xsmall textRight textLeftXSmall vMid "><h3>Area of Interest:</h3></div>
-	<div class="col-9 col-12-xsmall"><input type="text" name="areaofinterest" value="<?php echo $_POST['areaofinterest']?>"></div>
+	<div class="col-9 col-12-xsmall"><input type="text" name="areaofinterest" value="<?php echo strabo_h($_POST['areaofinterest'])?>"></div>
 </div>
 
 <div class="row gtr-uniform gtr-50 padTop15">
 	<div class="col-3 col-12-xsmall textRight textLeftXSmall vMid "><h3>Spot Prefix Label:</h3></div>
-	<div class="col-9 col-12-xsmall"><input type="text" name="spotprefixlabel" value="<?php echo $_POST['spotprefixlabel']?>"></div>
+	<div class="col-9 col-12-xsmall"><input type="text" name="spotprefixlabel" value="<?php echo strabo_h($_POST['spotprefixlabel'])?>"></div>
 </div>
 
 <div class="row gtr-uniform gtr-50 padTop15">
 	<div class="col-3 col-12-xsmall textRight textLeftXSmall vMid "><h3>Starting Number for Spot:</h3></div>
-	<div class="col-9 col-12-xsmall"><input type="text" name="startingnumberforspots" value="<?php echo $_POST['startingnumberforspots']?>"></div>
+	<div class="col-9 col-12-xsmall"><input type="text" name="startingnumberforspots" value="<?php echo strabo_h($_POST['startingnumberforspots'])?>"></div>
 </div>
 
 <div class="row gtr-uniform gtr-50 padTop15">
 	<div class="col-3 col-12-xsmall textRight textLeftXSmall vMid "><h3>Sample Prefix Label:</h3></div>
-	<div class="col-9 col-12-xsmall"><input type="text" name="sampleprefixlabel" value="<?php echo $_POST['sampleprefixlabel']?>"></div>
+	<div class="col-9 col-12-xsmall"><input type="text" name="sampleprefixlabel" value="<?php echo strabo_h($_POST['sampleprefixlabel'])?>"></div>
 </div>
 
 <div class="row gtr-uniform gtr-50 padTop15">
 	<div class="col-3 col-12-xsmall textRight textLeftXSmall vMid "><h3>Instruments Used:</h3></div>
-	<div class="col-9 col-12-xsmall"><input type="text" name="instrumentsused" value="<?php echo $_POST['instrumentsused']?>"></div>
+	<div class="col-9 col-12-xsmall"><input type="text" name="instrumentsused" value="<?php echo strabo_h($_POST['instrumentsused'])?>"></div>
 </div>
 
 <div class="row gtr-uniform gtr-50 padTop15">
 	<div class="col-3 col-12-xsmall textRight textLeftXSmall vMid "><h3>GPS Datum:</h3></div>
-	<div class="col-9 col-12-xsmall"><input type="text" name="gpsdatum" value="<?php echo $_POST['gpsdatum']?>"></div>
+	<div class="col-9 col-12-xsmall"><input type="text" name="gpsdatum" value="<?php echo strabo_h($_POST['gpsdatum'])?>"></div>
 </div>
 
 <div class="row gtr-uniform gtr-50 padTop15">
 	<div class="col-3 col-12-xsmall textRight textLeftXSmall vMid "><h3>Magnetic Declination:</h3></div>
-	<div class="col-9 col-12-xsmall"><input type="text" name="magneticdeclination" value="<?php echo $_POST['magneticdeclination']?>"></div>
+	<div class="col-9 col-12-xsmall"><input type="text" name="magneticdeclination" value="<?php echo strabo_h($_POST['magneticdeclination'])?>"></div>
 </div>
 
 <div class="row gtr-uniform gtr-50 padTop15">
 	<div class="col-3 col-12-xsmall textRight textLeftXSmall vMid "><h3>Notes:</h3></div>
-	<div class="col-9 col-12-xsmall"><textarea name="notes" rows="5" cols="21"><?php echo $_POST['notes']?></textarea></div>
+	<div class="col-9 col-12-xsmall"><textarea name="notes" rows="5" cols="21"><?php echo strabo_h($_POST['notes'])?></textarea></div>
 </div>
 
-<input type="hidden" name="arcid" value="<?php echo $_GET['arcid']?>">
+<input type="hidden" name="arcid" value="<?php echo strabo_h($_GET['arcid'])?>">
 
 <div style="text-align: center; margin-top:10px;">
 	<input class="primary" type="submit" value="Submit" name="submit">

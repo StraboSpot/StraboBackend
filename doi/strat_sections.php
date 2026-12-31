@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../includes/html_out.php';
 /**
  * File: strat_sections.php
  * Description: Stratigraphic section display and management
@@ -63,8 +64,8 @@ if(count($strat_spots)>0){
 		$strat_spot_id = $spot['properties']['id'];
 	?>
 			<tr>
-				<td><div align="center"><a href="strat_section?id=<?php echo $strat_spot_id?>&u=<?php echo $uuid?>" target="_blank">Download</a></div></td>
-				<td><?php echo $name?></td>
+				<td><div align="center"><a href="strat_section?id=<?php echo strabo_h($strat_spot_id)?>&u=<?php echo strabo_h($uuid)?>" target="_blank">Download</a></div></td>
+				<td><?php echo strabo_h($name)?></td>
 			</tr>
 	<?php
 	}

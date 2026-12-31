@@ -316,7 +316,7 @@ if(empty($microrows) && !empty($rgProjects)){
 
 								<!-- foreach project -->
 								<section>
-									<h3><?php echo $mr->name?></h3>
+									<h3><?php echo strabo_h($mr->name)?></h3>
 <?php if(isset($rgOf[(int)$projectid]) || isset($rgOrigins[$projectid])){ ?>
 									<div style="margin-top:-5px;margin-bottom:12px;">
 <?php if(isset($rgOf[(int)$projectid])){ ?>
@@ -327,9 +327,9 @@ if(empty($microrows) && !empty($rgProjects)){
 <?php } ?>
 									<div style="margin-top:-5px" class="myDataTable">
 										<ul class="actions MyDataUL">
-											<li><h3><?php echo $mr->sync_format === 'entity' ? 'Last Changed' : 'Upload Date'?>: <?php echo $mr->uploaddate?></li>
+											<li><h3><?php echo $mr->sync_format === 'entity' ? 'Last Changed' : 'Upload Date'?>: <?php echo strabo_h($mr->uploaddate)?></li>
 											<li>
-												<span>Public? </span><label class="switch"><input type="checkbox" name="switch_<?php echo $projectid?>" id="switch_<?php echo $projectid?>" onclick="projectMicroPub(<?php echo $projectid?>)"<?php echo $checked?>><div class="slider sliderFront"></div></label>
+												<span>Public? </span><label class="switch"><input type="checkbox" name="switch_<?php echo strabo_h($projectid)?>" id="switch_<?php echo strabo_h($projectid)?>" onclick="projectMicroPub(<?php echo (int)$projectid?>)"<?php echo $checked?>><div class="slider sliderFront"></div></label>
 											</li>
 										</ul>
 									</div>
@@ -346,7 +346,7 @@ if(empty($microrows) && !empty($rgProjects)){
 
 				<tr>
 					<td nowrap>
-						<select class="myDataSelect" id="mdl-<?php echo $projectid?>" onChange="doMicroProjectDownload(<?php echo $projectid?>, '<?php echo $projectname?>', '<?php echo $murl?>', '<?php echo $strabo_id?>');">
+						<select class="myDataSelect" id="mdl-<?php echo strabo_h($projectid)?>" onChange="doMicroProjectDownload(<?php echo (int)$projectid?>, '<?php echo strabo_js($projectname)?>', '<?php echo strabo_js($murl)?>', '<?php echo strabo_js($strabo_id)?>');">
 							<option value=""  style="display:none">Options...</option>
 							<option value="view">View</option>
 							<option value="download">Download</option>

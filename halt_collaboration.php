@@ -21,7 +21,7 @@ if($project_id == "") exit("No project id provided.");
 
 $project = $strabo->getProject($project_id);
 
-if($project->Error != "") exit($project->Error);
+if($project->Error != "") exit(strabo_h($project->Error));
 
 // In a research group one person cannot stop the project for everyone.
 require_once(__DIR__ . '/researchgroups/lib/RgField.php');

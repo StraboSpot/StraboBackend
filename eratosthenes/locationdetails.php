@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../includes/html_out.php';
 /**
  * File: locationdetails.php
  * Description: Handles locationdetails operations
@@ -33,7 +34,7 @@ if(count($outrows)>0){
 	?>
 	<div style="padding:5px;">
 		<div class="locationheading">
-			Details for <?php echo $id?>:
+			Details for <?php echo strabo_h($id)?>:
 		</div>
 		<table class="locationdetails">
 			<tr>
@@ -104,7 +105,7 @@ if(count($outrows)>0){
 }else{
 	?>
 	<div style="padding:20px;">
-		Sorry, no data has been uploaded for <?php echo $id?> yet.
+		Sorry, no data has been uploaded for <?php echo strabo_h($id)?> yet.
 	</div>
 	<?php
 }

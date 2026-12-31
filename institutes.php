@@ -83,9 +83,9 @@ include 'includes/header.php';
 			foreach($instituterows as $row){
 			?>
 			<tr>
-				<td style="width:60px;" nowrap><a href="edit_institute?p=<?php echo $row->pkey?>">edit</a>&nbsp;&nbsp;&nbsp;<a href="delete_institute?p=<?php echo $row->pkey?>" onclick="return confirm('Are you sure you want to delete this institute?')">delete</a></td>
-				<td nowrap><?php echo $row->institute_name?></td>
-				<td nowrap><?php echo $row->institute_type?></td>
+				<td style="width:60px;" nowrap><a href="edit_institute?p=<?php echo strabo_h($row->pkey)?>">edit</a>&nbsp;&nbsp;&nbsp;<a href="delete_institute?p=<?php echo strabo_h($row->pkey)?>" onclick="return confirm('Are you sure you want to delete this institute?')">delete</a></td>
+				<td nowrap><?php echo strabo_h($row->institute_name)?></td>
+				<td nowrap><?php echo strabo_h($row->institute_type)?></td>
 			</tr>
 			<?php
 			}

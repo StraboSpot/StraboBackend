@@ -66,7 +66,8 @@ $json = json_decode($json);
 // which differs from the session viewer for a public project.
 require_once __DIR__ . '/microdb/lib/sample_overlay.php';
 micro_sample_overlay_apply($json, $db, (int)$row->userpkey);
-$json->pkey = $id;
+$json = strabo_h_deep($json);   // this page only shows it
+$json->pkey = (int)$id;
 $ml = new MicroLanding($json);
 
 ?>

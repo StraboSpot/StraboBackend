@@ -234,15 +234,15 @@ include 'includes/header.php';
 		<h2>Facility Information</h2>
 	</div>
 
-	<input type="hidden" id="institute_pkey" value="<?php echo $j->institute_pkey?>">
+	<input type="hidden" id="institute_pkey" value="<?php echo strabo_h($j->institute_pkey)?>">
 
 	<div class="rowdiv">
-		Lab Name: <input type="text" id="lab_name" name="lab_name" value="<?php echo $j->lab_name?>"> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-		Facility ID: <input type="text" id="facility_id" name="facility_id" value="<?php echo $j->facility_id?>">
+		Lab Name: <input type="text" id="lab_name" name="lab_name" value="<?php echo strabo_h($j->lab_name)?>"> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+		Facility ID: <input type="text" id="facility_id" name="facility_id" value="<?php echo strabo_h($j->facility_id)?>">
 	</div>
 
 	<div class="rowdiv">
-		Website: <input type="text" id="website" name="website" placeholder="https://ku.edu" value="<?php echo $j->website?>">
+		Website: <input type="text" id="website" name="website" placeholder="https://ku.edu" value="<?php echo strabo_h($j->website)?>">
 	</div>
 
 	<div class="rowdiv rowheader">Address</div>
@@ -567,7 +567,7 @@ include 'includes/header.php';
 			}elseif($j->country!=""){
 				//text box
 				?>
-				State/Province: <input type="text" id="state" name="state" value="<?php echo $j->state?>">
+				State/Province: <input type="text" id="state" name="state" value="<?php echo strabo_h($j->state)?>">
 				<?php
 			}
 			?>
@@ -575,28 +575,28 @@ include 'includes/header.php';
 	</div>
 
 	<div class="rowdiv">
-		Address Line 1: <input type="text" id="address1" name="address1" size="60" value="<?php echo $j->address1?>">
+		Address Line 1: <input type="text" id="address1" name="address1" size="60" value="<?php echo strabo_h($j->address1)?>">
 	</div>
 
 	<div class="rowdiv">
-		Address Line 2: <input type="text" id="address2" name="address2" size="60" value="<?php echo $j->address2?>">
+		Address Line 2: <input type="text" id="address2" name="address2" size="60" value="<?php echo strabo_h($j->address2)?>">
 	</div>
 
 	<div class="rowdiv">
-		City: <input type="text" id="city" name="city" value="<?php echo $j->city?>"> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-		Postal Code: <input type="text" id="zip" name="zip" value="<?php echo $j->zip?>">
+		City: <input type="text" id="city" name="city" value="<?php echo strabo_h($j->city)?>"> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+		Postal Code: <input type="text" id="zip" name="zip" value="<?php echo strabo_h($j->zip)?>">
 	</div>
 
 	<div class="rowdiv rowheader">Facility Contact</div>
 
 	<div class="rowdiv">
-		First Name: <input type="text" id="contact_first_name" name="contact_first_name" value="<?php echo $j->contact_first_name?>"> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-		Last Name: <input type="text" id="contact_last_name" name="contact_last_name" value="<?php echo $j->contact_last_name?>">
+		First Name: <input type="text" id="contact_first_name" name="contact_first_name" value="<?php echo strabo_h($j->contact_first_name)?>"> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+		Last Name: <input type="text" id="contact_last_name" name="contact_last_name" value="<?php echo strabo_h($j->contact_last_name)?>">
 	</div>
 
 	<div class="rowdiv">
-		Title: <input type="text" id="contact_title" name="contact_title" value="<?php echo $j->contact_title?>"> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-		Email: <input type="text" id="contact_email" name="contact_email" value="<?php echo $j->contact_email?>">
+		Title: <input type="text" id="contact_title" name="contact_title" value="<?php echo strabo_h($j->contact_title)?>"> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+		Email: <input type="text" id="contact_email" name="contact_email" value="<?php echo strabo_h($j->contact_email)?>">
 	</div>
 
 	<div class="rowdiv">
@@ -709,7 +709,7 @@ include 'includes/header.php';
 
 	<div class="rowdiv">
 		Apparatus Name: <span class="redred">*</span>
-		<input type="text" id="apparatus_name" value="<?php echo $j->apparatus_name?>">
+		<input type="text" id="apparatus_name" value="<?php echo strabo_h($j->apparatus_name)?>">
 	</div>
 
 	<?php
@@ -735,14 +735,14 @@ include 'includes/header.php';
 	<div style="float:left;padding-right:20px;font-size:1.3em;padding-top:60px;padding-left:170px;display:<?php echo $dropzone_rig_photo_display?>;" id="rigDZPhotoLabel">Upload Rig Photo:</div><div style="float:left;display:<?php echo $dropzone_rig_photo_display?>;" class="dropzone" id="rigPhoto"></div>
 	<div style="float:left;padding-right:20px;font-size:1.3em;padding-top:60px;padding-left:170px;display:<?php echo $static_rig_photo_display?>;" id="rigStaticPhotoLabel">Rig Photo:</div>
 	<div style="float:left;display:<?php echo $static_rig_photo_display?>;" id="rigStaticPhoto">
-		<div><a href="/apparatus_photo_<?php echo $apparatus_pkey?>_large.jpg" data-featherlight="image"><img src="/apparatus_photo_<?php echo $apparatus_pkey?>_small.jpg"></a></div>
+		<div><a href="/apparatus_photo_<?php echo strabo_h($apparatus_pkey)?>_large.jpg" data-featherlight="image"><img src="/apparatus_photo_<?php echo strabo_h($apparatus_pkey)?>_small.jpg"></a></div>
 		<div><a href="javascript:deletePhoto();">DELETE</a></div>
 	</div>
 
 	<div style="float:left;padding-right:20px;font-size:1.3em;padding-top:60px;padding-left:20px;display:<?php echo $dropzone_rig_schematic_display?>;" id="rigDZSchematicLabel">Upload Rig Schematic:</div><div style="float:left;display:<?php echo $dropzone_rig_schematic_display?>;" class="dropzone" id="rigSchematic"></div>
 	<div style="float:left;padding-right:20px;font-size:1.3em;padding-top:60px;padding-left:20px;display:<?php echo $static_rig_schematic_display?>;" id="rigStaticSchematicLabel">Rig Schematic:</div>
 	<div style="float:left;display:<?php echo $static_rig_schematic_display?>;vertical-align:middle;padding-top:50px;" id="rigStaticSchematic">
-		<div><a href="/apparatus_schematic_<?php echo $apparatus_pkey?>">Download<?php echo $schematic_filenameddd?></a></div>
+		<div><a href="/apparatus_schematic_<?php echo strabo_h($apparatus_pkey)?>">Download<?php echo strabo_h($schematic_filenameddd)?></a></div>
 		<div><a href="javascript:deleteSchematic();">DELETE</a></div>
 	</div>
 
@@ -842,11 +842,11 @@ include 'includes/header.php';
 					$cmothershow = "none";
 				}
 				?>
-				<input type="text" id="cp_confiningmediumother" value="<?php echo $j->confining_pressure->confiningmediumother?>" placeholder="Enter other type..." style="display:<?php echo $cmothershow?>;">
+				<input type="text" id="cp_confiningmediumother" value="<?php echo strabo_h($j->confining_pressure->confiningmediumother)?>" placeholder="Enter other type..." style="display:<?php echo $cmothershow?>;">
 			</div>
 			<div class="rowdivv">
 				Min Confining Pressure:
-				<input type="text" value="<?php echo $j->confining_pressure->minconfiningpressure?>" class="only-numeric" id="cp_minconfiningpressure">
+				<input type="text" value="<?php echo strabo_h($j->confining_pressure->minconfiningpressure)?>" class="only-numeric" id="cp_minconfiningpressure">
 				<?php
 				$thisselected = "MPa";
 				if($j->confining_pressure->minconfiningpressureunit == "kPa") $thisselected = "kPa";
@@ -860,7 +860,7 @@ include 'includes/header.php';
 				</select>
 				&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 				Max Confining Pressure:
-				<input type="text" value="<?php echo $j->confining_pressure->maxconfiningpressure?>" class="only-numeric" id="cp_maxconfiningpressure">
+				<input type="text" value="<?php echo strabo_h($j->confining_pressure->maxconfiningpressure)?>" class="only-numeric" id="cp_maxconfiningpressure">
 				<?php
 				$thisselected = "MPa";
 				if($j->confining_pressure->maxconfiningpressureunit == "kPa") $thisselected = "kPa";
@@ -920,7 +920,7 @@ include 'includes/header.php';
 							$otherstyle="";
 						}
 						?>
-						<input type="text" id="cp_sensorothertype_<?php echo $cp_sensor_num?>" value="<?php echo $thissensor->sensorothertype?>" <?php echo $otherstyle?> placeholder="Other Sensor Type...">
+						<input type="text" id="cp_sensorothertype_<?php echo $cp_sensor_num?>" value="<?php echo strabo_h($thissensor->sensorothertype)?>" <?php echo $otherstyle?> placeholder="Other Sensor Type...">
 					</div>
 					<div class="rowdivv">
 						Sensor Location:
@@ -930,11 +930,11 @@ include 'includes/header.php';
 							<option value="External"<?php if($thissensor->sensorlocation=="External"){echo " selected";}?>>External</option>
 						</select>
 						&nbsp;&nbsp;&nbsp;
-						Calibration: <input type="text" id="cp_sensorcalibration_<?php echo $cp_sensor_num?>" value="<?php echo $thissensor->sensorcalibration?>">
+						Calibration: <input type="text" id="cp_sensorcalibration_<?php echo $cp_sensor_num?>" value="<?php echo strabo_h($thissensor->sensorcalibration)?>">
 					</div>
 					<div class="rowdivv">
 						Sensor Notes:
-						<textarea id="cp_sensornotes_<?php echo $cp_sensor_num?>" style="width:400px;"><?php echo $thissensor->sensornotes?></textarea>
+						<textarea id="cp_sensornotes_<?php echo $cp_sensor_num?>" style="width:400px;"><?php echo strabo_h($thissensor->sensornotes)?></textarea>
 					</div>
 				</div>
 				<div style="float:left;padding-right:10px;font-size:1em;padding-top:60px;padding-left:17px;">Calibration File:</div>
@@ -951,7 +951,7 @@ include 'includes/header.php';
 
 				<div style="float:left;display:<?php echo $dzshow?>;" class="dropzone" id="cp_sensorfile_<?php echo $cp_sensor_num?>"></div>
 				<div style="text-align:center;float:left;vertical-align:middle;padding-top:50px;display:<?php echo $imgshow?>;" id="cp_sensorlink_<?php echo $cp_sensor_num?>">
-					<a href="/sensor_calibration_file/cpsensor/<?php echo $apparatus_pkey?>/<?php echo $cp_sensor_num?>">Download</a><br>
+					<a href="/sensor_calibration_file/cpsensor/<?php echo strabo_h($apparatus_pkey)?>/<?php echo $cp_sensor_num?>">Download</a><br>
 					<a href="javascript:deleteCalibration('cp', <?php echo $cp_sensor_num?>);">Delete</a>
 				</div>
 
@@ -982,7 +982,7 @@ include 'includes/header.php';
 
 			<div class="rowdivv">
 				Min Temperature:
-				<input type="text" class="only-numeric" id="temp_mintemperature" value="<?php echo $j->temp->mintemperature?>">
+				<input type="text" class="only-numeric" id="temp_mintemperature" value="<?php echo strabo_h($j->temp->mintemperature)?>">
 				<select id="temp_mintemperature_unit">
 					<option value="°C"<?php if($j->temp->mintemperatureunit=="°C"){echo " selected";}?>>°C</option>
 					<option value="K"<?php if($j->temp->mintemperatureunit=="K"){echo " selected";}?>>K</option>
@@ -990,7 +990,7 @@ include 'includes/header.php';
 				</select>
 				&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 				Max Temperature:
-				<input type="text" class="only-numeric" id="temp_maxtemperature" value="<?php echo $j->temp->maxtemperature?>">
+				<input type="text" class="only-numeric" id="temp_maxtemperature" value="<?php echo strabo_h($j->temp->maxtemperature)?>">
 				<select id="temp_maxtemperature_unit">
 					<option value="°C"<?php if($j->temp->maxtemperatureunit=="°C"){echo " selected";}?>>°C</option>
 					<option value="K"<?php if($j->temp->maxtemperatureunit=="K"){echo " selected";}?>>K</option>
@@ -1150,7 +1150,7 @@ include 'includes/header.php';
 						?>
 
 						<span id="temp_othersensortypespan_<?php echo $sensor_num?>" style="padding-left:20px;display:<?php echo $display?>;">
-							<input type="text" id="temp_othersensortype_<?php echo $sensor_num?>" placeholder="Other Sensor Type..." value="<?php echo $thissensor->othersensortype?>">
+							<input type="text" id="temp_othersensortype_<?php echo $sensor_num?>" placeholder="Other Sensor Type..." value="<?php echo strabo_h($thissensor->othersensortype)?>">
 						</span>
 					</div>
 					<div class="rowdivv">
@@ -1161,11 +1161,11 @@ include 'includes/header.php';
 							<option value="External"<?php if($thissensor->sensorlocation=="External"){echo " selected";}?>>External</option>
 						</select>
 						&nbsp;&nbsp;&nbsp;
-						Calibration: <input type="text" id="temp_sensorcalibration_<?php echo $sensor_num?>" value="<?php echo $thissensor->sensorcalibration?>">
+						Calibration: <input type="text" id="temp_sensorcalibration_<?php echo $sensor_num?>" value="<?php echo strabo_h($thissensor->sensorcalibration)?>">
 					</div>
 					<div class="rowdivv">
 						Sensor Notes:
-						<textarea id="temp_sensornotes_<?php echo $sensor_num?>" style="width:400px;"><?php echo $thissensor->sensornotes?></textarea>
+						<textarea id="temp_sensornotes_<?php echo $sensor_num?>" style="width:400px;"><?php echo strabo_h($thissensor->sensornotes)?></textarea>
 					</div>
 				</div>
 				<div style="float:left;padding-right:10px;font-size:1em;padding-top:60px;padding-left:17px;">Calibration File:</div>
@@ -1182,7 +1182,7 @@ include 'includes/header.php';
 
 				<div style="float:left;display:<?php echo $dzshow?>;" class="dropzone" id="temp_sensorfile_<?php echo $sensor_num?>"></div>
 				<div style="text-align:center;float:left;vertical-align:middle;padding-top:50px;display:<?php echo $imgshow?>;" id="temp_sensorlink_<?php echo $sensor_num?>">
-					<a href="/sensor_calibration_file/tempsensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>">Download</a><br>
+					<a href="/sensor_calibration_file/tempsensor/<?php echo strabo_h($apparatus_pkey)?>/<?php echo $sensor_num?>">Download</a><br>
 					<a href="javascript:deleteCalibration('temp', <?php echo $sensor_num?>);">Delete</a>
 				</div>
 
@@ -1248,7 +1248,7 @@ include 'includes/header.php';
 				<div class="rowheader">Axial</div>
 				<div class="rowdivv">
 					Min Displacement:
-					<input type="text" class="only-numeric" id="dispax_mindisplacement" value="<?php echo $j->displacement->axial->mindisplacement?>">
+					<input type="text" class="only-numeric" id="dispax_mindisplacement" value="<?php echo strabo_h($j->displacement->axial->mindisplacement)?>">
 					<select id="dispax_mindisplacement_unit">
 						<option value="µm"<?php if($j->displacement->axial->mindisplacementunit == "µm"){echo " selected";}?>>µm</option>
 						<option value="mm"<?php if($j->displacement->axial->mindisplacementunit == "mm"){echo " selected";}?>>mm</option>
@@ -1257,7 +1257,7 @@ include 'includes/header.php';
 					</select>
 					&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 					Max Displacement:
-					<input type="text" class="only-numeric" id="dispax_maxdisplacement" value="<?php echo $j->displacement->axial->maxdisplacement?>">
+					<input type="text" class="only-numeric" id="dispax_maxdisplacement" value="<?php echo strabo_h($j->displacement->axial->maxdisplacement)?>">
 					<select id="dispax_maxdisplacement_unit">
 						<option value="µm"<?php if($j->displacement->axial->maxdisplacementunit == "µm"){echo " selected";}?>>µm</option>
 						<option value="mm"<?php if($j->displacement->axial->maxdisplacementunit == "mm"){echo " selected";}?>>mm</option>
@@ -1267,7 +1267,7 @@ include 'includes/header.php';
 				</div>
 				<div class="rowdivv">
 					Min Displacement Rate:
-					<input type="text" class="only-numeric" id="dispax_mindisplacementrate" value="<?php echo $j->displacement->axial->mindisplacementrate?>">
+					<input type="text" class="only-numeric" id="dispax_mindisplacementrate" value="<?php echo strabo_h($j->displacement->axial->mindisplacementrate)?>">
 					<select id="dispax_mindisplacementrate_unit">
 						<option value="µm/s"<?php if($j->displacement->axial->mindisplacementrateunit == "µm/s"){echo " selected";}?>>µm/s</option>
 						<option value="mm/s"<?php if($j->displacement->axial->mindisplacementrateunit == "mm/s"){echo " selected";}?>>mm/s</option>
@@ -1276,7 +1276,7 @@ include 'includes/header.php';
 					</select>
 					&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 					Max Displacement Rate:
-					<input type="text" class="only-numeric" id="dispax_maxdisplacementrate" value="<?php echo $j->displacement->axial->maxdisplacementrate?>">
+					<input type="text" class="only-numeric" id="dispax_maxdisplacementrate" value="<?php echo strabo_h($j->displacement->axial->maxdisplacementrate)?>">
 					<select id="dispax_maxdisplacementrate_unit">
 						<option value="µm/s"<?php if($j->displacement->axial->maxdisplacementrateunit == "µm/s"){echo " selected";}?>>µm/s</option>
 						<option value="mm/s"<?php if($j->displacement->axial->maxdisplacementrateunit == "mm/s"){echo " selected";}?>>mm/s</option>
@@ -1335,7 +1335,7 @@ include 'includes/header.php';
 								}
 							?>
 							<span id="dispax_othersensortypespan_<?php echo $sensor_num?>" style="padding-left:20px;display:<?php echo $display?>;">
-								<input type="text" id="dispax_othersensortype_<?php echo $sensor_num?>" placeholder="Other Sensor Type..." value="<?php echo $thissensor->othersensortype?>">
+								<input type="text" id="dispax_othersensortype_<?php echo $sensor_num?>" placeholder="Other Sensor Type..." value="<?php echo strabo_h($thissensor->othersensortype)?>">
 							</span>
 						</div>
 						<div class="rowdivv">
@@ -1346,11 +1346,11 @@ include 'includes/header.php';
 								<option value="External"<?php if($thissensor->sensorlocation=="External"){echo " selected";}?>>External</option>
 							</select>
 							&nbsp;&nbsp;&nbsp;
-							Calibration: <input type="text" id="dispax_sensorcalibration_<?php echo $sensor_num?>" value="<?php echo $thissensor->sensorcalibration?>">
+							Calibration: <input type="text" id="dispax_sensorcalibration_<?php echo $sensor_num?>" value="<?php echo strabo_h($thissensor->sensorcalibration)?>">
 						</div>
 						<div class="rowdivv">
 							Sensor Notes:
-							<textarea id="dispax_sensornotes_<?php echo $sensor_num?>" style="width:400px;"><?php echo $thissensor->sensornotes?></textarea>
+							<textarea id="dispax_sensornotes_<?php echo $sensor_num?>" style="width:400px;"><?php echo strabo_h($thissensor->sensornotes)?></textarea>
 						</div>
 					</div>
 
@@ -1368,7 +1368,7 @@ include 'includes/header.php';
 
 					<div style="float:left;display:<?php echo $dzshow?>;" class="dropzone" id="dispax_sensorfile_<?php echo $sensor_num?>"></div>
 					<div style="text-align:center;float:left;vertical-align:middle;padding-top:50px;display:<?php echo $imgshow?>;" id="dispax_sensorlink_<?php echo $sensor_num?>">
-						<a href="/sensor_calibration_file/dispaxsensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>">Download</a><br>
+						<a href="/sensor_calibration_file/dispaxsensor/<?php echo strabo_h($apparatus_pkey)?>/<?php echo $sensor_num?>">Download</a><br>
 						<a href="javascript:deleteCalibration('dispax', <?php echo $sensor_num?>);">Delete</a>
 					</div>
 
@@ -1397,7 +1397,7 @@ include 'includes/header.php';
 				</div>
 				<div class="rowdivv">
 					Min Sample Diameter:
-					<input type="text" class="only-numeric" id="disprot_minsamplediameter" value="<?php echo $j->displacement->rotary->minsamplediameter?>">
+					<input type="text" class="only-numeric" id="disprot_minsamplediameter" value="<?php echo strabo_h($j->displacement->rotary->minsamplediameter)?>">
 					<select id="disprot_minsamplediameter_unit">
 						<option value="mm"<?php if($j->displacement->rotary->minsamplediameterunit=="mm"){echo " selected";}?>>mm</option>
 						<option value="cm"<?php if($j->displacement->rotary->minsamplediameterunit=="cm" || $j->displacement->rotary->minsamplediameterunit==""){echo " selected";}?>>cm</option>
@@ -1406,7 +1406,7 @@ include 'includes/header.php';
 					</select>
 					&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 					Max Sample Diameter:
-					<input type="text" class="only-numeric" id="disprot_maxsamplediameter" value="<?php echo $j->displacement->rotary->maxsamplediameter?>">
+					<input type="text" class="only-numeric" id="disprot_maxsamplediameter" value="<?php echo strabo_h($j->displacement->rotary->maxsamplediameter)?>">
 					<select id="disprot_maxsamplediameter_unit">
 						<option value="mm"<?php if($j->displacement->rotary->maxsamplediameterunit=="mm"){echo " selected";}?>>mm</option>
 						<option value="cm"<?php if($j->displacement->rotary->maxsamplediameterunit=="cm" || $j->displacement->rotary->maxsamplediameterunit==""){echo " selected";}?>>cm</option>
@@ -1416,7 +1416,7 @@ include 'includes/header.php';
 				</div>
 				<div class="rowdivv">
 					Min Sample Thickness:
-					<input type="text" class="only-numeric" id="disprot_minsamplethickness" value="<?php echo $j->displacement->rotary->minsamplethickness?>">
+					<input type="text" class="only-numeric" id="disprot_minsamplethickness" value="<?php echo strabo_h($j->displacement->rotary->minsamplethickness)?>">
 					<select id="disprot_minsamplethickness_unit">
 						<option value="mm"<?php if($j->displacement->rotary->minsamplethicknessunit=="mm"){echo " selected";}?>>mm</option>
 						<option value="cm"<?php if($j->displacement->rotary->minsamplethicknessunit=="cm" || $j->displacement->rotary->minsamplethicknessunit==""){echo " selected";}?>>cm</option>
@@ -1425,7 +1425,7 @@ include 'includes/header.php';
 					</select>
 					&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 					Max Sample Thickness:
-					<input type="text" class="only-numeric" id="disprot_maxsamplethickness" value="<?php echo $j->displacement->rotary->maxsamplethickness?>">
+					<input type="text" class="only-numeric" id="disprot_maxsamplethickness" value="<?php echo strabo_h($j->displacement->rotary->maxsamplethickness)?>">
 					<select id="disprot_maxsamplethickness_unit">
 						<option value="mm"<?php if($j->displacement->rotary->maxsamplethicknessunit=="mm"){echo " selected";}?>>mm</option>
 						<option value="cm"<?php if($j->displacement->rotary->maxsamplethicknessunit=="cm" || $j->displacement->rotary->maxsamplethicknessunit==""){echo " selected";}?>>cm</option>
@@ -1435,7 +1435,7 @@ include 'includes/header.php';
 				</div>
 				<div class="rowdivv">
 					Min Displacement:
-					<input type="text" class="only-numeric" id="disprot_mindisplacement" value="<?php echo $j->displacement->rotary->mindisplacement?>">
+					<input type="text" class="only-numeric" id="disprot_mindisplacement" value="<?php echo strabo_h($j->displacement->rotary->mindisplacement)?>">
 					<select id="disprot_mindisplacement_unit">
 						<option value="µm"<?php if($j->displacement->rotary->mindisplacementunit=="µm"){echo " selected";}?>>µm</option>
 						<option value="mm"<?php if($j->displacement->rotary->mindisplacementunit=="mm"){echo " selected";}?>>mm</option>
@@ -1444,7 +1444,7 @@ include 'includes/header.php';
 					</select>
 					&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 					Max Displacement:
-					<input type="text" class="only-numeric" id="disprot_maxdisplacement" value="<?php echo $j->displacement->rotary->maxdisplacement?>">
+					<input type="text" class="only-numeric" id="disprot_maxdisplacement" value="<?php echo strabo_h($j->displacement->rotary->maxdisplacement)?>">
 					<select id="disprot_maxdisplacement_unit">
 						<option value="µm"<?php if($j->displacement->rotary->maxdisplacementunit=="µm"){echo " selected";}?>>µm</option>
 						<option value="mm"<?php if($j->displacement->rotary->maxdisplacementunit=="mm"){echo " selected";}?>>mm</option>
@@ -1456,7 +1456,7 @@ include 'includes/header.php';
 				</div>
 				<div class="rowdivv">
 					Min Rotation Rate:
-					<input type="text" class="only-numeric" id="disprot_minrotationrate" value="<?php echo $j->displacement->rotary->minrotationrate?>">
+					<input type="text" class="only-numeric" id="disprot_minrotationrate" value="<?php echo strabo_h($j->displacement->rotary->minrotationrate)?>">
 					<select id="disprot_minrotation_unit">
 						<option value="revolutions/min"<?php if($j->displacement->rotary->minrotationunit=="revolutions/min"){echo " selected";}?>>revolutions/min</option>
 						<option value="revolutions/s"<?php if($j->displacement->rotary->minrotationunit=="revolutions/s" || $j->displacement->rotary->minrotationunit==""){echo " selected";}?>>revolutions/s</option>
@@ -1464,7 +1464,7 @@ include 'includes/header.php';
 					</select>
 					&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 					Max Rotation Rate:
-					<input type="text" class="only-numeric" id="disprot_maxrotationrate" value="<?php echo $j->displacement->rotary->maxrotationrate?>">
+					<input type="text" class="only-numeric" id="disprot_maxrotationrate" value="<?php echo strabo_h($j->displacement->rotary->maxrotationrate)?>">
 					<select id="disprot_maxrotation_unit">
 						<option value="revolutions/min"<?php if($j->displacement->rotary->maxrotationunit=="revolutions/min"){echo " selected";}?>>revolutions/min</option>
 						<option value="revolutions/s"<?php if($j->displacement->rotary->maxrotationunit=="revolutions/s" || $j->displacement->rotary->maxrotationunit==""){echo " selected";}?>>revolutions/s</option>
@@ -1526,7 +1526,7 @@ include 'includes/header.php';
 								}
 							?>
 							<span id="disprot_othersensortypespan_<?php echo $sensor_num?>" style="padding-left:20px;display:<?php echo $display?>;">
-								<input type="text" id="disprot_othersensortype_<?php echo $sensor_num?>" placeholder="Other Sensor Type..." value="<?php echo $thissensor->othersensortype?>">
+								<input type="text" id="disprot_othersensortype_<?php echo $sensor_num?>" placeholder="Other Sensor Type..." value="<?php echo strabo_h($thissensor->othersensortype)?>">
 							</span>
 						</div>
 						<div class="rowdivv">
@@ -1537,11 +1537,11 @@ include 'includes/header.php';
 								<option value="External"<?php if($thissensor->sensorlocation=="External"){echo " selected";}?>>External</option>
 							</select>
 							&nbsp;&nbsp;&nbsp;
-							Calibration: <input type="text" id="disprot_sensorcalibration_<?php echo $sensor_num?>" value="<?php echo $thissensor->sensorcalibration?>">
+							Calibration: <input type="text" id="disprot_sensorcalibration_<?php echo $sensor_num?>" value="<?php echo strabo_h($thissensor->sensorcalibration)?>">
 						</div>
 						<div class="rowdivv">
 							Sensor Notes:
-							<textarea id="disprot_sensornotes_<?php echo $sensor_num?>" style="width:400px;"><?php echo $thissensor->sensornotes?></textarea>
+							<textarea id="disprot_sensornotes_<?php echo $sensor_num?>" style="width:400px;"><?php echo strabo_h($thissensor->sensornotes)?></textarea>
 						</div>
 					</div>
 
@@ -1559,7 +1559,7 @@ include 'includes/header.php';
 
 					<div style="float:left;display:<?php echo $dzshow?>;" class="dropzone" id="disprot_sensorfile_<?php echo $sensor_num?>"></div>
 					<div style="text-align:center;float:left;vertical-align:middle;padding-top:50px;display:<?php echo $imgshow?>;" id="disprot_sensorlink_<?php echo $sensor_num?>">
-						<a href="/sensor_calibration_file/disprotsensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>">Download</a><br>
+						<a href="/sensor_calibration_file/disprotsensor/<?php echo strabo_h($apparatus_pkey)?>/<?php echo $sensor_num?>">Download</a><br>
 						<a href="javascript:deleteCalibration('disprot', <?php echo $sensor_num?>);">Delete</a>
 					</div>
 
@@ -1629,7 +1629,7 @@ include 'includes/header.php';
 								}
 							?>
 							<span id="dispvol_othersensortypespan_<?php echo $sensor_num?>" style="padding-left:20px;display:<?php echo $display?>;">
-								<input type="text" id="dispvol_othersensortype_<?php echo $sensor_num?>" placeholder="Other Sensor Type..." value="<?php echo $thissensor->othersensortype?>">
+								<input type="text" id="dispvol_othersensortype_<?php echo $sensor_num?>" placeholder="Other Sensor Type..." value="<?php echo strabo_h($thissensor->othersensortype)?>">
 							</span>
 						</div>
 						<div class="rowdivv">
@@ -1640,11 +1640,11 @@ include 'includes/header.php';
 								<option value="External"<?php if($thissensor->sensorlocation=="External"){echo " selected";}?>>External</option>
 							</select>
 							&nbsp;&nbsp;&nbsp;
-							Calibration: <input type="text" id="dispvol_sensorcalibration_<?php echo $sensor_num?>" value="<?php echo $thissensor->sensorcalibration?>">
+							Calibration: <input type="text" id="dispvol_sensorcalibration_<?php echo $sensor_num?>" value="<?php echo strabo_h($thissensor->sensorcalibration)?>">
 						</div>
 						<div class="rowdivv">
 							Sensor Notes:
-							<textarea id="dispvol_sensornotes_<?php echo $sensor_num?>" style="width:400px;"><?php echo $thissensor->sensornotes?></textarea>
+							<textarea id="dispvol_sensornotes_<?php echo $sensor_num?>" style="width:400px;"><?php echo strabo_h($thissensor->sensornotes)?></textarea>
 						</div>
 					</div>
 					<div style="float:left;padding-right:10px;font-size:1em;padding-top:60px;padding-left:17px;">Calibration File:</div>
@@ -1661,7 +1661,7 @@ include 'includes/header.php';
 
 					<div style="float:left;display:<?php echo $dzshow?>;" class="dropzone" id="dispvol_sensorfile_<?php echo $sensor_num?>"></div>
 					<div style="text-align:center;float:left;vertical-align:middle;padding-top:50px;display:<?php echo $imgshow?>;" id="dispvol_sensorlink_<?php echo $sensor_num?>">
-						<a href="/sensor_calibration_file/dispvolsensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>">Download</a><br>
+						<a href="/sensor_calibration_file/dispvolsensor/<?php echo strabo_h($apparatus_pkey)?>/<?php echo $sensor_num?>">Download</a><br>
 						<a href="javascript:deleteCalibration('dispvol', <?php echo $sensor_num?>);">Delete</a>
 					</div>
 
@@ -1734,7 +1734,7 @@ include 'includes/header.php';
 								}
 							?>
 							<span id="dispshear_othersensortypespan_<?php echo $sensor_num?>" style="padding-left:20px;display:<?php echo $display?>;">
-								<input type="text" id="dispshear_othersensortype_<?php echo $sensor_num?>" placeholder="Other Sensor Type..." value="<?php echo $thissensor->othersensortype?>">
+								<input type="text" id="dispshear_othersensortype_<?php echo $sensor_num?>" placeholder="Other Sensor Type..." value="<?php echo strabo_h($thissensor->othersensortype)?>">
 							</span>
 						</div>
 						<div class="rowdivv">
@@ -1745,11 +1745,11 @@ include 'includes/header.php';
 								<option value="External"<?php if($thissensor->sensorlocation=="External"){echo " selected";}?>>External</option>
 							</select>
 							&nbsp;&nbsp;&nbsp;
-							Calibration: <input type="text" id="dispshear_sensorcalibration_<?php echo $sensor_num?>" value="<?php echo $thissensor->sensorcalibration?>">
+							Calibration: <input type="text" id="dispshear_sensorcalibration_<?php echo $sensor_num?>" value="<?php echo strabo_h($thissensor->sensorcalibration)?>">
 						</div>
 						<div class="rowdivv">
 							Sensor Notes:
-							<textarea id="dispshear_sensornotes_<?php echo $sensor_num?>" style="width:400px;"><?php echo $thissensor->sensornotes?></textarea>
+							<textarea id="dispshear_sensornotes_<?php echo $sensor_num?>" style="width:400px;"><?php echo strabo_h($thissensor->sensornotes)?></textarea>
 						</div>
 					</div>
 					<div style="float:left;padding-right:10px;font-size:1em;padding-top:60px;padding-left:17px;">Calibration File:</div>
@@ -1766,7 +1766,7 @@ include 'includes/header.php';
 
 					<div style="float:left;display:<?php echo $dzshow?>;" class="dropzone" id="dispshear_sensorfile_<?php echo $sensor_num?>"></div>
 					<div style="text-align:center;float:left;vertical-align:middle;padding-top:50px;display:<?php echo $imgshow?>;" id="dispshear_sensorlink_<?php echo $sensor_num?>">
-						<a href="/sensor_calibration_file/dispshearsensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>">Download</a><br>
+						<a href="/sensor_calibration_file/dispshearsensor/<?php echo strabo_h($apparatus_pkey)?>/<?php echo $sensor_num?>">Download</a><br>
 						<a href="javascript:deleteCalibration('dispshear', <?php echo $sensor_num?>);">Delete</a>
 					</div>
 
@@ -1795,7 +1795,7 @@ include 'includes/header.php';
 
 			<div class="rowdivv">
 				Max Force:
-				<input type="text" class="only-numeric" id="force_maxforce" value="<?php echo $j->force->maxforce?>">
+				<input type="text" class="only-numeric" id="force_maxforce" value="<?php echo strabo_h($j->force->maxforce)?>">
 				<select id="force_maxforce_unit">
 					<option value="N"<?php if($j->force->maxforceunit=="N"){echo " selected";}?>>N</option>
 					<option value="kN"<?php if($j->force->maxforceunit=="kN"){echo " selected";}?>>kN</option>
@@ -1849,7 +1849,7 @@ include 'includes/header.php';
 							}
 						?>
 						<span id="force_othersensortypespan_<?php echo $sensor_num?>" style="padding-left:20px;display:<?php echo $display?>;">
-							<input type="text" id="force_othersensortype_<?php echo $sensor_num?>" placeholder="Other Sensor Type..." value="<?php echo $thissensor->othersensortype?>">
+							<input type="text" id="force_othersensortype_<?php echo $sensor_num?>" placeholder="Other Sensor Type..." value="<?php echo strabo_h($thissensor->othersensortype)?>">
 						</span>
 					</div>
 					<div class="rowdivv">
@@ -1860,11 +1860,11 @@ include 'includes/header.php';
 							<option value="External"<?php if($thissensor->sensorlocation=="External"){echo " selected";}?>>External</option>
 						</select>
 						&nbsp;&nbsp;&nbsp;
-						Calibration: <input type="text" id="force_sensorcalibration_<?php echo $sensor_num?>" value="<?php echo $thissensor->sensorcalibration?>">
+						Calibration: <input type="text" id="force_sensorcalibration_<?php echo $sensor_num?>" value="<?php echo strabo_h($thissensor->sensorcalibration)?>">
 					</div>
 					<div class="rowdivv">
 						Sensor Notes:
-						<textarea id="force_sensornotes_<?php echo $sensor_num?>" style="width:400px;"><?php echo $thissensor->sensornotes?></textarea>
+						<textarea id="force_sensornotes_<?php echo $sensor_num?>" style="width:400px;"><?php echo strabo_h($thissensor->sensornotes)?></textarea>
 					</div>
 				</div>
 				<div style="float:left;padding-right:10px;font-size:1em;padding-top:60px;padding-left:17px;">Calibration File:</div>
@@ -1881,7 +1881,7 @@ include 'includes/header.php';
 
 				<div style="float:left;display:<?php echo $dzshow?>;" class="dropzone" id="force_sensorfile_<?php echo $sensor_num?>"></div>
 				<div style="text-align:center;float:left;vertical-align:middle;padding-top:50px;display:<?php echo $imgshow?>;" id="force_sensorlink_<?php echo $sensor_num?>">
-					<a href="/sensor_calibration_file/forcesensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>">Download</a><br>
+					<a href="/sensor_calibration_file/forcesensor/<?php echo strabo_h($apparatus_pkey)?>/<?php echo $sensor_num?>">Download</a><br>
 					<a href="javascript:deleteCalibration('force', <?php echo $sensor_num?>);">Delete</a>
 				</div>
 
@@ -1910,7 +1910,7 @@ include 'includes/header.php';
 
 			<div class="rowdivv">
 				Max Torque:
-				<input type="text" class="only-numeric" id="torque_maxtorque" value="<?php echo $j->torque->maxtorque?>">
+				<input type="text" class="only-numeric" id="torque_maxtorque" value="<?php echo strabo_h($j->torque->maxtorque)?>">
 				<select id="torque_maxtorque_unit">
 					<option value="N"<?php if($j->torque->maxtorqueunit=="N"){echo " selected";}?>>N</option>
 					<option value="kN"<?php if($j->torque->maxtorqueunit=="N"){echo " selected";}?>>kN</option>
@@ -1963,7 +1963,7 @@ include 'includes/header.php';
 						}
 						?>
 						<span id="torque_othergeometryofelasticelementspan_<?php echo $sensor_num?>" style="padding-left:20px;display:<?php echo $display?>;">
-							<input type="text" id="torque_othergeometryofelasticelement_<?php echo $sensor_num?>" placeholder="Other Geometry..." value="<?php echo $thissensor->othergeometryofelasticelement?>">
+							<input type="text" id="torque_othergeometryofelasticelement_<?php echo $sensor_num?>" placeholder="Other Geometry..." value="<?php echo strabo_h($thissensor->othergeometryofelasticelement)?>">
 						</span>
 					</div>
 					<div class="rowdivv" style="white-space: nowrap;">
@@ -1984,7 +1984,7 @@ include 'includes/header.php';
 						}
 						?>
 						<span id="torque_othersensortypespan_<?php echo $sensor_num?>" style="padding-left:20px;display:<?php echo $display?>;">
-							<input type="text" id="torque_othersensortype_<?php echo $sensor_num?>" placeholder="Other Sensor Type..." value="<?php echo $thissensor->othersensortype?>">
+							<input type="text" id="torque_othersensortype_<?php echo $sensor_num?>" placeholder="Other Sensor Type..." value="<?php echo strabo_h($thissensor->othersensortype)?>">
 						</span>
 						<?php
 						if($thissensor->sensortype=="Strain Gauges"){
@@ -1994,7 +1994,7 @@ include 'includes/header.php';
 						}
 						?>
 						<span id="torque_numberofstraingaugesspan_<?php echo $sensor_num?>" style="padding-left:20px;display:<?php echo $display?>;">
-							Number of Strain Gauges: <input type="text" class="only-numeric" id="torque_numberofstraingauges_<?php echo $sensor_num?>" value="<?php echo $thissensor->numberofstraingauges?>">
+							Number of Strain Gauges: <input type="text" class="only-numeric" id="torque_numberofstraingauges_<?php echo $sensor_num?>" value="<?php echo strabo_h($thissensor->numberofstraingauges)?>">
 						</span>
 					</div>
 					<div class="rowdivv">
@@ -2005,11 +2005,11 @@ include 'includes/header.php';
 							<option value="External"<?php if($thissensor->sensorlocation=="External"){echo " selected";}?>>External</option>
 						</select>
 						&nbsp;&nbsp;&nbsp;
-						Calibration: <input type="text" id="torque_sensorcalibration_<?php echo $sensor_num?>" value="<?php echo $thissensor->sensorcalibration?>">
+						Calibration: <input type="text" id="torque_sensorcalibration_<?php echo $sensor_num?>" value="<?php echo strabo_h($thissensor->sensorcalibration)?>">
 					</div>
 					<div class="rowdivv">
 						Sensor Notes:
-						<textarea id="torque_sensornotes_<?php echo $sensor_num?>" style="width:400px;"><?php echo $thissensor->sensornotes?></textarea>
+						<textarea id="torque_sensornotes_<?php echo $sensor_num?>" style="width:400px;"><?php echo strabo_h($thissensor->sensornotes)?></textarea>
 					</div>
 				</div>
 				<div style="float:left;padding-right:10px;font-size:1em;padding-top:60px;padding-left:17px;">Calibration File:</div>
@@ -2026,7 +2026,7 @@ include 'includes/header.php';
 
 				<div style="float:left;display:<?php echo $dzshow?>;" class="dropzone" id="torque_sensorfile_<?php echo $sensor_num?>"></div>
 				<div style="text-align:center;float:left;vertical-align:middle;padding-top:50px;display:<?php echo $imgshow?>;" id="torque_sensorlink_<?php echo $sensor_num?>">
-					<a href="/sensor_calibration_file/torquesensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>">Download</a><br>
+					<a href="/sensor_calibration_file/torquesensor/<?php echo strabo_h($apparatus_pkey)?>/<?php echo $sensor_num?>">Download</a><br>
 					<a href="javascript:deleteCalibration('torque', <?php echo $sensor_num?>);">Delete</a>
 				</div>
 
@@ -2060,7 +2060,7 @@ include 'includes/header.php';
 			</div>
 			<div class="rowdivv">
 				Min Pore Fluid Pressure:
-				<input type="text" class="only-numeric" id="pore_minporefluidpressure" value="<?php echo $j->pore->minporefluidpressure?>">
+				<input type="text" class="only-numeric" id="pore_minporefluidpressure" value="<?php echo strabo_h($j->pore->minporefluidpressure)?>">
 				<select id="pore_minporefluidpressureunit">
 					<option value="kPa"<?php if($j->pore->minporefluidpressureunit=="kPa"){echo " selected";}?>>kPa</option>
 					<option value="MPa"<?php if($j->pore->minporefluidpressureunit=="MPa" || $j->pore->minporefluidpressureunit==""){echo " selected";}?>>MPa</option>
@@ -2068,7 +2068,7 @@ include 'includes/header.php';
 				</select>
 				&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 				Max Pore Fluid Pressure:
-				<input type="text" class="only-numeric" id="pore_maxporefluidpressure" value="<?php echo $j->pore->maxporefluidpressure?>">
+				<input type="text" class="only-numeric" id="pore_maxporefluidpressure" value="<?php echo strabo_h($j->pore->maxporefluidpressure)?>">
 				<select id="pore_maxporefluidpressureunit">
 					<option value="kPa"<?php if($j->pore->maxporefluidpressureunit=="kPa"){echo " selected";}?>>kPa</option>
 					<option value="MPa"<?php if($j->pore->maxporefluidpressureunit=="MPa" || $j->pore->maxporefluidpressureunit==""){echo " selected";}?>>MPa</option>
@@ -2123,7 +2123,7 @@ include 'includes/header.php';
 						}
 						?>
 						<span id="pore_othersensortypespan_<?php echo $sensor_num?>" style="padding-left:20px;display:<?php echo $display?>;">
-							<input type="text" id="pore_othersensortype_<?php echo $sensor_num?>" placeholder="Other Sensor Type..." value="<?php echo $thissensor->othersensortype?>">
+							<input type="text" id="pore_othersensortype_<?php echo $sensor_num?>" placeholder="Other Sensor Type..." value="<?php echo strabo_h($thissensor->othersensortype)?>">
 						</span>
 					</div>
 					<div class="rowdivv">
@@ -2134,11 +2134,11 @@ include 'includes/header.php';
 							<option value="External"<?php if($thissensor->sensorlocation=="External"){echo " selected";}?>>External</option>
 						</select>
 						&nbsp;&nbsp;&nbsp;
-						Calibration: <input type="text" id="pore_sensorcalibration_<?php echo $sensor_num?>" value="<?php echo $thissensor->sensorcalibration?>">
+						Calibration: <input type="text" id="pore_sensorcalibration_<?php echo $sensor_num?>" value="<?php echo strabo_h($thissensor->sensorcalibration)?>">
 					</div>
 					<div class="rowdivv">
 						Sensor Notes:
-						<textarea id="pore_sensornotes_<?php echo $sensor_num?>" style="width:400px;"><?php echo $thissensor->sensornotes?></textarea>
+						<textarea id="pore_sensornotes_<?php echo $sensor_num?>" style="width:400px;"><?php echo strabo_h($thissensor->sensornotes)?></textarea>
 					</div>
 				</div>
 				<div style="float:left;padding-right:10px;font-size:1em;padding-top:60px;padding-left:17px;">Calibration File:</div>
@@ -2155,7 +2155,7 @@ include 'includes/header.php';
 
 				<div style="float:left;display:<?php echo $dzshow?>;" class="dropzone" id="pore_sensorfile_<?php echo $sensor_num?>"></div>
 				<div style="text-align:center;float:left;vertical-align:middle;padding-top:50px;display:<?php echo $imgshow?>;" id="pore_sensorlink_<?php echo $sensor_num?>">
-					<a href="/sensor_calibration_file/poresensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>">Download</a><br>
+					<a href="/sensor_calibration_file/poresensor/<?php echo strabo_h($apparatus_pkey)?>/<?php echo $sensor_num?>">Download</a><br>
 					<a href="javascript:deleteCalibration('pore', <?php echo $sensor_num?>);">Delete</a>
 				</div>
 
@@ -2197,7 +2197,7 @@ include 'includes/header.php';
 
 			<div class="rowdivv">
 				Frequency Range:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Min:
-				<input type="text" class="only-numeric" id="acoustic_minfrequencyrange" value="<?php echo $j->acoustic->minfrequencyrange?>">
+				<input type="text" class="only-numeric" id="acoustic_minfrequencyrange" value="<?php echo strabo_h($j->acoustic->minfrequencyrange)?>">
 				<select id="acoustic_minfrequencyrangeunit">
 					<option value="Hz"<?php if($j->acoustic->minfrequencyrange == "Hz"){echo " selected";}?>>Hz</option>
 					<option value="kHz"<?php if($j->acoustic->minfrequencyrange == "kHz"){echo " selected";}?>>kHz</option>
@@ -2214,7 +2214,7 @@ include 'includes/header.php';
 			</div>
 			<div class="rowdivv">
 				Sensor Notes:
-				<textarea id="acoustic_sensornotes" style="width:400px;"><?php echo $j->acoustic->sensornotes?></textarea>
+				<textarea id="acoustic_sensornotes" style="width:400px;"><?php echo strabo_h($j->acoustic->sensornotes)?></textarea>
 			</div>
 
 		</div>
@@ -2230,7 +2230,7 @@ include 'includes/header.php';
 		<div class="checkbody" id="elasticwave_wrapper"<?php echo $elastic_display?>>
 			<div class="rowdivv">
 				<input type="checkbox" id="elastic_piezoelectricsensors"<?php if($j->elastic->piezoelectricsensors != ""){echo " checked";}?>> Piezoelectric Sensors
-				&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Piezoelectric Transducer Type: <input type="text" id="elastic_piezoelectricyransduceryype" value="<?php echo $j->elastic->piezoelectricyransduceryype?>">
+				&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Piezoelectric Transducer Type: <input type="text" id="elastic_piezoelectricyransduceryype" value="<?php echo strabo_h($j->elastic->piezoelectricyransduceryype)?>">
 			</div>
 			<div class="rowdivv">
 				<input type="checkbox" id="elastic_pwave"<?php if($j->elastic->pwave != ""){echo " checked";}?>> P-Wave
@@ -2240,7 +2240,7 @@ include 'includes/header.php';
 			</div>
 			<div class="rowdivv">
 				Frequency Range:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Min:
-				<input type="text" class="only-numeric" id="elastic_minfrequencyrange" value="<?php echo $j->elastic->minfrequencyrange?>">
+				<input type="text" class="only-numeric" id="elastic_minfrequencyrange" value="<?php echo strabo_h($j->elastic->minfrequencyrange)?>">
 				<select id="elastic_minfrequencyrangeunit">
 					<option value="Hz"<?php if($j->elastic->minfrequencyrangeunit == "Hz"){echo " selected";}?>>Hz</option>
 					<option value="kHz"<?php if($j->elastic->minfrequencyrangeunit == "kHz"){echo " selected";}?>>kHz</option>
@@ -2248,7 +2248,7 @@ include 'includes/header.php';
 				</select>
 				&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 				Max:
-				<input type="text" class="only-numeric" id="elastic_maxfrequencyrange" value="<?php echo $j->elastic->maxfrequencyrange?>">
+				<input type="text" class="only-numeric" id="elastic_maxfrequencyrange" value="<?php echo strabo_h($j->elastic->maxfrequencyrange)?>">
 				<select id="elastic_maxfrequencyrangeunit">
 					<option value="Hz"<?php if($j->elastic->maxfrequencyrangeunit == "Hz"){echo " selected";}?>>Hz</option>
 					<option value="kHz"<?php if($j->elastic->maxfrequencyrangeunit == "kHz"){echo " selected";}?>>kHz</option>
@@ -2257,7 +2257,7 @@ include 'includes/header.php';
 			</div>
 			<div class="rowdivv">
 				Sensor Notes:
-				<textarea id="elastic_sensornotes" style="width:400px;"><?php echo $j->elastic->sensornotes?></textarea>
+				<textarea id="elastic_sensornotes" style="width:400px;"><?php echo strabo_h($j->elastic->sensornotes)?></textarea>
 			</div>
 
 		</div>
@@ -2302,7 +2302,7 @@ include 'includes/header.php';
 							$display="none";
 						}
 						?>
-						<input type="text" id="electrical_otherelectrodetype" placeholder="Other Electrode Type..." style="display:<?php echo $display?>;max-width:150px;" value="<?php echo $j->electrical->otherelectrodetype?>">
+						<input type="text" id="electrical_otherelectrodetype" placeholder="Other Electrode Type..." style="display:<?php echo $display?>;max-width:150px;" value="<?php echo strabo_h($j->electrical->otherelectrodetype)?>">
 						&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 						Num Electrodes:
 						<select id="electrical_numberofelectrodes">
@@ -2314,11 +2314,11 @@ include 'includes/header.php';
 					</div>
 
 					<div class="rowdivv">
-						Calibration: <input type="text" id="electrical_sensorcalibration" value="<?php echo $j->electrical->sensorcalibration?>">
+						Calibration: <input type="text" id="electrical_sensorcalibration" value="<?php echo strabo_h($j->electrical->sensorcalibration)?>">
 					</div>
 					<div class="rowdivv">
 						Sensor Notes:
-						<textarea id="electrical_sensornotes" style="width:400px;"><?php echo $j->electrical->sensornotes?></textarea>
+						<textarea id="electrical_sensornotes" style="width:400px;"><?php echo strabo_h($j->electrical->sensornotes)?></textarea>
 					</div>
 				</div>
 				<div style="float:left;padding-right:10px;font-size:1em;padding-top:60px;padding-left:17px;">Calibration File:</div>
@@ -2335,7 +2335,7 @@ include 'includes/header.php';
 
 				<div style="float:left;display:<?php echo $dzshow?>;" class="dropzone" id="electrical_sensorfile"></div>
 				<div style="text-align:center;float:left;vertical-align:middle;padding-top:50px;display:<?php echo $imgshow?>;" id="electrical_sensorlink">
-					<a href="/sensor_calibration_file/electrical/<?php echo $apparatus_pkey?>">Download</a><br>
+					<a href="/sensor_calibration_file/electrical/<?php echo strabo_h($apparatus_pkey)?>">Download</a><br>
 					<a href="javascript:deleteElectrical();">Delete</a>
 				</div>
 
@@ -2346,7 +2346,7 @@ include 'includes/header.php';
 
 	<div class="rowdiv rowheader" style="padding-top:25px;">General Apparatus Description and Notes</div>
 	<div class="notesbox" style="text-align:center;margin-left:30px;margin-right:30px;">
-		<textarea id="apparatus_description_notes" rows="10" style="width:100%;"><?php echo $j->apparatusdescriptionnotes?></textarea>
+		<textarea id="apparatus_description_notes" rows="10" style="width:100%;"><?php echo strabo_h($j->apparatusdescriptionnotes)?></textarea>
 	</div>
 
 	<div class="rowdiv rowheader" style="padding-top:25px;">
@@ -2358,7 +2358,7 @@ include 'includes/header.php';
 
 </div>
 
-<script src="/assets/js/apparatus/add_apparatus_<?php echo $apparatus_pkey?>.js"></script>
+<script src="/assets/js/apparatus/add_apparatus_<?php echo strabo_js($apparatus_pkey)?>.js"></script>
 <script src="/addtest.js"></script>
 
 <script type='text/javascript'>
@@ -2372,19 +2372,19 @@ include 'includes/header.php';
 	$(function() {
 
 		rigPhotoDropZone = new Dropzone("#rigPhoto", {
-			url: "/expimageupload/photo/<?php echo $apparatus_pkey?>",
+			url: "/expimageupload/photo/<?php echo strabo_js($apparatus_pkey)?>",
 			addRemoveLinks: true,
 			maxFiles: 1,
 			acceptedFiles: "image
 			console.log("file removed:");
 			console.log(file);
-			$.get( "/expimagedelete/photo/<?php echo $apparatus_pkey?>" );
+			$.get( "/expimagedelete/photo/<?php echo strabo_js($apparatus_pkey)?>" );
 		});
 
 		//****************************************************************************************
 
 		rigSchematicDropZone = new Dropzone("#rigSchematic", {
-			url: "/expimageupload/schematic/<?php echo $apparatus_pkey?>",
+			url: "/expimageupload/schematic/<?php echo strabo_js($apparatus_pkey)?>",
 			addRemoveLinks: true,
 			maxFiles: 1
 		});
@@ -2393,7 +2393,7 @@ include 'includes/header.php';
 			/* Maybe display some more file information on your page */
 			console.log("file removed:");
 			console.log(file);
-			$.get( "/expimagedelete/schematic/<?php echo $apparatus_pkey?>" );
+			$.get( "/expimagedelete/schematic/<?php echo strabo_js($apparatus_pkey)?>" );
 		});
 
 		//****************************************************************************************
@@ -2403,7 +2403,7 @@ include 'includes/header.php';
 		?>
 
 		cpSensorFile<?php echo $cp_sensor_num?>DropZone = new Dropzone("#cp_sensorfile_<?php echo $cp_sensor_num?>", {
-			url: "/expimageupload/cpsensor/<?php echo $apparatus_pkey?>/<?php echo $cp_sensor_num?>",
+			url: "/expimageupload/cpsensor/<?php echo strabo_js($apparatus_pkey)?>/<?php echo $cp_sensor_num?>",
 			addRemoveLinks: true,
 			maxFiles: 1
 		});
@@ -2412,7 +2412,7 @@ include 'includes/header.php';
 			/* Maybe display some more file information on your page */
 			console.log("file removed:");
 			console.log(file);
-			$.get( "/expimagedelete/cpsensor/<?php echo $apparatus_pkey?>/<?php echo $cp_sensor_num?>" );
+			$.get( "/expimagedelete/cpsensor/<?php echo strabo_js($apparatus_pkey)?>/<?php echo $cp_sensor_num?>" );
 		});
 
 		<?php
@@ -2426,7 +2426,7 @@ include 'includes/header.php';
 		?>
 
 		tempSensorFile<?php echo $sensor_num?>DropZone = new Dropzone("#temp_sensorfile_<?php echo $sensor_num?>", {
-			url: "/expimageupload/tempsensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>",
+			url: "/expimageupload/tempsensor/<?php echo strabo_js($apparatus_pkey)?>/<?php echo $sensor_num?>",
 			addRemoveLinks: true,
 			maxFiles: 1
 		});
@@ -2435,7 +2435,7 @@ include 'includes/header.php';
 			/* Maybe display some more file information on your page */
 			console.log("file removed:");
 			console.log(file);
-			$.get( "/expimagedelete/tempsensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>" );
+			$.get( "/expimagedelete/tempsensor/<?php echo strabo_js($apparatus_pkey)?>/<?php echo $sensor_num?>" );
 		});
 
 		<?php
@@ -2449,7 +2449,7 @@ include 'includes/header.php';
 		?>
 
 		dispaxSensorFile<?php echo $sensor_num?>DropZone = new Dropzone("#dispax_sensorfile_<?php echo $sensor_num?>", {
-			url: "/expimageupload/dispaxsensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>",
+			url: "/expimageupload/dispaxsensor/<?php echo strabo_js($apparatus_pkey)?>/<?php echo $sensor_num?>",
 			addRemoveLinks: true,
 			maxFiles: 1
 		});
@@ -2458,7 +2458,7 @@ include 'includes/header.php';
 			/* Maybe display some more file information on your page */
 			console.log("file removed:");
 			console.log(file);
-			$.get( "/expimagedelete/dispaxsensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>" );
+			$.get( "/expimagedelete/dispaxsensor/<?php echo strabo_js($apparatus_pkey)?>/<?php echo $sensor_num?>" );
 		});
 
 		<?php
@@ -2472,7 +2472,7 @@ include 'includes/header.php';
 		?>
 
 		disprotSensorFile<?php echo $sensor_num?>DropZone = new Dropzone("#disprot_sensorfile_<?php echo $sensor_num?>", {
-			url: "/expimageupload/disprotsensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>",
+			url: "/expimageupload/disprotsensor/<?php echo strabo_js($apparatus_pkey)?>/<?php echo $sensor_num?>",
 			addRemoveLinks: true,
 			maxFiles: 1
 		});
@@ -2481,7 +2481,7 @@ include 'includes/header.php';
 			/* Maybe display some more file information on your page */
 			console.log("file removed:");
 			console.log(file);
-			$.get( "/expimagedelete/disprotsensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>" );
+			$.get( "/expimagedelete/disprotsensor/<?php echo strabo_js($apparatus_pkey)?>/<?php echo $sensor_num?>" );
 		});
 
 		<?php
@@ -2495,7 +2495,7 @@ include 'includes/header.php';
 		?>
 
 		dispvolSensorFile<?php echo $sensor_num?>DropZone = new Dropzone("#dispvol_sensorfile_<?php echo $sensor_num?>", {
-			url: "/expimageupload/dispvolsensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>",
+			url: "/expimageupload/dispvolsensor/<?php echo strabo_js($apparatus_pkey)?>/<?php echo $sensor_num?>",
 			addRemoveLinks: true,
 			maxFiles: 1
 		});
@@ -2504,7 +2504,7 @@ include 'includes/header.php';
 			/* Maybe display some more file information on your page */
 			console.log("file removed:");
 			console.log(file);
-			$.get( "/expimagedelete/dispvolsensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>" );
+			$.get( "/expimagedelete/dispvolsensor/<?php echo strabo_js($apparatus_pkey)?>/<?php echo $sensor_num?>" );
 		});
 
 		<?php
@@ -2518,7 +2518,7 @@ include 'includes/header.php';
 		?>
 
 		dispshearSensorFile<?php echo $sensor_num?>DropZone = new Dropzone("#dispshear_sensorfile_<?php echo $sensor_num?>", {
-			url: "/expimageupload/dispshearsensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>",
+			url: "/expimageupload/dispshearsensor/<?php echo strabo_js($apparatus_pkey)?>/<?php echo $sensor_num?>",
 			addRemoveLinks: true,
 			maxFiles: 1
 		});
@@ -2527,7 +2527,7 @@ include 'includes/header.php';
 			/* Maybe display some more file information on your page */
 			console.log("file removed:");
 			console.log(file);
-			$.get( "/expimagedelete/dispshearsensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>" );
+			$.get( "/expimagedelete/dispshearsensor/<?php echo strabo_js($apparatus_pkey)?>/<?php echo $sensor_num?>" );
 		});
 
 		<?php
@@ -2541,7 +2541,7 @@ include 'includes/header.php';
 		?>
 
 		forceSensorFile<?php echo $sensor_num?>DropZone = new Dropzone("#force_sensorfile_<?php echo $sensor_num?>", {
-			url: "/expimageupload/forcesensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>",
+			url: "/expimageupload/forcesensor/<?php echo strabo_js($apparatus_pkey)?>/<?php echo $sensor_num?>",
 			addRemoveLinks: true,
 			maxFiles: 1
 		});
@@ -2550,7 +2550,7 @@ include 'includes/header.php';
 			/* Maybe display some more file information on your page */
 			console.log("file removed:");
 			console.log(file);
-			$.get( "/expimagedelete/forcesensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>" );
+			$.get( "/expimagedelete/forcesensor/<?php echo strabo_js($apparatus_pkey)?>/<?php echo $sensor_num?>" );
 		});
 
 		<?php
@@ -2564,7 +2564,7 @@ include 'includes/header.php';
 		?>
 
 		torqueSensorFile<?php echo $sensor_num?>DropZone = new Dropzone("#torque_sensorfile_<?php echo $sensor_num?>", {
-			url: "/expimageupload/torquesensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>",
+			url: "/expimageupload/torquesensor/<?php echo strabo_js($apparatus_pkey)?>/<?php echo $sensor_num?>",
 			addRemoveLinks: true,
 			maxFiles: 1
 		});
@@ -2573,7 +2573,7 @@ include 'includes/header.php';
 			/* Maybe display some more file information on your page */
 			console.log("file removed:");
 			console.log(file);
-			$.get( "/expimagedelete/torquesensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>" );
+			$.get( "/expimagedelete/torquesensor/<?php echo strabo_js($apparatus_pkey)?>/<?php echo $sensor_num?>" );
 		});
 
 		<?php
@@ -2587,7 +2587,7 @@ include 'includes/header.php';
 		?>
 
 		poreSensorFile<?php echo $sensor_num?>DropZone = new Dropzone("#pore_sensorfile_<?php echo $sensor_num?>", {
-			url: "/expimageupload/poresensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>",
+			url: "/expimageupload/poresensor/<?php echo strabo_js($apparatus_pkey)?>/<?php echo $sensor_num?>",
 			addRemoveLinks: true,
 			maxFiles: 1
 		});
@@ -2596,7 +2596,7 @@ include 'includes/header.php';
 			/* Maybe display some more file information on your page */
 			console.log("file removed:");
 			console.log(file);
-			$.get( "/expimagedelete/poresensor/<?php echo $apparatus_pkey?>/<?php echo $sensor_num?>" );
+			$.get( "/expimagedelete/poresensor/<?php echo strabo_js($apparatus_pkey)?>/<?php echo $sensor_num?>" );
 		});
 
 		<?php
@@ -2606,7 +2606,7 @@ include 'includes/header.php';
 		//****************************************************************************************
 
 		electricalDropZone = new Dropzone("#electrical_sensorfile", {
-			url: "/expimageupload/electrical/<?php echo $apparatus_pkey?>",
+			url: "/expimageupload/electrical/<?php echo strabo_js($apparatus_pkey)?>",
 			addRemoveLinks: true,
 			maxFiles: 1
 		});
@@ -2615,7 +2615,7 @@ include 'includes/header.php';
 			/* Maybe display some more file information on your page */
 			console.log("file removed:");
 			console.log(file);
-			$.get( "/expimagedelete/electrical/<?php echo $apparatus_pkey?>" );
+			$.get( "/expimagedelete/electrical/<?php echo strabo_js($apparatus_pkey)?>" );
 		});
 
 		$(document).ready(function() {
@@ -2639,7 +2639,7 @@ include 'includes/header.php';
 
 			//gather and submit data
 			var formData = gatherFormData();
-			formData.apparatus_pkey = <?php echo $apparatus_pkey?>;
+			formData.apparatus_pkey = <?php echo strabo_js($apparatus_pkey)?>;
 
 			var formJSON = JSON.stringify(formData, null, 2); // spacing level = 2
 
@@ -2667,14 +2667,14 @@ include 'includes/header.php';
 	
 
 	function deleteCalibration(type, sensornum){
-		var apparatus_pkey = <?php echo $apparatus_pkey?>;
+		var apparatus_pkey = <?php echo strabo_js($apparatus_pkey)?>;
 
 		var r = confirm("Are you sure you want to delete this calibration?");
 
 		if(r == true){
 			$("#"+type+"_sensorlink_"+sensornum).hide();
 			$("#"+type+"_sensorfile_"+sensornum).show();
-			$.get( "/expimagedelete/" + type + "sensor/<?php echo $apparatus_pkey?>/" + sensornum );
+			$.get( "/expimagedelete/" + type + "sensor/<?php echo strabo_js($apparatus_pkey)?>/" + sensornum );
 		}
 
 		//https://strabospot.org/expimagedelete/forcesensor/613/1
@@ -2682,12 +2682,12 @@ include 'includes/header.php';
 	};
 
 	function deletePhoto(){
-		var apparatus_pkey = <?php echo $apparatus_pkey?>;
+		var apparatus_pkey = <?php echo strabo_js($apparatus_pkey)?>;
 
 		var r = confirm("Are you sure you want to delete the apparatus photo?");
 
 		if(r == true){
-			$.get( "/expimagedelete/photo/<?php echo $apparatus_pkey?>" );
+			$.get( "/expimagedelete/photo/<?php echo strabo_js($apparatus_pkey)?>" );
 			$("#rigDZPhotoLabel").show();
 			$("#rigPhoto").show();
 			$("#rigStaticPhotoLabel").hide();
@@ -2697,12 +2697,12 @@ include 'includes/header.php';
 	};
 
 	function deleteSchematic(){
-		var apparatus_pkey = <?php echo $apparatus_pkey?>;
+		var apparatus_pkey = <?php echo strabo_js($apparatus_pkey)?>;
 
 		var r = confirm("Are you sure you want to delete the apparatus schematic?");
 
 		if(r == true){
-			$.get( "/expimagedelete/schematic/<?php echo $apparatus_pkey?>" );
+			$.get( "/expimagedelete/schematic/<?php echo strabo_js($apparatus_pkey)?>" );
 			$("#rigDZSchematicLabel").show();
 			$("#rigSchematic").show();
 			$("#rigStaticSchematicLabel").hide();
@@ -2712,7 +2712,7 @@ include 'includes/header.php';
 	};
 
 	function deleteElectrical(){
-		var apparatus_pkey = <?php echo $apparatus_pkey?>;
+		var apparatus_pkey = <?php echo strabo_js($apparatus_pkey)?>;
 
 		//electrical_sensorfile
 		//electrical_sensorlink
@@ -2722,7 +2722,7 @@ include 'includes/header.php';
 		var r = confirm("Are you sure you want to delete this calibration?");
 
 		if(r == true){
-			$.get( "/expimagedelete/electrical/<?php echo $apparatus_pkey?>" );
+			$.get( "/expimagedelete/electrical/<?php echo strabo_js($apparatus_pkey)?>" );
 
 			//electrical_sensorfile
 			//electrical_sensorlink

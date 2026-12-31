@@ -127,7 +127,7 @@ include("includes/mheader.php");
 
 		<div style="margin-top:-5px" class="myDataTable">
 			<ul class="actions MyDataUL">
-				<li><input type="text" name="note" value="<?php echo $note?>"></li>
+				<li><input type="text" name="note" value="<?php echo strabo_h($note)?>"></li>
 				<li>
 					<input class="primary" type="submit" name="submit" value="Save">
 				</li>

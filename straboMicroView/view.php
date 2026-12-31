@@ -71,12 +71,13 @@ micro_regenerate_files_if_dirty($db, (int)$p, (int)$row->userpkey);
 	// Keep the upload-stable permalink in the address bar while exposing the
 	// current pkey as ?p= for microView.js (which reads it on DOMContentLoaded,
 	// safely after this inline script runs).
-	history.replaceState(null, '', '/straboMicroView/view?m=<?php echo $m?>&p=<?php echo $p?>');
+	history.replaceState(null, '', '/straboMicroView/view?m=<?php echo $m?>&p=<?php echo strabo_js($p)?>');
 </script>
 <?php } ?>
 <link rel="stylesheet" href="assets/microView.css" type="text/css" />
 <link rel="stylesheet" href="assets/jquery-ui/jquery-ui.css">
 <script src='assets/jquery.min.js'></script>
+<script src="/assets/js/clean_json.js?v=<?php echo @filemtime($_SERVER['DOCUMENT_ROOT'] . '/assets/js/clean_json.js'); ?>"></script>
 <script src="assets/jquery-ui/jquery-ui.js"></script>
 <script src='assets/microFields.js'></script>
 <script src='assets/microView_config.js'></script>
@@ -120,12 +121,12 @@ micro_regenerate_files_if_dirty($db, (int)$p, (int)$row->userpkey);
 				<div style="float:left; width: 760px; padding-left:10px; text-align:center;"><h2 id="projectTitle">Project: Test Project</h2></div>
 
 				<div style="float:left; width: 300px; text-align:left; padding-left: 100px; vertical-align:baseline; font-size:1.2em; background-color:white; padding-bottom:10px;">
-					<a href="/download_micro_file?project_id=<?php echo $p?>"><img src="/assets/files/micro_download.png" width="13px" style="vertical-align:baseline;"> Download .SMZ</a><br>
-					<a href="/download_micro_pdf?project_id=<?php echo $p?>" target="_blank"><img src="/assets/files/micro_download.png" width="13px" style="vertical-align:baseline;"> Download .PDF</a><br>
+					<a href="/download_micro_file?project_id=<?php echo strabo_h($p)?>"><img src="/assets/files/micro_download.png" width="13px" style="vertical-align:baseline;"> Download .SMZ</a><br>
+					<a href="/download_micro_pdf?project_id=<?php echo strabo_h($p)?>" target="_blank"><img src="/assets/files/micro_download.png" width="13px" style="vertical-align:baseline;"> Download .PDF</a><br>
 <?php
 if($row->userpkey == $userpkey){
 ?>
-					<a href="/share_micro_file?project_id=<?php echo $p?>" target="_blank"><img src="/assets/files/micro_share.png" width="13px" style="vertical-align:baseline;"> Share Project File</a>
+					<a href="/share_micro_file?project_id=<?php echo strabo_h($p)?>" target="_blank"><img src="/assets/files/micro_share.png" width="13px" style="vertical-align:baseline;"> Share Project File</a>
 <?php
 }
 ?>

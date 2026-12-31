@@ -150,14 +150,14 @@ order by institute_name
 	</div>
 
 	<div class="rowdiv" style="font-size:.9em;padding-bottom:15px;">
-		If you need an institute added to the list below, please contact <a href="mailto:strabospot@gmail.com?subject=Need Institute Added to Strabo Micro Instrument Catalog&body=Hello%2C%0A%0APlease%20add%20the%20following%20institute%20to%20the%20Strabo%20Micro%20Instrument%20Catalog%3A%0A%0AInstitute%20Type%3A%20%28Government%20or%20Education%29%0AInstitute%20Name%3A%0A%0AStrabo%20Account%3A <?php echo $username?>%0A%0AThanks%2C%0A%0A<?php echo $_SESSION['firstname']?>%20<?php echo $_SESSION['lastname']?>%0A">strabospot@gmail.com</a>
+		If you need an institute added to the list below, please contact <a href="mailto:strabospot@gmail.com?subject=Need Institute Added to Strabo Micro Instrument Catalog&body=Hello%2C%0A%0APlease%20add%20the%20following%20institute%20to%20the%20Strabo%20Micro%20Instrument%20Catalog%3A%0A%0AInstitute%20Type%3A%20%28Government%20or%20Education%29%0AInstitute%20Name%3A%0A%0AStrabo%20Account%3A <?php echo strabo_h($username)?>%0A%0AThanks%2C%0A%0A<?php echo strabo_h($_SESSION['firstname'])?>%20<?php echo strabo_h($_SESSION['lastname'])?>%0A">strabospot@gmail.com</a>
 	</div>
 
 <?php
 	foreach($irows as $irow){
 
 	?>
-	<h3 style="font-size:1.7em;"><?php echo $irow->institute_name?>: <?php if($irow->is_pi == "yes" || $is_admin){?><strong><a href="add_apparatus?i=<?php echo $irow->institute_pkey?>">+</a></strong><?php }?></h3>
+	<h3 style="font-size:1.7em;"><?php echo strabo_h($irow->institute_name)?>: <?php if($irow->is_pi == "yes" || $is_admin){?><strong><a href="add_apparatus?i=<?php echo strabo_h($irow->institute_pkey)?>">+</a></strong><?php }?></h3>
 	<?php
 
 		$arows = $db->get_results_prepared("select	pkey,
@@ -187,33 +187,33 @@ order by institute_name
 					?>
 					<tr>
 						<td style="vertical-align:top;width:80px;text-align:center;" nowrap>
-							<a href="view_apparatus?a=<?php echo $row->pkey?>">view</a>
+							<a href="view_apparatus?a=<?php echo strabo_h($row->pkey)?>">view</a>
 							<?php if($row->userpkey == $userpkey || $is_admin){?>
-							<a href="edit_apparatus?a=<?php echo $row->pkey?>">edit</a>
-							<a href="delete_apparatus?a=<?php echo $row->pkey?>" onclick="return confirm('Are you sure you want to delete this apparatus?')">delete</a>
+							<a href="edit_apparatus?a=<?php echo strabo_h($row->pkey)?>">edit</a>
+							<a href="delete_apparatus?a=<?php echo strabo_h($row->pkey)?>" onclick="return confirm('Are you sure you want to delete this apparatus?')">delete</a>
 							<?php }?>
 						</td>
 						<td style="vertical-align:top;width:110px;" nowrap>
 							<?php
 							if(file_exists($_SERVER['DOCUMENT_ROOT']."/expimages/photo_".$row->pkey)){
 							?>
-							<a href="/apparatus_photo_<?php echo $row->pkey?>_large.jpg" data-featherlight="image"><img src="/apparatus_photo_<?php echo $row->pkey?>_small.jpg"></a>
+							<a href="/apparatus_photo_<?php echo strabo_h($row->pkey)?>_large.jpg" data-featherlight="image"><img src="/apparatus_photo_<?php echo strabo_h($row->pkey)?>_small.jpg"></a>
 							<?php
 							}else{
 							?>
-							<img src="/apparatus_photo_<?php echo $row->pkey?>_small.jpg">
+							<img src="/apparatus_photo_<?php echo strabo_h($row->pkey)?>_small.jpg">
 							<?php
 							}
 							?>
 						</td>
-						<td style="vertical-align:top;" nowrap><?php echo $row->name?></td>
-						<td style="vertical-align:top;" nowrap><?php echo $row->type?><?php if($row->sub_type!=""){echo "-".$row->sub_type;}?></td>
-						<td style="vertical-align:top;" nowrap><?php echo $row->last_modified?></td>
+						<td style="vertical-align:top;" nowrap><?php echo strabo_h($row->name)?></td>
+						<td style="vertical-align:top;" nowrap><?php echo strabo_h($row->type)?><?php if($row->sub_type!=""){echo "-".strabo_h($row->sub_type);}?></td>
+						<td style="vertical-align:top;" nowrap><?php echo strabo_h($row->last_modified)?></td>
 						<td style="vertical-align:top;text-align:center;" nowrap>
 							<?php
 							if(file_exists($_SERVER['DOCUMENT_ROOT']."/expimages/schematic_".$row->pkey)){
 								?>
-								<a href="/apparatus_schematic_<?php echo $row->pkey?>">download</a>
+								<a href="/apparatus_schematic_<?php echo strabo_h($row->pkey)?>">download</a>
 								<?php
 							}else{
 								?>
@@ -236,8 +236,8 @@ order by institute_name
 		}else{
 			?>
 			<div style="padding-bottom:20px;">
-			No apparatuses yet exist for <?php echo $irow->institute_name?>.
-			<?php if($irow->is_pi == "yes" || $is_admin){?>Please clicke <a href="add_apparatus?i=<?php echo $irow->institute_pkey?>">here</a> to add an apparatus.<?php }?>
+			No apparatuses yet exist for <?php echo strabo_h($irow->institute_name)?>.
+			<?php if($irow->is_pi == "yes" || $is_admin){?>Please clicke <a href="add_apparatus?i=<?php echo strabo_h($irow->institute_pkey)?>">here</a> to add an apparatus.<?php }?>
 			</div>
 			<?php
 		}

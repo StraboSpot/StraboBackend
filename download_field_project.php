@@ -111,7 +111,7 @@ include "includes/mheader.php";
 					<div class="container">
 
 						<header class="major">
-							<h2>Download/Share Project: <?php echo $projectname?></h2>
+							<h2>Download/Share Project: <?php echo strabo_h($projectname)?></h2>
 						</header>
 
 							<section id="content">

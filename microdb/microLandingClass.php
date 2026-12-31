@@ -199,7 +199,7 @@ class MicroLanding
 		?>
 		<div style="padding-left: <?php echo $padding?>px;">
 		<strong><?php echo $m->name?></strong>
-		<a href="javascript:switchToMicrograph('<?php echo $this->pkey?>', '<?php echo $m->id?>')";>
+		<a href="javascript:switchToMicrograph('<?php echo $this->pkey?>', '<?php echo preg_replace('/[^\w.\-]/', '', (string)$m->id)?>')";>
 			<img width="<?php echo 200-$padding?>" src="<?php echo $imagePath?>">
 		</a>
 		</div>
@@ -1046,7 +1046,7 @@ class MicroLanding
 				foreach($json->links as $af){
 					?>
 					<li>
-						<a href="<?php echo $af->url?>" target="_blank"><?php echo $af->label?></a>
+						<a href="<?php echo preg_match('#^\s*(https?://|mailto:|/|[\w.\-]+(/|$))#i', (string)$af->url) ? $af->url : '#'?>" target="_blank"><?php echo $af->label?></a>
 					</li>
 					<?php
 				}
