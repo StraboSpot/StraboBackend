@@ -48,11 +48,15 @@ RewriteRule ^microsync_data(/|$) - [F,L]
 RewriteRule ^ota_data(/|$) - [F,L]
 # Voice Stations audio (voicestations_data/, gitignored): never served; streamed only by the /db/ voice endpoints
 RewriteRule ^voicestations_data(/|$) - [F,L]
-# Synced StraboMicro projects have no static project.zip; the app still asks for that URL
-# (getProjectURL, getSharedURL, share codes), so a missing one is streamed by
-# download_micro_file.php (microsync/lib/MsSmz.php). Existing files are served as before.
-RewriteCond %{REQUEST_FILENAME} !-f
-RewriteRule ^straboMicroFiles/([0-9]+)/project\.zip$ download_micro_file.php?project_id=$1 [L]
+# Work folders of a StraboMicro upload (microdb/lib/upload_stage.php): never served
+RewriteRule ^(straboMicroFiles|microview/smzFiles|straboMicroView/smzFiles)/_(staging|trash)_ - [F,L]
+# A StraboMicro project file is never served by its number alone: download_micro_file.php wants a
+# public project, a signed-in person who may see it, or a ticket the server gave an app
+# (microdb/lib/download_ticket.php). The apps ask for straboMicroFiles/<ticket>/project.zip.
+RewriteRule ^(straboMicroFiles|microview/smzFiles|straboMicroView/smzFiles)/([0-9]+|t[0-9a-f]+)/project\.zip$ download_micro_file.php?project_id=$2 [L]
+RewriteRule ^straboMicroFiles/[0-9]+\.zip$ - [F,L]
+# Its project.json (all the text of the project) goes to the same people; the web viewers fetch it.
+RewriteRule ^(straboMicroFiles|microview/smzFiles|straboMicroView/smzFiles)/([0-9]+)/project\.json$ download_micro_json.php?project_id=$2&place=$1 [L]
 # A StraboMicro project's PDF follows the project's public / private switch: the file itself is
 # never served, download_micro_pdf.php checks who is asking (public project, or its owner).
 RewriteRule ^(straboMicroFiles|microview/smzFiles|straboMicroView/smzFiles)/([0-9]+)/project\.pdf$ download_micro_pdf.php?project_id=$2 [L]
