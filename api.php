@@ -2604,6 +2604,10 @@ File content of image is returned.
 			</ul>
 		</div>
 
+		<p>A memo (in <code class="literal">reports</code>) whose <code class="literal">report_privacy</code> is <code class="literal">only_me</code> is sent to its author only
+		(<code class="literal">straboUserId</code>; a memo without one belongs to the project's owner). The reply to a saved project follows the same rule.
+		A memo that was not sent stays on the server when the project is uploaded without it.</p>
+
 		<span class="emphasis"><em>Example response</em></span>
 		<div class="itemizedlist">
 			<ul class="itemizedlist" style="list-style-type: disc; ">
