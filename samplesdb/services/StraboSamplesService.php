@@ -2490,7 +2490,12 @@ class StraboSamplesService
             if (!empty($spineDiff)) {
                 $updatePayload['spine_diff'] = $spineDiff;
             }
-            $this->logChange($sampleId, $ownerPkey, 'update', $updatePayload, $source);
+            // opts.quietKeys: keys of the source's data that do not count as a
+            // change; a write that changes nothing else is not logged.
+            if (!isset($opts['quietKeys']) || !empty($spineDiff)
+                || !$this->sameSubsystemData($existing->$jsonbCol, $subsystemData, (array)$opts['quietKeys'])) {
+                $this->logChange($sampleId, $ownerPkey, 'update', $updatePayload, $source);
+            }
         }
 
         return array(
@@ -2893,12 +2898,26 @@ class StraboSamplesService
             foreach ($diffTargets as $f) {
                 $old = isset($oldRow->$f) ? $oldRow->$f : null;
                 $new = $spineFields[$f];
+                // The database answers coordinates as text: compare them as numbers.
+                if (($f === 'latitude' || $f === 'longitude') && is_numeric($old) && is_numeric($new)
+                    && abs((float)$old - (float)$new) < 1e-9) continue;
                 if ($old !== $new) {
                     $spineDiff[$f] = array('old' => $old, 'new' => $new);
                 }
             }
         }
         return $spineDiff;
+    }
+
+    /** Is the stored JSON the same as $new, leaving out $ignore (top-level keys)? */
+    protected function sameSubsystemData($stored, $new, array $ignore)
+    {
+        if ($stored === null || $new === null) return false;
+        $a = json_decode((string)$stored, true);
+        $b = json_decode((string)$this->encodeJsonOrNull($new), true);
+        if (!is_array($a) || !is_array($b)) return false;
+        foreach ($ignore as $k) { unset($a[$k], $b[$k]); }
+        return $a == $b;
     }
 
     protected function upsertSample_replaceChildren($resource, $sampleId, $ownerPkey, $items)

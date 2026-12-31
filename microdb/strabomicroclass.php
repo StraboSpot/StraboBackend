@@ -1926,7 +1926,7 @@ class StraboMicro
 
 				//Delete project just in case. Its files are only set aside until the new ones are in.
 				$setAside = micro_set_files_aside($this->db, $this->userpkey, $strabo_project_id);
-				$this->deleteProject($strabo_project_id);
+				$this->deleteProject($strabo_project_id, true);
 
 				//OK, let's populate the project
 				$project_metadata_id = $this->db->get_var("select nextval('micro_projectmetadata_id_seq')");
@@ -2016,7 +2016,7 @@ class StraboMicro
 
 				//Delete project just in case. Its files are only set aside until the new ones are in.
 				$setAside = micro_set_files_aside($this->db, $this->userpkey, $strabo_project_id);
-				$this->deleteProject($strabo_project_id);
+				$this->deleteProject($strabo_project_id, true);
 
 				//OK, let's populate the project
 				$project_metadata_id = $this->db->get_var("select nextval('micro_projectmetadata_id_seq')");
@@ -5182,6 +5182,14 @@ class StraboMicro
 				)
 		");
 
+		// This load replaced an earlier version of the project: its samples were
+		// left in StraboSamples; take out those it no longer has.
+		if($this->replacedSamples !== null){
+			require_once __DIR__ . '/lib/sample_sync.php';
+			micro_sample_sync_finish_replace($this->db, $this->replacedSamples, (string)$thisprojectmetadata->id, (int)$userpkey, (int)$project_metadata_id);
+			$this->replacedSamples = null;
+		}
+
 	}
 
 	public function getProjectCount($projectid){
@@ -5190,7 +5198,14 @@ class StraboMicro
 		return $projectcount;
 	}
 
-	public function deleteProject($projectid) {
+	/** Sample ids of the project version being replaced (micro_sample_sync_begin_replace), null when none is. */
+	private $replacedSamples = null;
+
+	/**
+	 * $replacing: a new version is loaded right after (loadProjectJSON), so the
+	 * samples stay in StraboSamples until it is in.
+	 */
+	public function deleteProject($projectid, $replacing = false) {
 
 		// The id goes into SQL below: nothing but an id may pass.
 		if(!self::isProjectId($projectid)) return null;
@@ -5213,7 +5228,11 @@ class StraboMicro
 			// DELETE runs against the source tables — once those rows are
 			// gone, we can no longer resolve the strabo_ids.
 			require_once __DIR__ . '/lib/sample_sync.php';
-			micro_sample_sync_remove_project($this->db, $projectid, (int)$this->userpkey);
+			if($replacing){
+				$this->replacedSamples = micro_sample_sync_begin_replace($this->db, $projectid, (int)$this->userpkey);
+			}else{
+				micro_sample_sync_remove_project($this->db, $projectid, (int)$this->userpkey);
+			}
 
 			// StraboSearch live-sync (§5.3): drop the project's index slice
 			// (micrographs + micrograph images + hosted sample fan-out rows).
