@@ -1,5 +1,7 @@
 <?
 
+require_once __DIR__ . '/../includes/safe_map_input.php';
+
 $datasetid = $_GET['datasetid'];
 $onload = " onload = \"gotoDataset($datasetid)\"";
 

@@ -12,7 +12,7 @@
 
 include("logincheck.php");
 
-$project_id = $_GET['project_id'];
+$project_id = (int)$_GET['project_id'];
 $raw = $_GET['r'];
 
 if($project_id==""){

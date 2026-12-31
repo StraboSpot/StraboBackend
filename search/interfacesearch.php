@@ -1,5 +1,7 @@
 <?
 
+require_once __DIR__ . '/../includes/safe_map_input.php';
+
 session_start();
 
 $dsids = $_GET['dsids'];

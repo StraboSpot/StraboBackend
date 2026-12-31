@@ -16,6 +16,12 @@ class CollaborationAuth {
     private $db;      // PostgreSQL connection
     private $neodb;   // Neo4j connection
 
+    /** Project and dataset ids go into Cypher as numbers: anything else becomes -1, which no node has. */
+    private static function nodeId($id): string {
+        $id = trim((string)$id);
+        return preg_match('/^[0-9]{1,18}\z/', $id) ? $id : '-1';
+    }
+
     public function __construct($db, $neodb) {
         $this->db = $db;
         $this->neodb = $neodb;
@@ -29,6 +35,7 @@ class CollaborationAuth {
      * @return ProjectContext
      */
     public function getProjectContext(int $userpkey, string $projectId): ProjectContext {
+        $projectId = self::nodeId($projectId);
         $context = new ProjectContext();
         $context->requestingUser = $userpkey;
         $context->projectId = $projectId;
@@ -272,6 +279,7 @@ class CollaborationAuth {
      * @return array ['allowed' => bool, 'reason' => string|null]
      */
     public function canInviteUser(string $projectId, int $inviteeUserpkey): array {
+        $projectId = self::nodeId($projectId);
         // Check Neo4j for active project
         $hasActiveProject = $this->neodb->get_var(
             "MATCH (p:Project) WHERE p.id = $projectId AND p.userpkey = $inviteeUserpkey RETURN count(p)"
@@ -328,6 +336,7 @@ class CollaborationAuth {
      * @return array ['allowed' => bool, 'reason' => string|null]
      */
     public function canUploadProjectAsOwner(string $projectId, int $userpkey): array {
+        $projectId = self::nodeId($projectId);
         // Project transfer tombstone (docs/ProjectTransfer_Design.md D4): the
         // old owner's devices still hold a full copy of a transferred project
         // and would recreate it under the old account on the next sync,
@@ -375,6 +384,7 @@ class CollaborationAuth {
      * @return array ['allowed' => bool, 'reason' => string|null]
      */
     public function canRestoreVersion(string $projectId, int $userpkey): array {
+        $projectId = self::nodeId($projectId);
         // Check if user is collaborating on any project with this ID
         $isCollaborating = $this->db->get_var_prepared(
             "SELECT COUNT(*) FROM collaborators
@@ -410,6 +420,7 @@ class CollaborationAuth {
      * @return ProjectContext|null - Returns null if dataset not found or not linked to a project
      */
     public function getDatasetContext(int $userpkey, string $datasetId): ?ProjectContext {
+        $datasetId = self::nodeId($datasetId);
         // Project IDs are not unique across users - multiple users may have
         // datasets with the same ID. Prefer the requesting user's own copy first,
         // then fall back to any project containing the dataset (for collaborator lookups).
@@ -452,6 +463,7 @@ class CollaborationAuth {
      * @return array|null - ['projectId' => string, 'ownerPkey' => int] or null if not found
      */
     public function getDatasetOwnerInfo(string $datasetId): ?array {
+        $datasetId = self::nodeId($datasetId);
         $records = $this->neodb->query(
             "MATCH (p:Project)-[:HAS_DATASET]->(d:Dataset {id:$datasetId})
              RETURN p.id as projectId, p.userpkey as ownerPkey"

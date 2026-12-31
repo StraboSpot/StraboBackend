@@ -36,7 +36,7 @@ class ProjectTimestampController extends MyController
 
 		if(isset($request->url_elements[2])) {
 
-			$projectId = $request->url_elements[2];
+			$projectId = (int)$request->url_elements[2];
 
 			// Check if user has write access to this project
 			$context = $this->auth->getProjectContext($this->strabo->userpkey, $projectId);
@@ -48,7 +48,7 @@ class ProjectTimestampController extends MyController
 
 			if($upload['timestamp'] != ""){
 
-				$timestamp = $upload['timestamp'];
+				$timestamp = (int)$upload['timestamp'];
 				$userpkey = $context->effectiveOwner;
 
 				//update here

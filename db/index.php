@@ -84,23 +84,8 @@ $db->query("
 ");
 
 //Store username, request, request_uri, rawinput, date
-$db->query("
-	insert into rawcache (
-							username,
-							request,
-							request_uri,
-							rawdata,
-							request_method,
-							user_agent
-						) values (
-							'$username',
-							'".$request->url_elements[1]."',
-							'".$_SERVER["REQUEST_URI"]."',
-							'".pg_escape_string($rawinput)."',
-							'$request_method',
-							'$user_agent'
-							);
-");
+$db->prepare_query("INSERT INTO rawcache (username, request, request_uri, rawdata, request_method, user_agent) VALUES ($1, $2, $3, $4, $5, $6)",
+	array((string)($username ?? ''), (string)($request->url_elements[1] ?? ''), (string)$_SERVER["REQUEST_URI"], $rawinput, (string)$request_method, (string)$user_agent));
 
 // route the request to the right place
 $request_type = $request->url_elements[1];
