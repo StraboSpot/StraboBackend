@@ -219,7 +219,7 @@ class FieldbookBuild
 			$state['state'] = 'failed'; $state['error'] = $e->getMessage();
 		} catch (Throwable $e) {
 			if (ob_get_level()) ob_end_clean();
-			$state['state'] = 'failed'; $state['error'] = 'The book could not be built: ' . $e->getMessage();
+			$state['state'] = 'failed'; $state['error'] = 'The book could not be built. Please try again in a few minutes.';
 			error_log('fieldbook_run ' . $key . ': ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
 		}
 		$state['finished'] = microtime(true);

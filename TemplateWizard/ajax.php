@@ -61,5 +61,6 @@ try {
             echo json_encode(array('ok' => false, 'message' => 'Unknown action.'));
     }
 } catch (Exception $e) {
-    echo json_encode(array('ok' => false, 'message' => 'Server error: ' . $e->getMessage()));
+    error_log('TemplateWizard: ' . $e->getMessage());
+    echo json_encode(array('ok' => false, 'message' => 'Something went wrong on our side. Please try again in a few minutes.'));
 }
