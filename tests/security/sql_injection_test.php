@@ -54,6 +54,20 @@ try {
 		$r = http("/$q$bad"); check("$q: refused", $r[0] === 400, "$r[0] $r[1]");
 	}
 
+	// The search filters of the four search pages: a value that waits must not wait, and an ordinary one must work.
+	$wait = "x' or (select 1 from pg_sleep(2)) is not null or '1'='2";
+	foreach (array('doi', 'search', 'fieldland', 'spotdetails') as $d) {
+		foreach (array('minYear', 'maxYear', 'imageType', 'rockType', 'metFacies', 'keyword', 'owner', 'sampleID', 'tectonicProvince') as $type) {
+			$ask = function ($v) use ($d, $type) { return http("/$d/interfacesearch.php" . ($d === 'spotdetails' ? '' : '?dsids=3-1'), array(CURLOPT_POSTFIELDS => json_encode(array('params' => array(array('qualifier' => 'and', 'constraints' => array(array('constraintType' => $type, 'constraintValue' => $v)))))))); };
+			$r = $ask($type === 'owner' ? '0 or (select 1 from pg_sleep(2)) is not null' : $wait); $quiet = $ask('1');
+			check("$d filter $type: the value is not run", $r[3] < 1.8 + $quiet[3], round($r[3], 1) . ' s, plain ' . round($quiet[3], 1) . ' s');
+		}
+	}
+	foreach (array('owner' => 'owner=1', 'sampleID' => "O'Neil") as $type => $v) {
+		$r = http('/spotdetails/interfacesearch.php', array(CURLOPT_POSTFIELDS => json_encode(array('params' => array(array('constraints' => array(array('constraintType' => $type, 'constraintValue' => $v))))))));
+		check("spotdetails filter $type: answers", $r[0] === 200 && !preg_match('/Fatal|syntax error/', $r[1]), "$r[0] $r[1]");
+	}
+
 	echo "== B. request log\n";
 	foreach ($apis as $api => $auth) {
 		$m = $mark . $api . 'A'; $ua = "$m'||(6*7)||'";

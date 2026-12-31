@@ -60,15 +60,15 @@ foreach($json as $searchitem){
 
 	if($constraints[0]->constraintType == "minYear" || $constraints[0]->constraintType == "minYear"){
 		if($constraints[0]->constraintType == "minYear"){
-			$minyear = $constraints[0]->constraintValue;
+			$minyear = (int)$constraints[0]->constraintValue;
 			if($constraints[1]->constraintType == "maxYear"){
-				$maxyear = $constraints[1]->constraintValue;
+				$maxyear = (int)$constraints[1]->constraintValue;
 			}else{
 				$maxyear = 9999;
 			}
 		}elseif($constraints[0]->constraintType == "maxYear"){
 			$minyear = 0;
-			$maxyear = $constraints[0]->constraintValue;
+			$maxyear = (int)$constraints[0]->constraintValue;
 		}
 
 		$thisitem .= "spot.date_created $notword BETWEEN '".$minyear."-1-1' AND '".$maxyear."-12-31'";
@@ -78,7 +78,7 @@ foreach($json as $searchitem){
 	//Image Type
 	if($constraints[0]->constraintType == "imageType" ){
 		if($constraints[0]->constraintValue != ""){
-			$imagetype = $constraints[0]->constraintValue;
+			$imagetype = pg_escape_string((string)$constraints[0]->constraintValue);
 
 			$thisitem .= "image.image_type ". $notsymbol ."= '$imagetype'";
 		}
@@ -97,7 +97,7 @@ foreach($json as $searchitem){
 			}
 
 
-			$newkeywords = implode(" & ", $newkeywords);
+			$newkeywords = pg_escape_string(implode(" & ", $newkeywords));
 
 			//WHERE keywords @@ to_tsquery('!rock & !bar');
 
@@ -129,7 +129,7 @@ foreach($json as $searchitem){
 
 	//Owner
 	if($constraints[0]->constraintType == "owner" ){
-		$ownerpkey = $constraints[0]->constraintValue;
+		$ownerpkey = (int)$constraints[0]->constraintValue;
 		$thisitem .= "users.pkey ".$notsymbol."= $ownerpkey";
 		$userpkey=0;
 	}
@@ -146,7 +146,7 @@ foreach($json as $searchitem){
 
 	//Sample ID
 	if($constraints[0]->constraintType == "sampleID" ){
-		$sampleid = strtolower($constraints[0]->constraintValue);
+		$sampleid = pg_escape_string(strtolower((string)$constraints[0]->constraintValue));
 		$thisitem .= "lower(sample.sample_id) ".$notsymbol."= '$sampleid'";
 		$userpkey=0;
 	}
