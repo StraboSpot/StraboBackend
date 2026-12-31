@@ -117,7 +117,7 @@ class ProjectDatasetSpotController extends MyController
 					}
 
 					$safe_userpkey = addslashes($userpkey);
-					$safe_spotid = addslashes($spotid);
+					$safe_spotid = (int)$spotid;
 					$safe_newwkt = addslashes($newwkt);
 					$safe_origwkt = addslashes($origwkt);
 

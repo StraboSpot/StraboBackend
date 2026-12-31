@@ -42,7 +42,7 @@ class MoveSpotToDatasetController extends MyController
 		}
 
 		$modified_timestamp = $upload['modified_timestamp'];
-		if($modified_timestamp == ""){
+		if(!is_numeric($modified_timestamp) || $modified_timestamp <= 0){
 			//Error, modified timestamp not provided
 			header("Bad Request", true, 404);
 			$data["Error"] = "Modified timestamp not provided.";
@@ -51,6 +51,10 @@ class MoveSpotToDatasetController extends MyController
 
 		// Check permissions on the TARGET dataset first (this also yields the
 		// effectiveOwner used to resolve the source dataset below).
+		// The three values go into Neo4j queries as numbers.
+		$spotid = (int)$spotid;
+		$datasetid = (int)$datasetid;
+		$modified_timestamp = (int)$modified_timestamp;
 		$originalUserpkey = $this->strabo->userpkey;
 		$targetContext = $this->auth->getDatasetContext($originalUserpkey, $datasetid);
 		if ($targetContext !== null && !$this->auth->canEditDataset($targetContext, $targetContext->datasetCreatedBy)) {

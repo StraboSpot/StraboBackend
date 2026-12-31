@@ -44,6 +44,10 @@ class ProjectDeleteDatasetController extends MyController
 
 		if(!$errors){
 
+			// The ids go into Neo4j queries as numbers.
+			$projectid = (int)$projectid;
+			$datasetid = (int)$datasetid;
+
 			// Check project authorization
 			$context = $this->auth->getProjectContext($this->strabo->userpkey, $projectid);
 

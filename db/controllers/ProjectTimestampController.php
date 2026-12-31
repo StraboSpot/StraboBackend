@@ -36,7 +36,7 @@ class ProjectTimestampController extends MyController
 
 		if(isset($request->url_elements[2])) {
 
-			$projectId = $request->url_elements[2];
+			$projectId = (int)$request->url_elements[2];
 
 			// Check if user has write access to this project
 			$context = $this->auth->getProjectContext($this->strabo->userpkey, $projectId);
@@ -46,9 +46,9 @@ class ProjectTimestampController extends MyController
 				return $this->forbidden("You don't have permission to update this project");
 			}
 
-			if($upload['timestamp'] != ""){
+			if(is_numeric($upload['timestamp'] ?? '') && $upload['timestamp'] > 0){
 
-				$timestamp = $upload['timestamp'];
+				$timestamp = (int)$upload['timestamp'];
 				$userpkey = $context->effectiveOwner;
 
 				//update here

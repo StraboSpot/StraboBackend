@@ -1,4 +1,6 @@
 <?
+
+require_once __DIR__ . '/../includes/safe_map_input.php';
 ob_start('ob_gzhandler');
 
 include_once "../includes/config.inc.php"; //credentials, etc

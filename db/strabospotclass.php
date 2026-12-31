@@ -184,7 +184,19 @@ class StraboSpot
 		$this->db->prepare_query("SELECT pg_advisory_unlock(7501, hashtext($1))", array($key));
 	}
 
+	/**
+	 * Spot, dataset, project and image ids go into Cypher as numbers. Anything that is not a whole
+	 * number becomes -1, an id no node has, so the caller sees "not found".
+	 */
+	private function nodeId($id){
+		if(is_int($id)) return $id;
+		if(is_float($id)) $id = sprintf('%.0f', $id);
+		$id = is_scalar($id) ? trim((string)$id) : '';
+		return preg_match('/^-?[0-9]{1,18}\z/', $id) ? (int)$id : -1;
+	}
+
 	public function getSingleSpot($feature_id){
+		$feature_id = $this->nodeId($feature_id);
 
 		$querystring="MATCH (s:Spot {id:$feature_id,userpkey:$this->userpkey}) optional match (s)-[b:HAS_IMAGE]-(i:Image) with s, collect(i) as i RETURN s,i;";
 
@@ -245,6 +257,7 @@ class StraboSpot
 	}
 
 	public function findSpot($spot_id){
+		$spot_id = $this->nodeId($spot_id);
 
 		$querystring = "MATCH (n:Spot) WHERE (n.id = $spot_id) and n.userpkey = $this->userpkey RETURN id(n);";
 
@@ -259,6 +272,7 @@ class StraboSpot
 	}
 
 	public function findImage($image_id){
+		$image_id = $this->nodeId($image_id);
 
 		$querystring = "MATCH (n:Image) WHERE n.id = $image_id RETURN count(*);";
 
@@ -275,6 +289,7 @@ class StraboSpot
 	}
 
 	public function deleteSingleSpot($id,$newuserpkey=""){
+		$id = $this->nodeId($id);
 
 		if($newuserpkey != ""){
 			$userpkey = $newuserpkey;
@@ -1050,6 +1065,7 @@ class StraboSpot
 	}
 
 	public function buildDatasetRelationships($datasetid){
+		$datasetid = $this->nodeId($datasetid);
 
 		$record = $this->neodb->getRecord("match (p:Project)-[r:HAS_DATASET]->(d:Dataset) where d.id=$datasetid and d.userpkey=$this->userpkey return p");
 		$projectid = $this->neodb->get_var("match (p:Project)-[HAS_DATASET]->(d:Dataset) where d.id=$datasetid return p.id");
@@ -1059,6 +1075,7 @@ class StraboSpot
 	}
 
 	public function deleteDatasetRelationships($datasetid){
+		$datasetid = $this->nodeId($datasetid);
 
 		$this->neodb->query("match ()-[r:IS_TAGGED]->() where r.datasetid=$datasetid and r.userpkey=$this->userpkey delete r");
 		$this->neodb->query("match ()-[r:IS_RELATED_TO]->() where r.datasetid=$datasetid and r.userpkey=$this->userpkey delete r");
@@ -1066,6 +1083,7 @@ class StraboSpot
 	}
 
 	public function buildProjectRelationships($projectid){
+		$projectid = $this->nodeId($projectid);
 
 		$record = $this->neodb->getRecord("match (p:Project) where p.id=$projectid and p.userpkey=$this->userpkey return p");
 		$datasetid = $this->neodb->get_var("match (p:Project)-[HAS_DATASET]->(d:Dataset) where p.id=$projectid return d.id");
@@ -1519,6 +1537,7 @@ class StraboSpot
 	}
 
 	public function getSingleDataset($feature_id){
+		$feature_id = $this->nodeId($feature_id);
 
 		//$querystring = "MATCH (n:Dataset) WHERE n.id = $feature_id RETURN n;"; //JMA 2023-03-20
 		$querystring = "MATCH (n:Dataset) WHERE n.id = $feature_id and n.userpkey = $this->userpkey RETURN n;";
@@ -1576,6 +1595,7 @@ class StraboSpot
 	}
 
 	public function findDataset($feature_id){
+		$feature_id = $this->nodeId($feature_id);
 
 		$querystring = "MATCH (n:Dataset) WHERE n.id = $feature_id and n.userpkey = $this->userpkey RETURN id(n);";
 
@@ -1601,6 +1621,7 @@ class StraboSpot
 	}
 
 	public function getDatasetId($spotid){
+		$spotid = $this->nodeId($spotid);
 
 		if($this->userpkey!=99999){
 			$userpkeystring=" {userpkey:$this->userpkey}";
@@ -1611,6 +1632,7 @@ class StraboSpot
 	}
 
 	public function getProjectId($datasetid){
+		$datasetid = $this->nodeId($datasetid);
 
 		if($this->userpkey!=99999){
 			$userpkeystring=" {userpkey:$this->userpkey}";
@@ -1625,12 +1647,14 @@ class StraboSpot
 	}
 
 	public function getImageFilenameOld($imageid){
+		$imageid = $this->nodeId($imageid);
 		$filename = $this->neodb->get_var("match (i:Image {id:$imageid}) return i.filename"); //open up due to search
 		return $filename;
 
 	}
 
 	public function getImageFilename($imageid){
+		$imageid = $this->nodeId($imageid);
 
 		$foundfilename="";
 		$filenames = $this->neodb->get_results("match (i:Image {id:$imageid}) where i.filename <> \"\" return i.filename"); //open up due to search
@@ -1701,6 +1725,7 @@ class StraboSpot
 	}
 
 	public function deleteSingleDataset($datasetid){
+		$datasetid = $this->nodeId($datasetid);
 
 		//first, get projecid and create version
 		if($projectid=$this->getProjectId($datasetid)){
@@ -1775,6 +1800,8 @@ class StraboSpot
 	}
 
 	public function datasetExistsInOtherProject($datasetid,$projectid){
+		$datasetid = $this->nodeId($datasetid);
+		$projectid = $this->nodeId($projectid);
 
 		$count = $this->neodb->get_var("match (p:Project)-[:HAS_DATASET]->(d:Dataset {id:$datasetid,userpkey:$this->userpkey}) where p.id <> $projectid return count(*)");
 
@@ -1787,6 +1814,8 @@ class StraboSpot
 	}
 
 	public function spotExistsInOtherDataset($spotid,$datasetid){
+		$spotid = $this->nodeId($spotid);
+		$datasetid = $this->nodeId($datasetid);
 
 		$count = $this->neodb->get_var("match (d:Dataset)-[:HAS_SPOT]->(s:Spot {id:$spotid,userpkey:$this->userpkey}) where d.id <> $datasetid return count(*)");
 
@@ -1991,6 +2020,7 @@ class StraboSpot
 	 * @return object|null The dataset data or null if not found
 	 */
 	private function getDatasetById($feature_id){
+		$feature_id = $this->nodeId($feature_id);
 		$querystring = "MATCH (n:Dataset) WHERE n.id = $feature_id AND (n.userpkey = $this->userpkey OR (:Project {userpkey: $this->userpkey})-[:HAS_DATASET]->(n)) RETURN n, id(n) as id ORDER BY CASE WHEN n.userpkey = $this->userpkey THEN 0 ELSE 1 END;";
 		$records = $this->neodb->query($querystring);
 
@@ -2120,6 +2150,7 @@ class StraboSpot
 	}
 
 	public function getDatasetRawData($feature_id){
+		$feature_id = $this->nodeId($feature_id);
 
 		//get the data from neo4j
 		// don't need this, this request comes from my_data page $feature_id = $this->straboIDToID($feature_id);
@@ -2691,6 +2722,7 @@ class StraboSpot
 	}
 
 	public function getDatasetProjectName($dataset_id){
+		$dataset_id = $this->nodeId($dataset_id);
 
 		$querystring = "match (p:Project)-[r:HAS_DATASET]->(a:Dataset) where a.userpkey=$this->userpkey and a.id=$dataset_id RETURN p.json_description;";
 
@@ -3026,6 +3058,7 @@ class StraboSpot
 	//recursively gets real-world coordinates from pixel-coordinates for a single spot
 	//relies on graph db to get image basemaps and spots
 	public function fixSpotCoordinates($imageid){
+		$imageid = $this->nodeId($imageid);
 
 		$querystring = "match (s:Spot)-[HAS_IMAGE]->(i:Image) where s.userpkey=$this->userpkey and i.id=$imageid return s;";
 		$spot = $this->neodb->getNode($querystring);
@@ -3042,6 +3075,8 @@ class StraboSpot
 	}
 
 	public function findSpotInDataset($dataset_id,$spot_id){
+		$dataset_id = $this->nodeId($dataset_id);
+		$spot_id = $this->nodeId($spot_id);
 
 		$querystring = "match (a:Dataset)-[r:CONTAINS]->(b:Spot) where a.userpkey=$this->userpkey and a.id=$dataset_id and b.id=$spot_id return count(*);";
 		$body = $this->neodb->query($querystring);
@@ -3107,10 +3142,12 @@ class StraboSpot
 	}
 
 	public function removeSpotFromDataset($spotid){
+		$spotid = $this->nodeId($spotid);
 		$this->neodb->query("match (d:Dataset)-[r:HAS_SPOT]->(s:Spot) where s.userpkey=$this->userpkey and s.id=$spotid delete r;");
 	}
 
 	public function straboIDToID($id,$type,$userpkey=""){
+		$id = $this->nodeId($id);
 
 		if($userpkey == "") $userpkey = $this->userpkey;
 		$querystring = "match (a:$type) where a.userpkey=$userpkey and a.id=$id return id(a);";
@@ -3122,16 +3159,19 @@ class StraboSpot
 	}
 
 	public function deleteDatasetReltationships($feature_id){
+		$feature_id = $this->nodeId($feature_id);
 		$projectid=$this->neodb->get_var("match (p:Project)-[HAS_DATASET]->(d:Dataset) where d.id=$feature_id return p.id");
 		$this->deleteProjectReltationships($projectid);
 	}
 
 	public function deleteProjectReltationships($feature_id){
+		$feature_id = $this->nodeId($feature_id);
 		$this->neodb->query("match ()-[r:IS_RELATED_TO {projectid:$feature_id,userpkey:$this->userpkey}]-() delete r;");
 		$this->neodb->query("match ()-[rr:IS_TAGGED {projectid:$feature_id,userpkey:$this->userpkey}]-() delete rr;");
 	}
 
 	public function deleteDatasetSpots($feature_id){
+		$feature_id = $this->nodeId($feature_id);
 
 		// Mirror sample removal BEFORE the bulk Neo4j delete (spots still
 		// exist). Only the DELETE-verb actions reach this; the bulk-upload
@@ -3181,6 +3221,7 @@ class StraboSpot
 	 * @return stdClass Image info including filename, dimensions, etc.
 	 */
 	public function getImageInfo($image_id){
+		$image_id = $this->nodeId($image_id);
 
 		// First try direct ownership
 		$querystring = "MATCH (n:Image) WHERE n.id = $image_id and n.userpkey = $this->userpkey RETURN n limit 1;";
@@ -3237,6 +3278,7 @@ class StraboSpot
 	 * @return bool True if deletion was performed
 	 */
 	public function deleteImage($image_id){
+		$image_id = $this->nodeId($image_id);
 
 		// First try direct ownership
 		$querystring = "MATCH (n:Image) WHERE n.id = $image_id AND n.userpkey = $this->userpkey
@@ -4009,7 +4051,9 @@ stdClass Object
 		$imagefiletype = $file['type'];
 		$imagefiletmp_name = $file['tmp_name'];
 		$imagefilesize = $file['size'];
-		$extension = end(explode(".",$imagefilename));
+		// Saved under the web root: only ever as a picture, whatever the upload is called.
+		$extension = strtolower(pathinfo((string)$imagefilename, PATHINFO_EXTENSION));
+		if(!in_array($extension, array('jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'tif', 'tiff', 'bmp'), true)) $extension = 'jpg';
 
 		$error="";
 
@@ -4057,6 +4101,7 @@ stdClass Object
 	}
 
 	public function projectExists($projectid){
+		$projectid = $this->nodeId($projectid);
 		$count = $this->neodb->get_var("match (p:Project {id:$projectid,userpkey:$this->userpkey}) return count(p)");
 		if($count>0){
 			return true;
@@ -4066,6 +4111,7 @@ stdClass Object
 	}
 
 	public function deleteProject($project_id){
+		$project_id = $this->nodeId($project_id);
 
 		//********************************************************************
 		// check for feature with userid and id
@@ -4220,6 +4266,7 @@ public function combineTags($group1, $group2){
 }
 
 public function getSpotName($id){
+		$id = $this->nodeId($id);
 	$spotname = $this->neodb->get_var("match (s:Spot) where s.id = $id and s.userpkey = $this->userpkey return s.name;");
 	return $spotname;
 }
@@ -5655,6 +5702,7 @@ public function getSpotName($id){
 	 * @return object Dataset properties
 	 */
 	public function getDataset($feature_id, $createdBy = null){
+		$feature_id = $this->nodeId($feature_id);
 
 		// Build filter for user access
 		if($createdBy !== null){
@@ -5699,6 +5747,7 @@ public function getSpotName($id){
 	 * @return object Project properties
 	 */
 	public function getProject($feature_id, $ownerPkey = ""){
+		$feature_id = $this->nodeId($feature_id);
 
 		if($ownerPkey != ""){
 			$userpkeystring=" and n.userpkey = $ownerPkey";
@@ -5976,6 +6025,7 @@ public function getSpotName($id){
 	 * @return array Dataset data with isReadOnly flags
 	 */
 	public function getProjectDatasets($feature_id, $originalUserpkey = null, $isOwner = true, $isHalted = false, $permissionLevel = 'owner'){
+		$feature_id = $this->nodeId($feature_id);
 
 		// Default to current userpkey if not provided
 		if($originalUserpkey === null){
@@ -6115,6 +6165,7 @@ public function getSpotName($id){
 	 * $this->userpkey is the project's owner here (the controller sets it).
 	 */
 	private function projectMemoImageTimestamps($projectid){
+		$projectid = $this->nodeId($projectid);
 
 		$out = array();
 
@@ -6157,6 +6208,7 @@ public function getSpotName($id){
 	}
 
 	public function findProject($feature_id){
+		$feature_id = $this->nodeId($feature_id);
 
 		$querystring = "MATCH (n:Project) WHERE n.id = $feature_id and n.userpkey = $this->userpkey RETURN id(n);";
 
@@ -6188,6 +6240,8 @@ public function getSpotName($id){
 	}
 
 	public function findDatasetInProject($projectid,$datasetid){
+		$projectid = $this->nodeId($projectid);
+		$datasetid = $this->nodeId($datasetid);
 
 		$querystring = "match (a:Project)-[r:HAS_DATASET]->(b) where a.userpkey=$this->userpkey and a.id=$projectid and b.id=$datasetid return count(*);";
 		$count = $this->neodb->get_var($querystring);
@@ -6214,6 +6268,8 @@ public function getSpotName($id){
 	 * @return array Response data
 	 */
 	public function addDatasetToProject($from, $to, $relationshiptype, $ownerPkey = null, $originalUploader = null){
+		$from = $this->nodeId($from);
+		$to = $this->nodeId($to);
 
 		//from = project	to = dataset
 		$datasetid = $to;
@@ -6314,6 +6370,7 @@ public function getSpotName($id){
 	}
 
 	public function deleteProjectDatasets($project_id){
+		$project_id = $this->nodeId($project_id);
 
 		// Mirror sample removal BEFORE the bulk Neo4j delete (spots still
 		// exist). Without this the project's datasets' mirrored samples orphan.
@@ -6417,6 +6474,7 @@ public function getSpotName($id){
 	 * @return mixed Modified timestamp or null if not found/not accessible
 	 */
 	public function getImageTimestamp($feature_id){
+		$feature_id = $this->nodeId($feature_id);
 
 		// First try direct ownership
 		$querystring = "MATCH (n:Image) WHERE n.id = $feature_id and n.userpkey = $this->userpkey RETURN n.modified_timestamp;";
@@ -6458,6 +6516,7 @@ public function getSpotName($id){
 	 * @return bool True if image file exists and user has access
 	 */
 	public function findImageFile($feature_id){
+		$feature_id = $this->nodeId($feature_id);
 
 		// First try direct ownership
 		$querystring = "MATCH (n:Image) WHERE n.id = $feature_id and n.userpkey = $this->userpkey RETURN n.filename;";
@@ -6535,6 +6594,7 @@ public function getSpotName($id){
 	}
 
 	public function getImageFiles($datasetid){
+		$datasetid = $this->nodeId($datasetid);
 
 		$out = array();
 		//$images = $this->neodb->get_results("match (d:Dataset {id:$datasetid,userpkey:$this->userpkey})-[r:HAS_SPOT]->(s:Spot)-[:HAS_IMAGE]->(i:Image) return i;");
@@ -6564,6 +6624,8 @@ public function getSpotName($id){
 	}
 
 	public function switchVersion($uuid){ //switches project to saved version
+
+		if(!preg_match('/^[A-Za-z0-9\-]+\z/', (string)$uuid)) return false;
 
 		if(file_exists("/srv/app/www/versions/$uuid")){
 
@@ -6730,6 +6792,7 @@ public function getSpotName($id){
 	}
 
 	public function createVersion($projectid){ //creates a version of a project for backup purposes
+		$projectid = $this->nodeId($projectid);
 
 		$project = $this->getProject($projectid);
 
@@ -6886,6 +6949,7 @@ public function getSpotName($id){
 	}
 
 	public function setProjectCenter($projectid, $ownerPkey = null){
+		$projectid = $this->nodeId($projectid);
 		//gathers geometries for project and calculates center
 		// $ownerPkey: when collaborating, pass the project owner's pkey; defaults to current user
 		$ownerPkey = (int)($ownerPkey ?? $this->userpkey);
@@ -6941,6 +7005,7 @@ public function getSpotName($id){
 	}
 
 	public function setDatasetCenter($datasetid, $ownerPkey = null){
+		$datasetid = $this->nodeId($datasetid);
 		// $ownerPkey: when collaborating, pass the project owner's pkey; defaults to current user
 		$ownerPkey = $ownerPkey ?? $this->userpkey;
 
@@ -7008,6 +7073,7 @@ public function getSpotName($id){
 	}
 
 	private function buildPgProjectUnlocked($projectid, $thisuserpkey){
+		$projectid = $this->nodeId($projectid);
 
 		$userrow = $this->db->get_row("select * from users where pkey = $thisuserpkey");
 		if(!$userrow){
@@ -7107,6 +7173,7 @@ public function getSpotName($id){
 	}
 
 	private function buildPgDatasetUnlocked($datasetid, $thisuserpkey){
+		$datasetid = $this->nodeId($datasetid);
 
 		//add neo4j dataset to postgres for search
 
@@ -7180,7 +7247,7 @@ public function getSpotName($id){
 			$spots = $json['features'];
 
 			foreach($spots as $spot){
-				$strabo_spot_id = $spot['properties']['id'];
+				$strabo_spot_id = $this->nodeId($spot['properties']['id']);
 
 				//need to set location from wkt instead??????????????????????????
 
@@ -7215,11 +7282,11 @@ public function getSpotName($id){
 					if($spot['properties']['orientation_data']) $orientation_exists = "TRUE";
 					if($spot['properties']['microstructure_data']) $micro_exists = "TRUE";
 
-					$geotype = strtolower($spot['geometry']->type);
+					$geotype = pg_escape_string(strtolower((string)$spot['geometry']->type));
 
 					$rwg = $spot['real_world_geometry'];
 					if($rwg!=""){
-						$rwg = json_encode($spot['real_world_geometry']);
+						$rwg = pg_escape_string(json_encode($spot['real_world_geometry']));
 					}
 
 					unset($spot['real_world_geometry']);
@@ -7227,7 +7294,7 @@ public function getSpotName($id){
 					$spotjson = json_encode($spot, JSON_PRETTY_PRINT);
 					$spotjson = pg_escape_string($spotjson);
 
-					$spotunixtime = substr($spot['properties']['id'], 0, 10);
+					$spotunixtime = (int)substr((string)$strabo_spot_id, 0, 10);
 
 					$properties = (object)$spot['properties'];
 
@@ -7384,8 +7451,8 @@ public function getSpotName($id){
 						$images = $properties->images;
 						foreach($images as $image){
 							$image_pkey = $this->db->get_var("select nextval('image_image_pkey_seq')");
-							$image_type = $image['image_type'];
-							$strabo_image_id = $image['id'];
+							$image_type = pg_escape_string((string)$image['image_type']);
+							$strabo_image_id = pg_escape_string((string)$image['id']);
 
 							$image_title = pg_escape_string($image['title']);
 							$image_caption = pg_escape_string($image['caption']);
@@ -7417,7 +7484,7 @@ public function getSpotName($id){
 							if($sample_id==""){
 								$sample_id = pg_escape_string($sample->label);
 							}
-							$rock_type = $sample->material_type;
+							$rock_type = pg_escape_string((string)$sample->material_type);
 							$strabo_sample_id = pg_escape_string($sample->id);
 
 							$sample_query = "insert into sample values (	$sample_pkey,
@@ -7461,6 +7528,8 @@ public function getSpotName($id){
 									}
 								}
 
+								$saverocktype = pg_escape_string($saverocktype);
+								$savemetamorphic = pg_escape_string((string)$savemetamorphic);
 								if($saverocktype!=""){
 									$this->db->query("
 											insert into rock_type (
@@ -7496,6 +7565,7 @@ public function getSpotName($id){
 	}
 
 	public function deletePGDataset($datasetid){
+		$datasetid = $this->nodeId($datasetid);
 
 		//delete neo4j dataset from postgres for search
 
@@ -7505,6 +7575,7 @@ public function getSpotName($id){
 	}
 
 	public function deletePGProject($projectid){
+		$projectid = $this->nodeId($projectid);
 
 		//add neo4j dataset to postgres for search
 

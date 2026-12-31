@@ -96,6 +96,8 @@ class StraboExp
 	}
 
 	public function insertApparatus($json, $facility_pkey, $files, $apparatus_pkey=""){
+		if($facility_pkey != "") $facility_pkey = (int)$facility_pkey;
+		if($apparatus_pkey != "") $apparatus_pkey = (int)$apparatus_pkey;
 
 		$app = $json->apparatus;
 		$name = pg_escape_string($app->name);
@@ -392,6 +394,7 @@ class StraboExp
 	}
 
 	public function insertFacility($json, $facility_pkey = ""){
+		if($facility_pkey != "") $facility_pkey = (int)$facility_pkey;
 
 		$fac = $json->facility;
 
@@ -449,7 +452,7 @@ class StraboExp
 				$storejson->uuid = $row->uuid;
 				$storejson->created_timestamp = (int) $row->created_timestamp;
 				$storejson->modified_timestamp = (int) $modified_timestamp;
-				$storejson = json_encode($storejson, JSON_PRETTY_PRINT);
+				$storejson = pg_escape_string(json_encode($storejson, JSON_PRETTY_PRINT));
 
 				$this->db->query("
 					update apprepo.facility set
@@ -503,7 +506,7 @@ class StraboExp
 			$storejson->uuid = $uuid;
 			$storejson->created_timestamp = $created_timestamp;
 			$storejson->modified_timestamp = $modified_timestamp;
-			$storejson = json_encode($storejson, JSON_PRETTY_PRINT);
+			$storejson = pg_escape_string(json_encode($storejson, JSON_PRETTY_PRINT));
 
 			$this->db->query("
 				insert into apprepo.facility values (
@@ -547,7 +550,7 @@ class StraboExp
 
 	public function getFacility($uuid){
 
-		$row = $this->db->get_row("select * from straboexp_facility where uuid = '$uuid'");
+		$row = $this->db->get_row_prepared("select * from straboexp_facility where uuid = $1", array((string)$uuid));
 
 		if($row->pkey == ""){
 			//show error
@@ -641,6 +644,7 @@ class StraboExp
 	}
 
 	public function updateProjectKeywords($project_pkey){
+		if($project_pkey != "") $project_pkey = (int)$project_pkey;
 
 		$keywords = "";
 
@@ -676,6 +680,7 @@ class StraboExp
 	}
 
 	public function insertProject($json, $project_pkey = ""){
+		if($project_pkey != "") $project_pkey = (int)$project_pkey;
 
 		$proj = $json->project;
 
@@ -709,7 +714,7 @@ class StraboExp
 				$storejson->uuid = $row->uuid;
 				$storejson->created_timestamp = (int) $row->created_timestamp;
 				$storejson->modified_timestamp = (int) $modified_timestamp;
-				$storejson = json_encode($storejson, JSON_PRETTY_PRINT);
+				$storejson = pg_escape_string(json_encode($storejson, JSON_PRETTY_PRINT));
 
 				$this->db->query("
 					update straboexp.project set
@@ -732,7 +737,7 @@ class StraboExp
 			$pkey = $this->db->get_var("select nextval('straboexp.project_pkey_seq');");
 
 			if($proj->uuid != ""){
-				$uuid = $proj->uuid;
+				$uuid = pg_escape_string((string)$proj->uuid);
 			}else{
 				$uuid = $this->uuid->v4();
 			}
@@ -754,7 +759,7 @@ class StraboExp
 			$storejson->uuid = $uuid;
 			$storejson->created_timestamp = $created_timestamp;
 			$storejson->modified_timestamp = $modified_timestamp;
-			$storejson = json_encode($storejson, JSON_PRETTY_PRINT);
+			$storejson = pg_escape_string(json_encode($storejson, JSON_PRETTY_PRINT));
 
 			$this->db->query("
 				insert into straboexp.project values (
@@ -945,6 +950,7 @@ class StraboExp
 	}
 
 	public function getApprepoFacilityAlone($pkey){
+		if($pkey != "") $pkey = (int)$pkey;
 		$row = $this->db->get_row("select * from apprepo.facility where pkey = $pkey");
 		if($row->pkey == ""){
 			//error
@@ -961,6 +967,7 @@ class StraboExp
 	}
 
 	public function getApprepoApparatus($pkey){
+		if($pkey != "") $pkey = (int)$pkey;
 		$row = $this->db->get_row("select * from apprepo.apparatus where pkey = $pkey");
 		if($row->pkey == ""){
 			//error
@@ -972,248 +979,6 @@ class StraboExp
 			$data->created_timestamp = date("D, M j Y G:i:s T ", $data->created_timestamp);
 			$data->modified_timestamp = date("D, M j Y G:i:s T ", $data->modified_timestamp);
 			return $data;
-		}
-
-	}
-
-	public function oldinsertApparatus20230424($json, $uuid){
-
-		$app = json_decode($json);
-
-		$name = $app->name;
-		$type = $app->type;
-		$location = $app->location;
-		$apparatus_id = $app->id;
-		$description = $app->description;
-		if($app->features != ""){
-			$features = implode(";;", (array)($app->features ?? array()));
-		}
-		$parameters = $app->parameters;
-		$facility_uuid = $app->facility_uuid;
-
-		//Check for facility
-		if($facility_uuid == ""){
-			//error
-			$data = new stdClass();
-			$data->Error = "No facility uuid provided.";
-			return $data;
-		}else{
-			//check for facility existence here
-			$facility_pkey = $this->db->get_var("select * from straboexp_facility where uuid = '$facility_uuid'");
-			if($facility_pkey == ""){
-				//error
-				$data = new stdClass();
-				$data->Error = "Facility $facility_uuid not found.";
-				return $data;
-			}
-		}
-
-		if($uuid != ""){
-			//update apparatus here if uuid exists
-			//first, check for existence, then update if exists. Otherwise error.
-
-			$row = $this->db->get_row("select * from straboexp_apparatus where userpkey = $this->userpkey and uuid = '$uuid'");
-			if($row->pkey == ""){
-				//error
-				$data = new stdClass();
-				$data->Error = "Apparatus $uuid not found.";
-				return $data;
-			}else{
-				//update apparatus
-				$apparatus_pkey = $row->pkey;
-
-				$modified_timestamp = time();
-
-				$app->created_timestamp = intval($row->created_timestamp);
-				$app->modified_timestamp = intval($modified_timestamp);
-
-				$storejson = json_encode($app, JSON_PRETTY_PRINT);
-
-				$this->db->query("
-					update straboexp_apparatus set
-					name = '$name',
-					type = '$type',
-					location = '$location',
-					apparatus_id = '$apparatus_id',
-					description = '$description',
-					features = '$features',
-					modified_timestamp = $modified_timestamp,
-					json = '$storejson'
-					where pkey = $apparatus_pkey;
-				");
-
-				//delete parameters to reload
-				$apparatus_pkey = $row->pkey;
-				$this->db->query("delete from straboexp_parameter where apparatus_pkey = $apparatus_pkey");
-
-				if($parameters != ""){
-					foreach($parameters as $p){
-
-						$parameter_pkey = $this->db->get_var("select nextval('parameter_pkey_seq');");
-
-						$type = $p-> type;
-						$min = $p-> min;
-						$max = $p-> max;
-						$unit = $p-> unit;
-						$prefix = $p-> prefix;
-						$note = $p-> note;
-
-						$this->db->query("
-							insert into straboexp_parameter (
-								pkey,
-								apparatus_pkey,
-								userpkey,
-								type,
-								min,
-								max,
-								unit,
-								prefix,
-								note
-							) values (
-								$parameter_pkey,
-								$apparatus_pkey,
-								$this->userpkey,
-								'$type',
-								'$min',
-								'$max',
-								'$unit',
-								'$prefix',
-								'$note'
-							)
-						");
-					}
-				}
-			}
-
-			return $app;
-
-		}else{
-
-			$apparatus_pkey = $this->db->get_var("select nextval('apparatus_pkey_seq');");
-			$apparatus_uuid = $this->uuid->v4();
-			$userpkey = $this->userpkey;
-			$created_timestamp = time();
-			$modified_timestamp = time();
-
-			$fac->uuid = $uuid;
-
-			//create json for storage
-			$storejson = clone $app;
-			$storejson->uuid = $apparatus_uuid;
-			$storejson->facility_uuid = $facility_uuid;
-			$storejson->created_timestamp = $created_timestamp;
-			$storejson->modified_timestamp = $modified_timestamp;
-			unset($storejson->parameters);
-			$storejson = json_encode($storejson, JSON_PRETTY_PRINT);
-
-			$this->db->query("
-				insert into straboexp.straboexp_apparatus (
-					pkey,
-					uuid,
-					facility_pkey,
-					userpkey,
-					created_timestamp,
-					modified_timestamp,
-					name,
-					type,
-					location,
-					apparatus_id,
-					description,
-					features,
-					json
-				) values (
-					$apparatus_pkey,
-					'$apparatus_uuid',
-					$facility_pkey,
-					'$userpkey',
-					$created_timestamp,
-					$modified_timestamp,
-					'$name',
-					'$type',
-					'$location',
-					'$apparatus_id',
-					'$description',
-					'$features',
-					'$storejson'
-				);
-			");
-
-			//Also load parameters
-
-			$newparams = [];
-
-			if($parameters != ""){
-				foreach($parameters as $p){
-
-					$parameter_pkey = $this->db->get_var("select nextval('parameter_pkey_seq');");
-					$parameter_uuid = $this->uuid->v4();
-					$created_timestamp = time();
-					$modified_timestamp = time();
-
-					$type = pg_escape_string($p-> type);
-					$min = pg_escape_string($p-> min);
-					$max = pg_escape_string($p-> max);
-					$unit = pg_escape_string($p-> unit);
-					$prefix = pg_escape_string($p-> prefix);
-					$note = pg_escape_string($p-> note);
-
-					$p->uuid = pg_escape_string($parameter_uuid);
-					$p->created_timestamp = $created_timestamp;
-					$p->modified_timestamp = $modified_timestamp;
-
-					$newparams[] = $p;
-
-					$this->db->query("
-						insert into straboexp_parameter (
-							pkey,
-							apparatus_pkey,
-							userpkey,
-							type,
-							min,
-							max,
-							unit,
-							prefix,
-							note
-						) values (
-							$parameter_pkey,
-							$apparatus_pkey,
-							$userpkey,
-							'$type',
-							'$min',
-							'$max',
-							'$unit',
-							'$prefix',
-							'$note'
-						)
-					");
-
-/*
-pkey
-apparatus_pkey
-uuid
-userpkey
-created_timestamp
-modified_timestamp
-type
-min
-max
-unit
-prefix
-note
-*/
-
-				}
-			}
-
-			$outjson = json_decode($storejson);
-
-			if($parameters != ""){
-				$outjson->parameters = $newparams;
-			}
-
-			//OK, for now
-			return $outjson;
-
 		}
 
 	}
@@ -1250,6 +1015,7 @@ note
 	}
 
 	public function deleteExperiment($experiment_pkey){
+		if($experiment_pkey != "") $experiment_pkey = (int)$experiment_pkey;
 		$experiment_row = $this->db->get_row("select * from straboexp.experiment where pkey = $experiment_pkey and userpkey = $this->userpkey");
 		if($experiment_row->pkey == "")die("Experiment Not Found");
 
@@ -1258,6 +1024,7 @@ note
 	}
 
 	public function deleteExperimentFiles($experiment_pkey){
+		if($experiment_pkey != "") $experiment_pkey = (int)$experiment_pkey;
 		$experiment_row = $this->db->get_row("select * from straboexp.experiment where pkey = $experiment_pkey and userpkey = $this->userpkey");
 		if($experiment_row->pkey == "")die("Experiment Not Found");
 
@@ -1266,6 +1033,8 @@ note
 	}
 
 	public function insertExperiment($json, $project_pkey, $files, $experiment_id, $experiment_pkey=""){
+		if($project_pkey != "") $project_pkey = (int)$project_pkey;
+		if($experiment_pkey != "") $experiment_pkey = (int)$experiment_pkey;
 
 		//************************************************************************************************************************
 		//************************************************************************************************************************
@@ -1307,19 +1076,19 @@ note
 		unset($json->experiment_id);
 
 		if($json->created_timestamp != ""){
-			$created_timestamp = "'".$json->created_timestamp."'";
+			$created_timestamp = "'".pg_escape_string((string)$json->created_timestamp)."'";
 		}else{
 			$created_timestamp = "now()";
 		}
 
 		if($json->modified_timestamp != ""){
-			$modified_timestamp = "'".$json->modified_timestamp."'";
+			$modified_timestamp = "'".pg_escape_string((string)$json->modified_timestamp)."'";
 		}else{
 			$modified_timestamp = "now()";
 		}
 
 		if($json->uuid != ""){
-			$experiment_uuid = $json->uuid;
+			$experiment_uuid = pg_escape_string((string)$json->uuid);
 		}else{
 			$experiment_uuid = $this->uuid->v4();
 		}
@@ -1994,7 +1763,7 @@ note
 			$exp = $json->experiment;
 			$exp_json = pg_escape_string(json_encode($exp, JSON_PRETTY_PRINT));
 			$title = pg_escape_string($exp->title);
-			$project = $project_name;
+			$project = pg_escape_string((string)$project_name);
 			$id = pg_escape_string($exp->id);
 			$ieda = pg_escape_string($exp->ieda);
 

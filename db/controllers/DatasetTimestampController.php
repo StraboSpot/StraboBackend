@@ -36,7 +36,7 @@ class DatasetTimestampController extends MyController
 
 		if(isset($request->url_elements[2])) {
 
-			$datasetId = $request->url_elements[2];
+			$datasetId = (int)$request->url_elements[2];
 
 			// Check if user has write access to this dataset
 			$context = $this->auth->getDatasetContext($this->strabo->userpkey, $datasetId);
@@ -50,9 +50,9 @@ class DatasetTimestampController extends MyController
 				return $this->forbidden("You don't have permission to update this dataset");
 			}
 
-			if($upload['timestamp'] != ""){
+			if(is_numeric($upload['timestamp'] ?? '') && $upload['timestamp'] > 0){
 
-				$timestamp = $upload['timestamp'];
+				$timestamp = (int)$upload['timestamp'];
 				$userpkey = $context->effectiveOwner;
 
 				//update here
