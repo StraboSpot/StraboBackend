@@ -232,11 +232,11 @@ if ($hasSesar) {
 }
 
 // ===========================================================================
-section('logged in: unchanged');
+section('logged in');
 $other = forgeSession($OTHER);
 $r = page('pubpage-field-priv', $other);
-check('any logged-in user still opens a private sample by URL (share link rule)', $r['status'] === 200 && $r['p']['anonymous'] === false
-	&& $r['p']['sample']['notes'] === 'secret notes pubpage-field-priv');
+check('a private sample is closed to people it is not shared with (since 2026-12-31)', $r['status'] === 403 && $r['p'] === null
+	&& strpos($r['body'], 'This sample is private.') !== false && strpos($r['body'], 'secret notes') === false && strpos($r['body'], 'Name pubpage') === false, $r['status']);
 $r = page('pubpage-mixed', $other);
 check('logged in: every card (private ones disabled) + collaborators', count($r['p']['links']) === 3 && count($r['p']['collaborators']) === 1
 	&& strpos($r['body'], 'sd-wrap sd-anon') === false);

@@ -34,6 +34,7 @@ header('Cache-Control: private, no-store');
 include_once $_SERVER['DOCUMENT_ROOT'] . '/includes/config.inc.php';
 include       $_SERVER['DOCUMENT_ROOT'] . '/db.php';
 require_once  __DIR__ . '/samplesdb/lib/sample_public.php';
+require_once  __DIR__ . '/samplesdb/lib/sample_access.php';
 require_once  __DIR__ . '/samplesdb/lib/micro_card.php';
 
 function smc_not_found() {
@@ -51,7 +52,8 @@ $exists = $db->get_var_prepared(
     array($sampleId, $ownerPkey)
 );
 if (!$exists) smc_not_found();
-if ($anonymous && samples_public_status($db, $sampleId, $ownerPkey) === null) smc_not_found();
+$access = samples_access($db, function () { include $_SERVER['DOCUMENT_ROOT'] . '/neodb.php'; return $neodb; }, $sampleId, $ownerPkey, $viewer);
+if ($access === 'none' || $access === 'invited') smc_not_found();
 
 // Each Micro link with the project it points at NOW (a project keeps its
 // strabo_id over uploads, not its row number), and only projects the viewer

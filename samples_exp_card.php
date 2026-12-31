@@ -35,6 +35,7 @@ header('Cache-Control: private, no-store');
 include_once $_SERVER['DOCUMENT_ROOT'] . '/includes/config.inc.php';
 include       $_SERVER['DOCUMENT_ROOT'] . '/db.php';
 require_once  __DIR__ . '/samplesdb/lib/sample_public.php';
+require_once  __DIR__ . '/samplesdb/lib/sample_access.php';
 require_once  __DIR__ . '/samplesdb/lib/exp_card.php';
 
 function sec_not_found() {
@@ -52,7 +53,8 @@ $exists = $db->get_var_prepared(
     array($sampleId, $ownerPkey)
 );
 if (!$exists) sec_not_found();
-if ($anonymous && samples_public_status($db, $sampleId, $ownerPkey) === null) sec_not_found();
+$access = samples_access($db, function () { include $_SERVER['DOCUMENT_ROOT'] . '/neodb.php'; return $neodb; }, $sampleId, $ownerPkey, $viewer);
+if ($access === 'none' || $access === 'invited') sec_not_found();
 
 $linkRows = $db->get_results_prepared(
     "SELECT l.reference_id, l.reference_userpkey, e.pkey AS experiment_pkey

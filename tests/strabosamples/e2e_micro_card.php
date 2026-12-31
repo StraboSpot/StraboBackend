@@ -245,7 +245,7 @@ check('nothing of the private project leaks', strpos($r['body'], 'Private one') 
 $r = cards('mcard-both', $sidOther);
 check('another signed-in user -> only the public card', $r['status'] === 200 && array_keys($r['j']['cards']) === array($kPub), $r['body']);
 $r = cards('mcard-s3', $sidOther);
-check('another signed-in user, private project -> 200 with no card', $r['status'] === 200 && $r['j']['cards'] === array(), $r['body']);
+check('another signed-in user, private sample -> 404, as on the page', $r['status'] === 404 && $r['j'] === array('ok' => false, 'error' => 'not_found'), $r['body']);
 $r = cards('mcard-both', $sidOwner);
 check('owner -> both cards', $r['status'] === 200 && isset($r['j']['cards'][$kPub]) && isset($r['j']['cards'][$kPriv]), $r['body']);
 $r = cards('mcard-s3', $sidOwner);

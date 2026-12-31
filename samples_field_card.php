@@ -11,7 +11,8 @@
  *              -> { ok: true, cards: { "<spot owner>|<spot id>": {...} } }
  *
  *              Who gets what follows the page itself (samples_detail.php):
- *              a signed-in viewer gets every Field link the page shows them;
+ *              a signed-in viewer gets every Field link the page shows them
+ *              (sample_access.php: a private sample only when shared);
  *              a logged-out visitor only a public sample, only the links
  *              whose Field project is public, and only same-spot samples
  *              that are public themselves. A missing sample and a private
@@ -26,6 +27,7 @@
 
 include("softlogincheck.php");
 $anonymous = (empty($_SESSION['loggedin']) || $_SESSION['loggedin'] !== 'yes');
+$viewer = $anonymous ? 0 : (int)$_SESSION['userpkey'];
 session_write_close();   // read only: do not hold the session while the graph answers
 
 header('Content-Type: application/json');
@@ -36,6 +38,7 @@ include       $_SERVER['DOCUMENT_ROOT'] . '/db.php';
 include       $_SERVER['DOCUMENT_ROOT'] . '/neodb.php';
 include_once  $_SERVER['DOCUMENT_ROOT'] . '/includes/geophp/geoPHP.inc';
 require_once  __DIR__ . '/samplesdb/lib/sample_public.php';
+require_once  __DIR__ . '/samplesdb/lib/sample_access.php';
 require_once  __DIR__ . '/samplesdb/lib/field_card.php';
 
 function sfc_not_found() {
@@ -53,7 +56,9 @@ $exists = $db->get_var_prepared(
     array($sampleId, $ownerPkey)
 );
 if (!$exists) sfc_not_found();
-if ($anonymous && samples_public_status($db, $sampleId, $ownerPkey) === null) sfc_not_found();
+$access = samples_access($db, $neodb, $sampleId, $ownerPkey, $viewer);
+if ($access === 'none' || $access === 'invited') sfc_not_found();
+$publicOnly = $anonymous || $access === 'igsn';
 
 $linkRows = $db->get_results_prepared(
     "SELECT reference_id, reference_userpkey
@@ -65,10 +70,10 @@ $linkRows = $db->get_results_prepared(
 
 $cards = array();
 foreach (is_array($linkRows) ? $linkRows : array() as $l) {
-    if ($anonymous && !samples_public_field_spot($db, $l->reference_id, $l->reference_userpkey)) continue;
+    if ($publicOnly && !samples_public_field_spot($db, $l->reference_id, $l->reference_userpkey)) continue;
     $card = samples_field_card($db, $neodb, $l->reference_id, (int)$l->reference_userpkey, $sampleId, $ownerPkey);
     if ($card === null) continue;
-    if ($anonymous && $card['siblings']) {
+    if ($publicOnly && $card['siblings']) {
         $pairs = array();
         foreach ($card['siblings'] as $s) $pairs[] = array($s['id'], $s['userpkey']);
         $public = samples_public_many($db, $pairs);

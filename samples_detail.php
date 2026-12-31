@@ -6,10 +6,12 @@
  *              …parent_child_1.png, …parent_child_2.png). Routed via
  *              /samples/{owner_pkey}/{id} from the .htaccess rewrite.
  *
- *              Auth: §12.2 specifies the Share URL is public-read for
- *              any logged-in user; the spine/links/family reads bypass
- *              StraboSamplesService's canRead because the URL itself acts
- *              as the auth gate. Editing (Collaborate / Edit buttons) is
+ *              Auth: samplesdb/lib/sample_access.php. A private sample opens
+ *              for its owner, the people it is shared with and the people who
+ *              share one of the owner's projects that holds it (Jason
+ *              2026-12-31; before, for any logged-in user with the address).
+ *              Others who are signed in are told it is private, nothing
+ *              else. Editing (Collaborate / Edit buttons) is
  *              conditionally rendered based on ownership / accepted-collab
  *              grants.
  *
@@ -47,6 +49,7 @@ $anonymous = (empty($_SESSION['loggedin']) || $_SESSION['loggedin'] !== 'yes');
 include("prepare_connections.php");
 require_once __DIR__ . "/samplesdb/services/StraboSamplesService.php";
 require_once __DIR__ . "/samplesdb/lib/sample_public.php";
+require_once __DIR__ . "/samplesdb/lib/sample_access.php";
 require_once __DIR__ . "/samplesdb/lib/sample_moved.php";
 require_once __DIR__ . "/samplesdb/lib/vocab.php";
 require_once __DIR__ . "/microdb/lib/permalink.php";
@@ -62,7 +65,7 @@ $sampleId  = isset($_GET['id'])    ? trim((string)$_GET['id']) : '';
 $svc = new StraboSamplesService($db, $neodb);
 $svc->setUserpkey($userpkey);
 
-// ---- Direct spine read (public-read per §12.2, bypasses canRead). ----
+// ---- Direct spine read; who may see it is decided below (sample_access.php). ----
 $spineRow = null;
 if ($ownerPkey > 0 && $sampleId !== '') {
     $spineRow = $db->get_row_prepared(
@@ -97,6 +100,19 @@ if ($anonymous && !$notFound) {
     $publicVia = samples_public_status($db, $sampleId, $ownerPkey);
     if ($publicVia === null) $notFound = true;
 }
+// Signed in: private samples only for the people they are shared with.
+$access = null;
+$isPrivate = false;
+if (!$anonymous && !$notFound) {
+    $access = samples_access($db, $neodb, $sampleId, $ownerPkey, (int)$userpkey);
+    if ($access === 'none' || $access === 'invited') {
+        $notFound = true;
+        $isPrivate = true;
+        http_response_code(403);
+    }
+}
+// Public only through its IGSN, and not shared with the viewer: they get the signed-out view of it.
+$publicOnly = $anonymous || $access === 'igsn';
 if ($anonymous && $notFound) {
     $_SESSION['uri'] = $_SERVER['REQUEST_URI'];   // login.php returns here
     http_response_code(404);                        // crawlers must not index the prompt
@@ -433,9 +449,9 @@ if (!$notFound) {
         }
     }
 
-    // Logged-out view: only what is already public (sample_public.php).
+    // Logged-out view (and public only through the IGSN): only what is already public (sample_public.php).
     $privateLinks = array();
-    if ($anonymous) {
+    if ($publicOnly) {
         if (empty($publicVia['via_project'])) {
             // Public only through its IGSN: show what SESAR shows, no more.
             $sample['notes'] = null;
@@ -460,7 +476,7 @@ if (!$notFound) {
                 $privateLinks[$l['subsystem']] = (isset($privateLinks[$l['subsystem']]) ? $privateLinks[$l['subsystem']] : 0) + 1;
             }
         }
-        if ($privateLinks) $_SESSION['uri'] = $_SERVER['REQUEST_URI'];   // "Log in" returns here
+        if ($privateLinks && $anonymous) $_SESSION['uri'] = $_SERVER['REQUEST_URI'];   // "Log in" returns here
         $links = $publicLinks;
         $collaborators = array();
         $rel = array();
@@ -530,7 +546,7 @@ if (!$notFound) {
     $sesarSnap = ($sesarReg && $sesarReg->snapshot !== null) ? json_decode($sesarReg->snapshot, true) : null;
     // Field vs the SESAR record as last read, worked out now (no SESAR call), so a fix made in StraboField shows at once.
     $sesarFlags = null;
-    if (is_array($sesarSnap) && !$anonymous && SesarAccess::isConfigured()) {
+    if (is_array($sesarSnap) && !$publicOnly && SesarAccess::isConfigured()) {
         try {
             $flagClient = new SesarClient();
             $flagViews = new SesarSampleView($db, $neodb);
@@ -557,7 +573,7 @@ if (!$notFound) {
                          && (in_array($igsnKind['kind'], array('empty', 'invalid'), true) || $sesarGone !== null),
         'gone'        => $sesarGone,
         // Phase 7 (D7 + Q1-Q3): request deactivation of a managed IGSN; its pending / declined state.
-        'deact'       => ($sesarReg && !$anonymous) ? array(
+        'deact'       => ($sesarReg && !$publicOnly) ? array(
             'can_request'  => $sesarPilot && $sesarReg->access === 'managed' && $sesarReg->state === 'active',
             'requested'    => $sesarReg->state === 'deactivation_requested',
             'reason'       => $sesarReg->deactivation_reason !== null
@@ -570,10 +586,10 @@ if (!$notFound) {
             'can_release'  => $sesarPilot && $sesarReg->state === 'deactivation_requested' && $sesarReg->deactivation_reason === null,
         ) : null,
         'can_pull'    => $sesarPilot && ($sesarReg || in_array($igsnKind['kind'], array('sesar', 'doi'), true)),
-        'record'      => (!$anonymous && is_array($sesarSnap)) ? SesarPull::summary($sesarSnap) : null,
+        'record'      => (!$publicOnly && is_array($sesarSnap)) ? SesarPull::summary($sesarSnap) : null,
         'record_at'   => ($sesarReg && $sesarReg->snapshot_at) ? date('c', strtotime($sesarReg->snapshot_at)) : null,
         'readonly'    => $sesarReg ? $sesarReg->access === 'readonly' : false,
-        'differs'     => (!$anonymous && is_array($sesarFlags)) ? $sesarFlags : array(),
+        'differs'     => (!$publicOnly && is_array($sesarFlags)) ? $sesarFlags : array(),
         'link_back'   => $sesarReg && $sesarReg->related_resource_id !== null,   // the SESAR record names this page
         // Owner may unlink a PULLED link (never a minted IGSN) to move it to another sample.
         'can_unlink'  => $sesarPilot && $sesarReg && $sesarReg->origin === 'linked' && $sesarReg->state === 'active',
@@ -604,6 +620,7 @@ if (!$notFound) {
         'family'        => $family,
         'permissions'   => array('isOwner' => $isOwner, 'canEdit' => $canEdit, 'canAddChild' => $canAddChild),
         'anonymous'     => $anonymous,
+        'public_only'   => $publicOnly,
         'private_links' => (object)$privateLinks,
     );
 }
@@ -620,7 +637,7 @@ include("includes/mheader.php");
 <style>
 .sd-wrap { max-width: 1100px; margin: 0 auto; padding: 0 1em; color: #ffffff; }
 /* Logged-out read-only view: no My Samples, no change history. */
-.sd-anon #sd-back-link, .sd-anon #sd-changelog-btn { display: none !important; }
+.sd-anon #sd-back-link, .sd-anon #sd-changelog-btn, .sd-public-only #sd-changelog-btn { display: none !important; }
 .sd-header {
     text-align: center;
     margin-bottom: 1em;
@@ -1821,6 +1838,16 @@ a.sd-fc-chip:hover, a.sd-fc-chip:focus { border-color: #e44c65; color: #ffffff; 
             <p>This sample does not exist, or its owner has not made it public. If it is yours or shared with you, log in to see it.</p>
             <p><a class="sd-action-btn" href="/login.php">Log in</a></p>
         </div>
+<?php elseif ($isPrivate): ?>
+        <div class="sd-notfound">
+            <h2>This sample is private.</h2>
+<?php if ($access === 'invited'): ?>
+            <p>You are invited to it. Accept the invitation in My Samples, and the sample opens here.</p>
+<?php else: ?>
+            <p>Only its owner and the people it is shared with can see it. To see it, ask the owner to share it with you.</p>
+<?php endif; ?>
+            <p><a class="sd-action-btn" href="/my_samples.php">Go to My Samples</a></p>
+        </div>
 <?php elseif ($notFound): ?>
         <div class="sd-notfound">
             <h2>Sample not found.</h2>
@@ -1828,7 +1855,7 @@ a.sd-fc-chip:hover, a.sd-fc-chip:focus { border-color: #e44c65; color: #ffffff; 
             <p><a class="sd-action-btn" href="/my_samples.php">Back to My Samples</a></p>
         </div>
 <?php else: ?>
-        <div class="sd-wrap<?php echo $anonymous ? ' sd-anon' : ''; ?>">
+        <div class="sd-wrap<?php echo $anonymous ? ' sd-anon' : ($publicOnly ? ' sd-public-only' : ''); ?>">
             <a class="sd-back-link" id="sd-back-link" href="/my_samples.php">← Back to My Samples</a>
             <div class="sd-header">
                 <h1 id="sd-title"></h1>
@@ -2786,8 +2813,8 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
             var p = positions[idx];
             if (!p) return;
             if (p.key === 'focus') return;   // re-clicking focus is a no-op
-            if (payload.anonymous) {
-                // Logged out: exploring needs samples_family.php (login only);
+            if (payload.public_only) {
+                // Logged out (or not shared with the viewer): exploring needs samples_family.php (login only);
                 // relatives shown here are public, so open their own page.
                 if (p.node && !p.node.orphaned) window.location.href = viewSampleHref(p.node);
                 return;
@@ -2848,14 +2875,14 @@ $sdVocab['inplaceness'] = (object)$sdInplace;
                 + subsystemIcon(sub)
                 + '<span class="sd-private-text"><strong>' + escapeHtml(label) + '</strong><br>This sample is ' + (shown ? 'also ' : '')
                 + 'used in ' + escapeHtml(what) + ' not public. Nothing about ' + (n === 1 ? 'it' : 'them') + ' is shown here.</span>'
-                + '<a href="/login.php">Log in if ' + (n === 1 ? 'it is' : 'they are') + ' yours</a>'
+                + (payload.anonymous ? '<a href="/login.php">Log in if ' + (n === 1 ? 'it is' : 'they are') + ' yours</a>' : '')
                 + '</div>';
         }).join('');
     }
     function emptyCardsHtml(typeFilter) {
         var hidden = (privateLinks.field || 0) + (privateLinks.micro || 0) + (privateLinks.experimental || 0);
         if (!links.length && !hidden) {
-            if (payload.anonymous) return '<div class="sd-empty-cards">No public project links.</div>';
+            if (payload.public_only) return '<div class="sd-empty-cards">No public project links.</div>';
             return '<div class="sd-empty-cards">No subsystem links yet. Upload a Field / Micro / Experimental project that references this sample.</div>';
         }
         var n = links.filter(function(l) { return typeFilter === 'all' || l.subsystem === typeFilter; }).length
