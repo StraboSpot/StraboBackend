@@ -38,6 +38,9 @@ if($email == "" || $password == ""){
 include_once "./includes/config.inc.php";
 include("db.php");
 
+require_once __DIR__ . '/includes/SignInLimit.php';
+$password = SignInLimit::gate($db, $email, $password);
+
 $pkey = "";
 
 $row = $db->get_row_prepared("SELECT * FROM users WHERE email=$1 AND crypt($2, password) = password AND active=TRUE AND deleted = FALSE", array($email, $password));
@@ -67,6 +70,8 @@ if($pkey != ""){
 }else{
 	$output['valid']="false";
 }
+
+if($output['valid'] === "true") SignInLimit::right($db); else SignInLimit::wrong($db);
 
 header('Content-Type: application/json; charset=utf8');
 echo json_encode($output);

@@ -27,6 +27,9 @@ $server = print_r($_SERVER, true);
 if(file_exists("uploadLog.txt")){
 }
 
+require_once __DIR__ . '/../includes/SignInLimit.php';
+$password = SignInLimit::gate($db, $username, $password);
+
 $row = $db->get_row_prepared("select * from users where email=$1 and crypt($2, password) = password and active = TRUE limit 1", array($username, $password));
 
 // The Field app's token (as /db and /microdb take it): the browser version of the app signs in with
@@ -41,10 +44,13 @@ if($row->pkey == ""){
 }
 
 if($row->pkey == "" && !$tokenok && md5($password)!=$hashval){
+	SignInLimit::wrong($db);
 	header('WWW-Authenticate: Basic realm="StraboExperimental"');
 	header("HTTP/1.1 401 Unauthorized");
 	echo "Unauthorized";exit();
 }
+
+SignInLimit::right($db);
 
 $userpkey=$db->get_var_prepared("select pkey from users where email=$1", array($username));
 

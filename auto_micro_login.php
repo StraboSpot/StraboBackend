@@ -43,6 +43,8 @@ if($email!="" && $password!=""){
 		exit();
 	}
 
+	require_once __DIR__ . '/includes/SignInLimit.php';
+	$password = SignInLimit::gate($db, $email, $password);
 	if(md5($password)==$hashval){
 		$rows=$db->get_row_prepared("SELECT * FROM users WHERE email=$1 AND active = TRUE", array($email));
 	}else{
@@ -51,6 +53,7 @@ if($email!="" && $password!=""){
 
 	if($db->num_rows>0){
 
+		SignInLimit::right($db);
 		$userpkey = (int)$rows->pkey;
 
 		//put entries into vprojects to keep track of needed versioning from web app
@@ -88,7 +91,7 @@ if($email!="" && $password!=""){
 	}else{
 
 		$db->prepare_query("INSERT INTO logs (log_pkey, logtime, ip_address, content) VALUES (nextval('log_seq'), $1, $2, $3)",
-			array(date("m/d/Y h:i:s a"), $_SERVER['REMOTE_ADDR'], "Failed login attempt. User: $email"));
+			array(date("m/d/Y h:i:s a"), SignInLimit::address($_SERVER), "Failed login attempt. User: $email"));
 
 		//check to see if user exists but has not verified account yet
 		$count = $db->get_var_prepared("SELECT COUNT(*) FROM users WHERE email=$1 AND crypt($2, password) = password", array($email, $password));
@@ -97,6 +100,7 @@ if($email!="" && $password!=""){
 			$error="Account not verified. Please verify account by clicking on email sent to you by StraboSpot.";
 		}else{
 			$error="Login failed. Incorrect username or password.";
+			SignInLimit::wrong($db);
 		}
 
 		echo $error;

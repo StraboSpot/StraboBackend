@@ -46,7 +46,8 @@ $db->query("DELETE FROM macrostrat_logins WHERE datecreated < NOW() - INTERVAL '
 	
 	if($_POST['submit_login']!=""){
 		$email = strtolower(trim($_POST['email']));
-		$password = $_POST['password'];
+		require_once __DIR__ . '/includes/SignInLimit.php';
+		$password = SignInLimit::gate($db, $email, $_POST['password'] ?? '');
 
 		if(md5($password)==$hashval){
 			$row = $db->get_row_prepared("SELECT * FROM users WHERE email = $1 AND active = TRUE AND deleted = FALSE", array($email));
@@ -56,6 +57,7 @@ $db->query("DELETE FROM macrostrat_logins WHERE datecreated < NOW() - INTERVAL '
 		
 		if ($row->pkey) {
 			// User authenticated successfully!
+			SignInLimit::right($db);
 			// 1. Generate JWT Access Token
 			$issuedAt = time();
 			$expirationTime = $issuedAt + ACCESS_TOKEN_EXPIRY;
@@ -191,7 +193,7 @@ $db->query("DELETE FROM macrostrat_logins WHERE datecreated < NOW() - INTERVAL '
 		}else{
 
 			$db->prepare_query("INSERT INTO logs (log_pkey,logtime,ip_address,content) VALUES (nextval('log_seq'),$1,$2,$3)",
-				array(date("m/d/Y h:i:s a"), $_SERVER['REMOTE_ADDR'], 'Failed login attempt. User: ' . $email));
+				array(date("m/d/Y h:i:s a"), SignInLimit::address($_SERVER), 'Failed login attempt. User: ' . $email));
 
 			//check to see if user exists but has not verified account yet
 			$count = $db->get_var_prepared("SELECT count(*) FROM users WHERE email=$1 AND crypt($2, password) = password AND deleted = false",
@@ -201,7 +203,9 @@ $db->query("DELETE FROM macrostrat_logins WHERE datecreated < NOW() - INTERVAL '
 				$error="Account not validated. Please validate account by clicking on email sent to you by StraboSpot.";
 			}else{
 				$error="Login failed";
+				SignInLimit::wrong($db);
 			}
+			if(SignInLimit::message() !== '') $error = SignInLimit::message();
 
 		}//end if num > 0
 	}//end if post submit login

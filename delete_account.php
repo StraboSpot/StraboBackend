@@ -66,7 +66,8 @@ include 'includes/mheader.php';
 
 if($_POST['accountsubmit'] != ""){
 	$email = strtolower(trim($_POST['email']));
-	$password = $_POST['password'];
+	require_once(__DIR__ . '/includes/SignInLimit.php');
+	$password = SignInLimit::gate($db, $email, $_POST['password'] ?? '');
 
 	// Validate email format
 	if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -78,8 +79,11 @@ if($_POST['accountsubmit'] != ""){
 
 	if(!$row || $row->pkey == ""){
 		$error = "Invalid email/password provided.";
+		SignInLimit::wrong($db);
+		if(SignInLimit::message() !== '') $error = SignInLimit::message();
 	}else{
 
+		SignInLimit::right($db);
 		$pkey = (int)$row->pkey;
 
 		// Closing the account counts as leaving every research group: each group
