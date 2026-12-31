@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: micro_projects_test.php
  * Description: StraboMicro projects in research groups: what can be added, the
@@ -69,7 +70,7 @@ function cleanup() {
 		$db->prepare_query("DELETE FROM strabomicro.micro_projectmetadata WHERE id = $1", array($p->id));
 		$db->prepare_query("DELETE FROM strabogroups.projects WHERE app = 'micro' AND project_id = $1", array((string)$p->id));
 		foreach (array("$FILES/" . (int)$p->id, "$FILES/_deleted/" . (int)$p->id) as $dir) {
-			if (is_dir($dir)) exec('rm -rf ' . escapeshellarg($dir));
+			if (is_dir($dir)) safe_rm($dir);
 		}
 	}
 	$db->prepare_query("DELETE FROM strabomicro.micro_deleted_projects WHERE strabo_id LIKE $1", $like);

@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: single_part_multi_test.php
  * Description: A GeoPackage saved from QGIS / ArcGIS declares shapefile layers Multi, so every single
@@ -165,7 +166,7 @@ try {
 
 if (getenv('KEEP') === '1') { echo "KEPT project $projId\n"; exit(1); }
 viCleanupProject($projId);
-shell_exec("rm -rf " . escapeshellarg($workDir));
+safe_rm($workDir);
 viCleanup();
 
 echo "\n=================================================\n";

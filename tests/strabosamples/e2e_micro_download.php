@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: e2e_micro_download.php
  * Description: Curl-level END-TO-END coverage of the StraboMicro website
@@ -135,7 +136,7 @@ function microCleanup($db, $docRoot, $projStraboId, $dsStraboId, $sampleSid, $ow
         $db->prepare_query("DELETE FROM micro_samplemetadata WHERE dataset_id IN (SELECT id FROM micro_datasetmetadata WHERE project_id=$1)", array((int)$p));
         $db->prepare_query("DELETE FROM micro_datasetmetadata WHERE project_id=$1", array((int)$p));
         $db->prepare_query("DELETE FROM micro_projectmetadata WHERE id=$1", array((int)$p));
-        if ($docRoot) shell_exec("rm -rf " . escapeshellarg("$docRoot/straboMicroFiles/$p"));
+        if ($docRoot) safe_rm("$docRoot/straboMicroFiles/$p");
     }
     $db->query("DELETE FROM strabosamples.sample_subsystem_links WHERE sample_id LIKE 'e2emicro-%'");
     $db->query("DELETE FROM strabosamples.samples WHERE id LIKE 'e2emicro-%'");

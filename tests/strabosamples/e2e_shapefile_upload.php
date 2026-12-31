@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: e2e_shapefile_upload.php
  * Description: Curl-level END-TO-END coverage of the "Load Shapefile" website
@@ -244,7 +245,7 @@ try {
 
 } finally {
     shpCleanup($db, $neodb, $projId, $ownerPkey, $randnum, $docRoot);
-    shell_exec("rm -rf " . escapeshellarg($workDir));
+    safe_rm($workDir);
     foreach ($sessionFiles as $f) @unlink($f);
 }
 

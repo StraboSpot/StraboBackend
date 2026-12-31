@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: reorder_keys_test.php
  * Description: microsync/tools/reorder_keys.php (P1-2 key order repair).
@@ -299,13 +300,13 @@ try {
 		$sid = $ms->val("SELECT strabo_id FROM strabomicro.micro_projectmetadata WHERE id = $1", array($pid));
 		delete_synced($db, $U, $sid);
 		$db->prepare_query("DELETE FROM strabomicro.micro_projectmetadata WHERE id = $1", array($pid));
-		if (is_dir("$FILES/$pid")) exec('rm -rf ' . escapeshellarg("$FILES/$pid"));
-		if (is_dir(MsConvert::archiveDir($pid))) exec('rm -rf ' . escapeshellarg(MsConvert::archiveDir($pid)));
+		if (is_dir("$FILES/$pid")) safe_rm("$FILES/$pid");
+		if (is_dir(MsConvert::archiveDir($pid))) safe_rm(MsConvert::archiveDir($pid));
 	}
 	$db->prepare_query("DELETE FROM strabosamples.samples WHERE userpkey = $1", array($U));
 	$db->prepare_query("DELETE FROM users WHERE pkey = $1", array($U));
 	foreach (array_diff(is_dir($RUNS) ? scandir($RUNS) : array(), $runsBefore) as $d) {
-		if ($d !== '.' && $d !== '..') exec('rm -rf ' . escapeshellarg("$RUNS/$d"));
+		if ($d !== '.' && $d !== '..') safe_rm("$RUNS/$d");
 	}
 }
 

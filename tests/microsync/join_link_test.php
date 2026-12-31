@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: join_link_test.php
  * Description: StraboMicro join links on the website: making, revoking and
@@ -38,7 +39,7 @@ function cleanup() {
 		"SELECT id FROM strabomicro.micro_projectmetadata WHERE strabo_id LIKE $1", array($PREFIX . '%')) as $r) {
 		$dir = '/srv/app/www/straboMicroFiles/' . (int)$r->id;
 		if ((int)$r->id > 0 && is_dir($dir)) {
-			exec('rm -rf ' . escapeshellarg($dir));
+			safe_rm($dir);
 		}
 	}
 	$db->prepare_query("DELETE FROM strabomicro.micro_projectmetadata WHERE strabo_id LIKE $1", array($PREFIX . '%'));

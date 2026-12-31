@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: tests/strabosamples/e2e_micro_card.php
  * Description: The StraboMicro card on the Sample Overview (2026-11-29):
@@ -57,7 +58,7 @@ function cleanup() {
 	$rows = $db->get_results("SELECT id FROM micro_projectmetadata WHERE strabo_id LIKE 'mcard-%'");
 	foreach (is_array($rows) ? $rows : array() as $r) $madeDirs[(int)$r->id] = true;
 	foreach (array_keys($madeDirs) as $pk) {
-		if ($pk > 0 && is_dir("$ROOT/straboMicroFiles/$pk")) exec('rm -rf ' . escapeshellarg("$ROOT/straboMicroFiles/$pk"));
+		if ($pk > 0 && is_dir("$ROOT/straboMicroFiles/$pk")) safe_rm("$ROOT/straboMicroFiles/$pk");
 	}
 	$db->query("DELETE FROM micro_instrumentdetector WHERE instrument_id IN (SELECT id FROM micro_instrument WHERE micrograph_id IN $mids)");
 	$db->query("DELETE FROM micro_instrument WHERE micrograph_id IN $mids");

@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: tests/fieldvocab/smoke_test_export_labels.php
  * Description: Field choice translation Phase 4: data exports carry form LABELS,
@@ -103,7 +104,7 @@ function combos($lists) {
 function run_export($method, $dsids, $mode) {
 	global $TMP;
 	$dir = "$TMP/$method-" . str_replace(',', '_', $dsids) . "-$mode";
-	exec('rm -rf ' . escapeshellarg($dir)); mkdir($dir, 0775, true);
+	safe_rm($dir); mkdir($dir, 0775, true);
 	exec('php ' . escapeshellarg(__DIR__ . '/export_runner.php') . ' ' . escapeshellarg($method) . ' ' . escapeshellarg($dsids) . ' '
 		. escapeshellarg($mode) . ' ' . escapeshellarg($dir) . ' > ' . escapeshellarg("$dir/stdout.bin") . ' 2>/dev/null');
 	if (is_file("$dir/stdout.bin") && filesize("$dir/stdout.bin") === 0) unlink("$dir/stdout.bin");
@@ -234,7 +235,7 @@ function all_cells($tables) {
 
 echo "Field choice translation: data exports translated in place (Phase 4)\n";
 gf_cleanup();
-exec('rm -rf ' . escapeshellarg($TMP)); mkdir($TMP, 0775, true);
+safe_rm($TMP); mkdir($TMP, 0775, true);
 $OGR_BEFORE = glob('/srv/app/www/ogrtemp/*') ?: array();   // the exports leave their ogrtemp/<n> work folders behind (long-standing)
 try {
 	section('Fixture');
@@ -325,8 +326,8 @@ try {
 	check('uncaught: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine(), false);
 } finally {
 	gf_cleanup();
-	exec('rm -rf ' . escapeshellarg($TMP));
-	foreach (array_diff(glob('/srv/app/www/ogrtemp/*') ?: array(), $OGR_BEFORE) as $d) exec('rm -rf ' . escapeshellarg($d));
+	safe_rm($TMP);
+	foreach (array_diff(glob('/srv/app/www/ogrtemp/*') ?: array(), $OGR_BEFORE) as $d) safe_rm($d);
 }
 
 echo "\n" . (count($failures) ? count($failures) . " FAILURE(S):\n  - " . implode("\n  - ", $failures) : 'ALL PASS') . "\n";

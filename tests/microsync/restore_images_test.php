@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: restore_images_test.php
  * Description: microsync/tools/restore_archived_images.php, on the incident
@@ -139,7 +140,7 @@ try {
 
 	section('Back to the incident (refs removed) for the tool by hand');
 	$ms->q("DELETE FROM strabomicro.micro_blobs WHERE project_id = $1", array($P));
-	exec('rm -rf ' . escapeshellarg("$FILES/$P/blobs"));
+	safe_rm("$FILES/$P/blobs");
 	check('the live project has no image, tiles or thumbnail refs', refCount($P, 'image') === 0 && refCount($P, 'tiles') === 0 && refCount($P, 'thumbnail') === 0);
 	$headBefore = (int)$ms->val("SELECT head_seq FROM strabomicro.micro_projectmetadata WHERE id = $1", array($P));
 	$root = "$FILES/$P";
@@ -218,13 +219,13 @@ try {
 		if ($ms->val("SELECT sync_state FROM strabomicro.micro_projectmetadata WHERE id = $1", array($P)) === 'adopting') MsAdopt::drop($ms, $P);
 		delete_synced($db, $U, $sid);
 		$db->prepare_query("DELETE FROM strabomicro.micro_projectmetadata WHERE id = $1", array($P));
-		if (is_dir("$FILES/$P")) exec('rm -rf ' . escapeshellarg("$FILES/$P"));
-		if (is_dir(MsAdopt::archiveDir($P))) exec('rm -rf ' . escapeshellarg(MsAdopt::archiveDir($P)));
+		if (is_dir("$FILES/$P")) safe_rm("$FILES/$P");
+		if (is_dir(MsAdopt::archiveDir($P))) safe_rm(MsAdopt::archiveDir($P));
 	}
 	if ($P !== null) foreach (glob(MsWorker::dataDir() . "/restore_images/$P-*.json") ?: array() as $f) @unlink($f);
 	$db->prepare_query("DELETE FROM strabosamples.samples WHERE userpkey = $1", array($U));
 	$db->prepare_query("DELETE FROM users WHERE pkey = $1", array($U));
-	exec('rm -rf ' . escapeshellarg($W));
+	safe_rm($W);
 }
 
 echo "\n" . ($failures ? count($failures) . ' FAILED' : 'ALL PASSED') . "\n";

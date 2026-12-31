@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: tests/fieldvocab/smoke_test_fieldbook_labels.php
  * Description: Field choice translation Phase 3: both fieldbooks print form
@@ -245,7 +246,7 @@ try {
 	$texts = array();
 	foreach (array('kmlOut' => 'kml', 'stereonetOut' => 'stereonet') as $method => $what) {
 		$dir = sys_get_temp_dir() . "/fvk_{$what}_" . getmypid();
-		exec('rm -rf ' . escapeshellarg($dir)); mkdir($dir, 0775, true);
+		safe_rm($dir); mkdir($dir, 0775, true);
 		$o = new straboOutputClass(fresh_strabo(), array('dsids' => GF_DS_A . ',' . GF_DS_B, 'userpkey' => $OWNER));
 		$o->captureDir = $dir;
 		ob_start(); $o->$method(); ob_end_clean();
@@ -255,7 +256,7 @@ try {
 			else $t .= (string)file_get_contents($fpath);
 		}
 		$texts[$what] = html_entity_decode($t, ENT_QUOTES, 'UTF-8');
-		exec('rm -rf ' . escapeshellarg($dir));
+		safe_rm($dir);
 	}
 	list(, $texts['doikml']) = http('GET', "/doi/doisearchdownload.php?type=kml&u=$DOI_UUID", null, 'none');
 	if (substr($texts['doikml'], 0, 2) === "PK") {   // kmz
@@ -285,14 +286,14 @@ try {
 	foreach (array(array('fieldbookOut', 'enhanced', GF_DS_A . ',' . GF_DS_B), array('legacyFieldbookOut', 'legacy A', (string)GF_DS_A), array('legacyFieldbookOut', 'legacy B', (string)GF_DS_B)) as $run) {
 		list($method, $what, $dsids) = $run;
 		$dir = sys_get_temp_dir() . '/fvfb_' . str_replace(' ', '_', $what) . '_' . getmypid();
-		exec('rm -rf ' . escapeshellarg($dir)); mkdir($dir, 0775, true);
+		safe_rm($dir); mkdir($dir, 0775, true);
 		$o = new straboOutputClass(fresh_strabo(), array('dsids' => $dsids, 'userpkey' => $OWNER));
 		$o->captureDir = $dir;
 		ob_start(); $o->$method(); $stray = ob_get_clean();
 		$pdfs = glob("$dir/*.pdf");
 		$bytes = $pdfs ? file_get_contents($pdfs[0]) : '';
 		check("$what fieldbook PDF built", strpos($bytes, '%PDF') === 0 && strlen($bytes) > 5000, count($pdfs) . ' pdf, ' . strlen($bytes) . ' bytes, stray: ' . substr($stray, 0, 200));
-		exec('rm -rf ' . escapeshellarg($dir));
+		safe_rm($dir);
 	}
 } catch (Throwable $e) {
 	check('uncaught: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine(), false);

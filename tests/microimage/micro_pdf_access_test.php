@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: tests/microimage/micro_pdf_access_test.php
  * Description: Who may download a StraboMicro project's PDF (2026-11-29).
@@ -41,7 +42,7 @@ function cleanup() {
 	$rows = $db->get_results("SELECT id FROM micro_projectmetadata WHERE strabo_id LIKE 'mpdf-%'");
 	foreach (is_array($rows) ? $rows : array() as $r) $dirs[(int)$r->id] = true;
 	foreach (array_keys($dirs) as $pk) {
-		if ($pk > 0 && is_dir("$ROOT/straboMicroFiles/$pk")) exec('rm -rf ' . escapeshellarg("$ROOT/straboMicroFiles/$pk"));
+		if ($pk > 0 && is_dir("$ROOT/straboMicroFiles/$pk")) safe_rm("$ROOT/straboMicroFiles/$pk");
 	}
 	$db->query("DELETE FROM micro_permalinks WHERE strabo_id LIKE 'mpdf-%'");
 	$db->query("DELETE FROM micro_projectmetadata WHERE strabo_id LIKE 'mpdf-%'");

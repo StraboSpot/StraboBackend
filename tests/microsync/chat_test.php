@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: chat_test.php
  * Description: HTTP test suite for project chat (MsChat, collaboration spec
@@ -56,7 +57,7 @@ function cleanup() {
 	$db->prepare_query("DELETE FROM strabomicro.micro_deleted_projects WHERE strabo_id LIKE $1", array($PREFIX . '%'));
 	foreach ($ids as $id) {
 		foreach (array("$FILES/$id", "$FILES/_deleted/$id") as $dir) {
-			if ($id > 0 && is_dir($dir)) exec('rm -rf ' . escapeshellarg($dir));
+			if ($id > 0 && is_dir($dir)) safe_rm($dir);
 		}
 	}
 }

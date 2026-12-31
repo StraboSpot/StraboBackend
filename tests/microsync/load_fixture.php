@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: load_fixture.php
  * Description: Helper for the StraboMicro2 client's workshop load test
@@ -54,7 +55,7 @@ function load_cleanup($db, $DOMAIN) {
 		$sm->deleteProjectRows($r->strabo_id);
 		$dir = '/srv/app/www/straboMicroFiles/' . (int)$r->id;
 		if ((int)$r->id > 0 && is_dir($dir)) {
-			exec('rm -rf ' . escapeshellarg($dir));
+			safe_rm($dir);
 		}
 	}
 	$db->prepare_query("DELETE FROM strabomicro.micro_join_requests WHERE user_pkey IN $cond", array($list));

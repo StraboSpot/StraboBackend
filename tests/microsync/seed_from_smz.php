@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: seed_from_smz.php
  * Description: Round trip of a real .smz through the sync store: the
@@ -159,7 +160,7 @@ try {
 	$built = build_now($P);
 	step("worker: $built");
 
-	$dl = http_req('GET', "$HOST/straboMicroFiles/$P/project.zip");
+	$dl = http_req('GET', dl_url($P));
 	// straboMicroFiles/<id>/project.zip -> "<id>", else the file name.
 	$base = basename($SRC) === 'project.zip' ? basename(dirname($SRC)) : basename($SRC, '.smz');
 	$safe = strtolower(trim(preg_replace('/[^A-Za-z0-9]+/', '-', $base), '-'));
@@ -227,13 +228,13 @@ try {
 		if ($P > 0) {
 			delete_synced($db, $U, $sid);
 			$db->prepare_query("DELETE FROM strabomicro.micro_projectmetadata WHERE id = $1", array($P));
-			if (is_dir("$FILES/$P")) exec('rm -rf ' . escapeshellarg("$FILES/$P"));
+			if (is_dir("$FILES/$P")) safe_rm("$FILES/$P");
 		}
 		$db->prepare_query("DELETE FROM strabosamples.samples WHERE userpkey = $1", array($U));
 		$db->prepare_query("DELETE FROM users WHERE pkey = $1", array($U));
 	} else {
 		echo "Kept: user $U ($email), project $P ($sid)\n";
 	}
-	exec('rm -rf ' . escapeshellarg($W));
+	safe_rm($W);
 }
 exit($exit);

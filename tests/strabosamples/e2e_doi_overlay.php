@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: e2e_doi_overlay.php
  * Description: Curl-level E2E that DOI minting applies the strabosamples.*
@@ -158,8 +159,8 @@ try {
 
 } finally {
     cleanup($db);
-    foreach ($mintedUuids as $u) { @exec("rm -rf " . escapeshellarg("$docRoot/doi/doiFiles/$u")); }
-    @exec("rm -rf " . escapeshellarg($micSmzDir));
+    foreach ($mintedUuids as $u) { safe_rm("$docRoot/doi/doiFiles/$u"); }
+    safe_rm($micSmzDir);
     foreach ($sessionFiles as $f) @unlink($f);
 }
 

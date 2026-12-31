@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: shapefile_import_dump.php
  * Description: Imports point, line and polygon shapefiles that map to most Strabo sections
@@ -81,7 +82,7 @@ try {
 }
 
 viCleanupProject($projId);
-shell_exec("rm -rf " . escapeshellarg($workDir));
+safe_rm($workDir);
 viCleanup();
 
 echo json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), "\n";

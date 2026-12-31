@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: client_fixture.php
  * Description: Helper for the StraboMicro2 client's sync tests (dev only).
@@ -56,7 +57,7 @@ function remove_project($db, $FILES, $r) {
 	$sm->deleteProjectRows($r->strabo_id);
 	foreach (array("$FILES/$p", "$FILES/_deleted/$p") as $dir) {
 		if ($p > 0 && is_dir($dir)) {
-			exec('rm -rf ' . escapeshellarg($dir));
+			safe_rm($dir);
 		}
 	}
 }

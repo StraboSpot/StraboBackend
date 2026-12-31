@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: pdf_node_test.php
  * Description: Project PDFs through the strabo-node container
@@ -209,7 +210,7 @@ try {
 			array('{' . implode(',', $otherDirty) . '}'));
 	}
 	if ($failsBefore === false) @unlink($FAILS); else file_put_contents($FAILS, $failsBefore);
-	exec('rm -rf ' . escapeshellarg($backup));
+	safe_rm($backup);
 	echo "\nrestored fixture files and flags; " . count($otherDirty) . " other dirty projects put back\n";
 }
 

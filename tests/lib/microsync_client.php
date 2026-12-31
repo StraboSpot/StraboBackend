@@ -282,3 +282,10 @@ function decompose($j) {
 	}
 	return $out;
 }
+
+/** A download address for a project (by number), as the server hands it to an app. */
+function dl_url($pid) {
+	global $db;
+	require_once '/srv/app/www/microdb/lib/download_ticket.php';
+	return 'http://localhost' . micro_ticket_url($db, (int)$pid, 0);
+}

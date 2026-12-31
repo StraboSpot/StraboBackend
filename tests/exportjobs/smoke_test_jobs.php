@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: tests/exportjobs/smoke_test_jobs.php
  * Description: M1 smoke suite for the export job system
@@ -52,7 +53,7 @@ function cleanup($UPK, $cfg) {
 	foreach (glob(rtrim($cfg['work_root'], '/') . '/*', GLOB_ONLYDIR) as $d) {
 		// only our own stray workspaces: match by job uuid ownership is gone after DELETE, so
 		// remove any workspace dir older than 1 minute (tests never leave one intentionally)
-		if (filemtime($d) < time() - 60) { exec('rm -rf ' . escapeshellarg($d)); }
+		if (filemtime($d) < time() - 60) { safe_rm($d); }
 	}
 }
 function result_abs($row, $cfg) { return rtrim($cfg['results_root'], '/') . '/' . $row['result_path']; }

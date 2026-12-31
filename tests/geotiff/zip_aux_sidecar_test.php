@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: zip_aux_sidecar_test.php
  * Description: My Maps (geotiff/upload/index.php) zip uploads whose georeferencing lives
@@ -67,9 +68,9 @@ function cleanup() {
 	}
 	foreach ($randnums as $r) {
 		$r = (int)$r;
-		if ($r > 0 && is_dir("$docRoot/ziptemp/$r")) shell_exec("rm -rf " . escapeshellarg("$docRoot/ziptemp/$r"));
+		if ($r > 0 && is_dir("$docRoot/ziptemp/$r")) safe_rm("$docRoot/ziptemp/$r");
 	}
-	shell_exec("rm -rf " . escapeshellarg($workDir));
+	safe_rm($workDir);
 	@unlink($sessPath);
 }
 

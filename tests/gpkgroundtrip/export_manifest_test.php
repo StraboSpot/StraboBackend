@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: tests/gpkgroundtrip/export_manifest_test.php
  * Description: GeoPackage round trip, phase 1 (export side), docs/GeoPackage/GeoPackage_RoundTrip_Design.md
@@ -192,7 +193,7 @@ function check_file($what, $gpkg, array $wantLayers, array $wantSpots, $scope, $
 
 echo "GeoPackage round trip phase 1: export layout + manifest\n";
 gf_cleanup();
-exec('rm -rf ' . escapeshellarg($TMP)); mkdir($TMP, 0775, true);
+safe_rm($TMP); mkdir($TMP, 0775, true);
 $OGR_BEFORE = glob('/srv/app/www/ogrtemp/*') ?: array();
 try {
 	section('Fixture (+ a spot on an image basemap)');
@@ -235,8 +236,8 @@ try {
 	check('uncaught: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine(), false);
 } finally {
 	gf_cleanup();
-	exec('rm -rf ' . escapeshellarg($TMP));
-	foreach (array_diff(glob('/srv/app/www/ogrtemp/*') ?: array(), $OGR_BEFORE) as $dd) exec('rm -rf ' . escapeshellarg($dd));
+	safe_rm($TMP);
+	foreach (array_diff(glob('/srv/app/www/ogrtemp/*') ?: array(), $OGR_BEFORE) as $dd) safe_rm($dd);
 }
 
 echo "\n" . (count($failures) ? count($failures) . " FAILURE(S):\n  - " . implode("\n  - ", $failures) : 'ALL PASS') . "\n";

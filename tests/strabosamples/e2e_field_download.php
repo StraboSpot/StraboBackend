@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: e2e_field_download.php
  * Description: Curl-level END-TO-END coverage of the StraboField download /
@@ -331,7 +332,7 @@ try {
 } finally {
     fdCleanup($db, $neodb);
     if ($buildUuid !== null && preg_match('/^[a-f0-9\-]{8,}$/i', $buildUuid)) {
-        shell_exec("rm -rf " . escapeshellarg("/srv/app/www/fieldZips/$buildUuid"));
+        safe_rm("/srv/app/www/fieldZips/$buildUuid");
     }
     foreach ($sessionFiles as $f) @unlink($f);
 }

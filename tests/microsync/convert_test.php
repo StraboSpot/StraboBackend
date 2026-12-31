@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: convert_test.php
  * Description: Rollout step 4 conversion (microsync/lib/MsConvert.php,
@@ -190,7 +191,7 @@ try {
 	clearstatcache();
 	check('tile folder kept as is (marker written, not unpacked again)', is_file("$tileDir/.blob") && filemtime($tileFile) === $tileMtime);
 
-	$dl = http_req('GET', "$HOST/straboMicroFiles/$A/project.zip");
+	$dl = http_req('GET', dl_url($A));
 	file_put_contents("$W/a.smz", $dl['raw']);
 	check('download is the streamed archive (HTTP 200)', $dl['code'] === 200 && strlen($dl['raw']) > 1000);
 	$after = zipIndex("$W/a.smz");
@@ -224,7 +225,7 @@ try {
 	$ms->q("UPDATE strabomicro.micro_projectmetadata SET head_seq = head_seq - 1 WHERE id = $1", array($A));
 	check('revert accepted when unchanged', $conv->revert($A) === null);
 	check('back to legacy, zip byte-identical, nothing left', isLegacyClean($A, $fixtures[786]['md5']));
-	$dl = http_req('GET', "$HOST/straboMicroFiles/$A/project.zip");
+	$dl = http_req('GET', dl_url($A));
 	check('static zip served again', $dl['code'] === 200 && md5($dl['raw']) === $fixtures[786]['md5']);
 
 	section('Failure after commit: archive slot taken');
@@ -257,7 +258,7 @@ try {
 	$att = (int)$ms->val("SELECT count(*) FROM strabomicro.micro_blob_refs WHERE project_id = $1 AND role LIKE 'associated_file:%'", array($B));
 	check('attachment refs (micrograph + spot share one blob)', $att === 2
 		&& (int)$ms->val("SELECT count(DISTINCT sha256) FROM strabomicro.micro_blob_refs WHERE project_id = $1 AND role LIKE 'associated_file:%'", array($B)) === 1, "$att");
-	$dl = http_req('GET', "$HOST/straboMicroFiles/$B/project.zip");
+	$dl = http_req('GET', dl_url($B));
 	file_put_contents("$W/b.smz", $dl['raw']);
 	$z = new ZipArchive();
 	$z->open("$W/b.smz");
@@ -330,7 +331,7 @@ try {
 	$newThumbSha = $ms->val("SELECT sha256 FROM strabomicro.micro_blob_refs WHERE project_id = $1 AND entity_type = 'micrograph' AND entity_id = $2 AND role = 'thumbnail'", array($A, $m0->id));
 	check('thumbnail ref points at the new file, old blob kept for history',
 		$newThumbSha === hash('sha256', 'new thumbnail bytes') && $oldThumbSha !== null && is_file("$FILES/$A/blobs/$oldThumbSha"));
-	$dl = http_req('GET', "$HOST/straboMicroFiles/$A/project.zip");
+	$dl = http_req('GET', dl_url($A));
 	file_put_contents("$W/p09.smz", $dl['raw']);
 	$z = new ZipArchive();
 	$z->open("$W/p09.smz");
@@ -436,12 +437,12 @@ try {
 		$sid = $ms->val("SELECT strabo_id FROM strabomicro.micro_projectmetadata WHERE id = $1", array($pid));
 		delete_synced($db, $U, $sid);
 		$db->prepare_query("DELETE FROM strabomicro.micro_projectmetadata WHERE id = $1", array($pid));
-		if (is_dir("$FILES/$pid")) exec('rm -rf ' . escapeshellarg("$FILES/$pid"));
-		if (is_dir(MsConvert::archiveDir($pid))) exec('rm -rf ' . escapeshellarg(MsConvert::archiveDir($pid)));
+		if (is_dir("$FILES/$pid")) safe_rm("$FILES/$pid");
+		if (is_dir(MsConvert::archiveDir($pid))) safe_rm(MsConvert::archiveDir($pid));
 	}
 	$db->prepare_query("DELETE FROM strabosamples.samples WHERE userpkey = $1", array($U));
 	$db->prepare_query("DELETE FROM users WHERE pkey = $1", array($U));
-	exec('rm -rf ' . escapeshellarg($W));
+	safe_rm($W);
 }
 
 echo "\n" . ($failures ? count($failures) . ' FAILED' : 'ALL PASSED') . "\n";

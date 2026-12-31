@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: smoke_test_jwtmicro_sync.php
  * Description: Coverage for the jwtmicrodb (JWT Micro API) spine WRITE hooks
@@ -129,7 +130,7 @@ try {
         $db->query("DELETE FROM micro_datasetmetadata WHERE project_id=$pmid");
         $db->query("DELETE FROM micro_projectmetadata WHERE id=$pmid");
     }
-    @exec("rm -rf /srv/app/www/straboMicroFiles/$pmid");
+    safe_rm("/srv/app/www/straboMicroFiles/$pmid");
 }
 
 echo "\n";

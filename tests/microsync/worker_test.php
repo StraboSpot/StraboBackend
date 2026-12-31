@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: worker_test.php
  * Description: Tests for the microsync derived-view worker and the legacy
@@ -387,7 +388,7 @@ try {
 		if ($pid) {
 			$db->prepare_query("DELETE FROM strabomicro.micro_members WHERE project_id = $1 AND user_pkey <> $2", array($pid, $U));
 			delete_synced($db, $U, $s);
-			if (is_dir("$FILES/$pid")) exec('rm -rf ' . escapeshellarg("$FILES/$pid"));
+			if (is_dir("$FILES/$pid")) safe_rm("$FILES/$pid");
 		}
 	}
 	$db->prepare_query("DELETE FROM strabomicro.micro_projectmetadata WHERE strabo_id LIKE $1", array($PREFIX . '%'));
@@ -396,7 +397,7 @@ try {
 		$db->prepare_query("DELETE FROM users WHERE pkey = $1", array($u['pkey']));
 	}
 	echo "\nCleanup: " . ($left === array() ? 'baseline restored' : 'LEFTOVER rows in ' . implode(', ', array_keys($left))) . "\n";
-	exec('rm -rf ' . escapeshellarg($W));
+	safe_rm($W);
 }
 
 echo "\n" . (empty($failures) ? 'ALL PASSED' : count($failures) . " FAILED:\n  - " . implode("\n  - ", $failures)) . "\n";

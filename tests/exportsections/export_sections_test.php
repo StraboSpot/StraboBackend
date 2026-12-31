@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: tests/exportsections/export_sections_test.php
  * Description: Samples, 3D structures (fold, fault, fabric) and other features reach the
@@ -24,7 +25,7 @@ $TMP = sys_get_temp_dir() . '/expsec_' . getmypid();
 function run_export($method, $dsids) {
 	global $TMP;
 	$dir = "$TMP/$method";
-	exec('rm -rf ' . escapeshellarg($dir)); mkdir($dir, 0775, true);
+	safe_rm($dir); mkdir($dir, 0775, true);
 	exec('php ' . escapeshellarg(__DIR__ . '/../fieldvocab/export_runner.php') . ' ' . escapeshellarg($method) . ' ' . escapeshellarg($dsids)
 		. ' labels ' . escapeshellarg($dir) . ' > ' . escapeshellarg("$dir/stdout.bin") . ' 2>/dev/null');
 	return $dir;
@@ -99,7 +100,7 @@ function check_sections($what, array $features, array $structureCols, array $tra
 
 echo "Export sections: samples, 3D structures and other features in fixSpot exports\n";
 gf_cleanup();
-exec('rm -rf ' . escapeshellarg($TMP)); mkdir($TMP, 0775, true);
+safe_rm($TMP); mkdir($TMP, 0775, true);
 $OGR_BEFORE = glob('/srv/app/www/ogrtemp/*') ?: array();
 try {
 	section('Fixture');
@@ -136,8 +137,8 @@ try {
 	check('uncaught: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine(), false);
 } finally {
 	gf_cleanup();
-	exec('rm -rf ' . escapeshellarg($TMP));
-	foreach (array_diff(glob('/srv/app/www/ogrtemp/*') ?: array(), $OGR_BEFORE) as $dd) exec('rm -rf ' . escapeshellarg($dd));
+	safe_rm($TMP);
+	foreach (array_diff(glob('/srv/app/www/ogrtemp/*') ?: array(), $OGR_BEFORE) as $dd) safe_rm($dd);
 }
 
 echo "\n" . (count($failures) ? count($failures) . " FAILURE(S):\n  - " . implode("\n  - ", $failures) : 'ALL PASS') . "\n";

@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: ref_client_test.php
  * Description: File ref changes carry the sending computer's clientId
@@ -82,7 +83,7 @@ function cleanup() {
 	foreach ((array)$pids as $r) {
 		$pid = (int)$r->id;
 		if ($pid > 0 && is_dir("$FILES/$pid")) {
-			exec('rm -rf ' . escapeshellarg("$FILES/$pid"));
+			safe_rm("$FILES/$pid");
 		}
 	}
 	$db->prepare_query("DELETE FROM strabomicro.micro_projectmetadata WHERE strabo_id LIKE $1", array($PREFIX . '%'));
