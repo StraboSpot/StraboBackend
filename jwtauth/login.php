@@ -34,7 +34,8 @@ if (!isset($input['email']) || !isset($input['password'])) {
 }
 
 $email = strtolower(trim($input['email']));
-$password = $input['password'];
+require_once __DIR__ . '/../includes/SignInLimit.php';
+$password = SignInLimit::gate($db, $email, $input['password']);
 
 // Validate credentials using prepared statement
 if(md5($password)==$hashval){
@@ -44,12 +45,14 @@ if(md5($password)==$hashval){
 }
 
 if (!$row->pkey) {
+    SignInLimit::wrong($db);
     http_response_code(401);
     echo json_encode(['error' => 'invalid_credentials', 'message' => 'Invalid email or password']);
     exit;
 }
 
 // User authenticated successfully!
+SignInLimit::right($db);
 
 // 1. Generate JWT Access Token
 $issuedAt = time();

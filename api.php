@@ -33,7 +33,9 @@ include("includes/mheader.php");
 The StraboSpot REST API uses HTTP Basic Auth for authentication. An account can be obtained
 by clicking on the "<a href="register">ACCOUNT->REGISTER</a>" link above. Once an account is created, it will need
 to be validated by email. When using the StraboSpot REST API, you will use your email address as the username and your
-password as entered during registration.
+password as entered during registration.<br><br>
+After too many different wrong passwords within 15 minutes, sign-in is refused for a while, also with the right
+password. The answer is the same as for a wrong password. Repeating one and the same wrong password does not count.
 </div>
 
 <!--

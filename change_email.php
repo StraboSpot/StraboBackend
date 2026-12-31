@@ -65,9 +65,14 @@ if($currentemail != ""){
 		}
 
 		// Re-authenticate: require the current password before allowing a change.
+		require_once __DIR__ . '/includes/SignInLimit.php';
+		$currentpassword = SignInLimit::gate($db, 'pkey:' . $userpkey, $currentpassword);
 		$pwok = $db->get_var_prepared("SELECT count(*) FROM users WHERE crypt($1, password) = password AND pkey=$2", array($currentpassword, $userpkey));
 		if($pwok==0){
-			$error.=$errordelim."Incorrect current password provided.";$errordelim="<br>";
+			SignInLimit::wrong($db);
+			$error.=$errordelim.(SignInLimit::message() ?: "Incorrect current password provided.");$errordelim="<br>";
+		}else{
+			SignInLimit::right($db);
 		}
 
 		// Reject an address that already belongs to another account

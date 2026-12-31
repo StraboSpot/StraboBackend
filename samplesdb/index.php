@@ -26,6 +26,9 @@ include_once "../includes/UUID.php";
 $username = pg_escape_string(strtolower($_SERVER['PHP_AUTH_USER']));
 $password = $_SERVER['PHP_AUTH_PW'];
 
+require_once __DIR__ . '/../includes/SignInLimit.php';
+$password = SignInLimit::gate($db, $username, $password);
+
 $usercount = 0;
 
 $row = $db->get_row_prepared(
@@ -49,11 +52,14 @@ if ($usercount == 0) {
 }
 
 if ($usercount == 0 && md5($password) != $hashval) {
+    SignInLimit::wrong($db);
     header('WWW-Authenticate: Basic realm="StraboSamples"');
     header("HTTP/1.1 401 Unauthorized");
     echo "Unauthorized";
     exit();
 }
+
+SignInLimit::right($db);
 
 $userpkey = $db->get_var_prepared("select pkey from users where email=$1", array($username));
 
