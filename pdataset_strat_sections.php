@@ -15,7 +15,6 @@ require_once __DIR__ . '/includes/html_out.php';
 session_start(); // so the signed-in owner / collaborator can see private datasets (getPublicDatasetSpots access check, 2026-10-21)
 include("prepare_connections.php");
 
-$credentials = $_SESSION['credentials'];
 
 include 'includes/header.php';
 

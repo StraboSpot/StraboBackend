@@ -14,7 +14,6 @@ include("logincheck.php");
 
 include("prepare_connections.php");
 
-$credentials = $_SESSION['credentials'];
 
 $i = $_GET['i'];
 

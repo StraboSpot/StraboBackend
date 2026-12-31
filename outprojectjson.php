@@ -24,7 +24,6 @@ if(!is_numeric($project_id)){
 
 include("prepare_connections.php");
 
-$credentials = $_SESSION['credentials'];
 
 $safe_userpkey = addslashes($userpkey);
 $safe_project_id = addslashes($project_id);

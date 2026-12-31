@@ -82,7 +82,6 @@ $_SESSION['loggedin_username'] = $user->email;
 $_SESSION['firstname'] = $user->firstname;
 $_SESSION['lastname'] = $user->lastname;
 $_SESSION['userlevel'] = $user->userlevel;
-$_SESSION['credentials'] = base64_encode($email . "*****" . $who['password']);
 $_SESSION['LAST_ACTIVITY'] = time();
 
 header("Location: $next");

@@ -155,7 +155,7 @@ check('no PHP noise', !noisy($body) && trim($body) === '', $body);
 check('the redirect is not cached and sends no Referer on', stripos(hdr($h, 'Cache-Control'), 'no-store') !== false && hdr($h, 'Referrer-Policy') === 'no-referrer', $h);
 check('a session cookie is set', $sid !== '');
 check('the session is signed in as the account', sess_in($sid) && sess_user($sid) === $A, sess($sid));
-check('the session holds the login the app used', sess_creds($sid) === $FIX[$A] . '*****' . $PWS[$A], sess_creds($sid));
+check('the session does not hold the password', sess_creds($sid) === null && strpos((string)sess($sid), $PWS[$A]) === false);
 $s = (string)sess($sid);
 check('the session has the name fields login.php sets', strpos($s, 'username|s:' . strlen($FIX[$A]) . ':"' . $FIX[$A] . '"') !== false && strpos($s, 'loggedin_username|') !== false
 	&& strpos($s, 'firstname|s:2:"WL"') !== false && strpos($s, 'lastname|s:4:"Test"') !== false && strpos($s, 'userlevel|') !== false && strpos($s, 'LAST_ACTIVITY|i:') !== false, $s);
@@ -259,7 +259,7 @@ section('A password with a colon');
 $t = mint($C);
 check('a token is made', $t !== null);
 list($code, $loc, $sidc) = web(link_for($t, $NEXT));
-check('the session holds the whole password', sess_creds($sidc) === $FIX[$C] . '*****' . $PWS[$C], sess_creds($sidc));
+check('it signs in, and the session does not hold the password', sess_in($sidc) && sess_user($sidc) === $C && sess_creds($sidc) === null);
 
 // ---------------------------------------------------------------------------
 section('An account switched off');

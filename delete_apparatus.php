@@ -16,7 +16,6 @@ $userpkey = (int)$_SESSION['userpkey'];
 
 include("prepare_connections.php");
 
-$credentials = $_SESSION['credentials'];
 
 if(!in_array($userpkey, $admin_pkeys)){
 	//only admins for now...

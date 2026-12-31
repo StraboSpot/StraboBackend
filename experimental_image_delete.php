@@ -16,7 +16,6 @@ $userpkey = $_SESSION['userpkey'];
 
 include("prepare_connections.php");
 
-$credentials = $_SESSION['credentials'];
 
 $valid_types = array("schematic", "photo", "cpsensor", "tempsensor", "dispaxsensor", "disprotsensor", "dispvolsensor", "dispshearsensor", "forcesensor", "torquesensor", "poresensor", "electrical");
 

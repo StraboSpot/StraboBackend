@@ -20,7 +20,6 @@ include("logincheck.php");
 include("prepare_connections.php");
 require_once(__DIR__ . '/microdb/lib/permalink.php');
 
-$credentials = $_SESSION['credentials'];
 
 $projectrows = $neodb->get_results("match (p:Project {userpkey:$userpkey}) optional match (p)-[HAS_DATASET]->(d:Dataset) optional match (d)-[HAS_SPOT]->(s:Spot) with p,d,count(s) as count with p,collect ({d:d,count:count}) as d return p,d order by p.uploaddate desc;");
 
@@ -636,8 +635,6 @@ if(empty($projectrows)){
 		&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 
 		<?php
-		$origlink = "https://app.strabospot.org/indexWeb.html#/app/manage-project?credentials=".$credentials."&projectid=".$projectid."&r=".rand(111111111,999999999);
-		$origapp2link = "https://app2.strabospot.org/index.html#/app/manage-project?credentials=".$credentials."&projectid=".$projectid."&r=".rand(111111111,999999999);
 		$link = "https://app.strabospot.org/indexWeb.html#/app/manage-project?credentials=".$tokencreds."&projectid=".$projectid."&r=".rand(111111111,999999999);
 		$app2link = "https://app2.strabospot.org/index.html#/app/manage-project?credentials=".$tokencreds."&projectid=".$projectid."&r=".rand(111111111,999999999);
 		?>

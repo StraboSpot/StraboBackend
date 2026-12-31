@@ -441,11 +441,13 @@ http('POST', '/change_password', $sCamp, array('submit' => 'Submit', 'currentpas
 check('posting a new password changes nothing', $db->get_var_prepared("select password from users where pkey = $1", array($pkeys[0])) === $hashBefore && can_sign_in('fctest94_1', $PW));
 list($code, $body) = http('GET', '/change_email', $sCamp);
 check('change email page refuses a camp account', strpos($body, 'field camp account') !== false && strpos($body, 'name="newemail"') === false);
-$hash = $db->get_var_prepared("select hash from users where pkey = $1", array($pkeys[0]));
+require_once '/srv/app/www/includes/PasswordReset.php';   // a reset link is a one-time token since 2026-12-31
+$hash = PasswordReset::create($db, $pkeys[0]);
 list($code, $body) = http('POST', '/passwordreset.php', null, array('hash' => $hash, 'submit' => 'Submit', 'password' => 'new-pass-2', 'passwordconfirm' => 'new-pass-2'));
 check('a reset link cannot change a camp password', strpos($body, 'field camp account') !== false && $db->get_var_prepared("select password from users where pkey = $1", array($pkeys[0])) === $hashBefore);
-$fixHash = 'fctesthash' . $OUTSIDER;
+$fixHash = PasswordReset::create($db, $OUTSIDER);
 list($code, $body) = http('GET', '/passwordreset.php?hash=' . $fixHash, null);
+$db->prepare_query("delete from password_resets where user_pkey = $1 or user_pkey = $2", array($pkeys[0], $OUTSIDER));
 check('a normal account still gets the reset form', strpos($body, 'field camp account') === false && strpos($body, 'passwordconfirm') !== false, substr($body, 0, 200));
 list($code, $body) = http('GET', '/change_password', $sOut);
 check('a normal account still gets the change password form', strpos($body, 'field camp account') === false && strpos($body, 'passwordconfirm') !== false);

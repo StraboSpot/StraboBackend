@@ -70,7 +70,6 @@ require_once("./includes/login_return.php");
 			$_SESSION['firstname']=$rows->firstname;
 			$_SESSION['lastname']=$rows->lastname;
 			$_SESSION['userlevel']=$rows->userlevel;
-			$_SESSION['credentials']=base64_encode($email."*****".$password);
 
 			$uri=$_SESSION['uri'];
 			$joinUri = login_saved_join($db, (int)$rows->pkey, (string)$uri);
