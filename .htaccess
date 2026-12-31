@@ -23,6 +23,10 @@ Options -Indexes
 Header set Cache-Control "no-cache"
 </FilesMatch>
 </IfModule>
+# Debug logs and hidden work files (.git and the like), in any folder: never served.
+# RedirectMatch, because a folder with rewrite rules of its own does not take the ones below.
+RedirectMatch 403 "/\.(git|claude|DS_Store|env|svn|idea|vscode)"
+RedirectMatch 403 "/(log|uploadLog)\.txt$"
 RewriteEngine on
 # Old copies of the site code (prod: bkup -> /StraboData/bigDriveData/bkup/): never served or run
 RewriteRule ^bkup(/|$) - [F,L]
