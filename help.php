@@ -162,6 +162,22 @@ include("includes/mheader.php");
 			</div>
 		</section>
 
+<?php
+// Shown to the people who can use groups: everyone, once they are open (RgPilot::isOpen)
+require_once(__DIR__ . '/researchgroups/lib/RgPilot.php');
+if (RgPilot::isOpen() || RgPilot::canStart($_SESSION['userpkey'] ?? 0)) {
+?>
+		<a name="groups" style="scroll-margin-top: 100px;"></a>
+
+		<!-- Research Groups Help -->
+		<section class="micro-section">
+			<h2 style="color: #ffffff; font-size: 2em; font-weight: 300; margin-bottom: 0.5em;">Research Groups Help</h2>
+			<div style="padding-left:50px;padding-bottom:30px;">
+				<div class="medHeader" style="padding-left:20px;"><a href="/help_research_groups" target="_blank">Research Groups: Working Together in Shared Projects</a></div>
+			</div>
+		</section>
+
+<?php } ?>
 		<!-- StraboTools -->
 		<section class="micro-section">
 			<h2 style="padding-top:30px;">STRABOTOOLS</h2>
