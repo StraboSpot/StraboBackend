@@ -433,8 +433,7 @@ for($x=5; $x<5; $x++){
 					</div>
 				</div>
 
-				<script src="/assets/js/clean_json.js"></script>
-				<script src="js/fullsearch.js"></script>
+				<script src="js/fullsearch.js?v=<?php echo @filemtime(__DIR__ . '/js/fullsearch.js'); ?>"></script>
 
 				<script>
 
@@ -442,7 +441,7 @@ for($x=5; $x<5; $x++){
 					resultType = '<?php echo strabo_js($_POST['resultType'] ?? '')?>';
 					allResultsJSON = '<?php echo strabo_js($_POST['allResultsJSON'] ?? '')?>';
 					if(allResultsJSON != ''){
-						allResults = StraboClean.data(JSON.parse(allResultsJSON));
+						allResults = JSON.parse(allResultsJSON);
 					}
 
 					addIncomingQueryParams('<?php echo strabo_js($_POST['queryJSON'] ?? '')?>');

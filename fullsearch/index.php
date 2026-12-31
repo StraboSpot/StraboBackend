@@ -196,7 +196,7 @@ $words = array(
 					</div>
 				</div>
 
-				<script src="js/fullsearch.js"></script>
+				<script src="js/fullsearch.js?v=<?php echo @filemtime(__DIR__ . '/js/fullsearch.js'); ?>"></script>
 
 <!--<a href="javascript:doDebug();">here</a>-->
 

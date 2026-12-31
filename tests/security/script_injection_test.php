@@ -123,7 +123,15 @@ try {
 	ok(strpos($own, "doProjectDownload($P,'") !== false, 'with the project number as a plain number');
 	$t = json_decode(web('/update_token', $jars['o'])[1]); $cred = explode('*****', base64_decode($t->tokencreds ?? ''));
 	ok(($cred[0] ?? '') === $f['omail'] && strlen($cred[1] ?? '') > 5, 'and the credentials are the account and its token');
-	ok(preg_match('~href="https://app2\.strabospot\.org/index\.html#/app/manage-project\?credentials=([A-Za-z0-9+/=]+)&projectid=' . $P . '&r=\d+"~', web('/my_data', $jars['o'])[1], $l) === 1 && strpos(base64_decode($l[1]), $f['omail'] . '*****') === 0, 'the old My Data page: same address');
+	ok(strpos(file_get_contents('my_data.php'), '$app2link = "https://app2.strabospot.org/index.html#/app/manage-project?credentials=".$tokencreds."&projectid=".$projectid."&r=".rand(111111111,999999999);') !== false
+		&& strpos(file_get_contents('my_data.php'), '<a href="<?php echo $app2link?>" onclick="window.open(\'<?php echo $app2link?>\',') !== false, 'the old My Data page: same address, printed as it is');
+
+	echo "== E. scripts that build a page from names\n";
+	foreach (array('doi/doi.js' => '/innerHTML\s*=.*projectName/', 'assets/js/layerswitcher/layerswitcher.js' => '/innerHTML\s*=\s*lyrTitle/', 'assets/js/ol3/ol3-layerswitcher.js' => '/innerHTML\s*=\s*lyrTitle/',
+		'projectadmin.php' => "/'\\+row\\.(name|email)\\+'|innerHTML = \"Projects for/", 'fullsearch/js/fullsearch.js' => '/innerHTML = [^;]*(?<!escText\()row\.(project_name|notes|owner_|search_)/') as $file => $bad)
+		ok(!preg_match($bad, file_get_contents($file)), "$file: names go in as text");
+	foreach (array('search/index.php', 'search/newsearch.php', 'fieldland/index.php', 'fieldland/newsearch.php', 'spotdetails/index.php', 'spotdetails/newsearch.php', 'doi/index.php', 'doi/newsearch.php', 'publicmaps/index.php', 'eratosthenes/index.php', 'straboMicroView/view.php', 'straboMicroDOI/view.php') as $file)
+		ok(preg_match('~jquery\.min\.js[\'"]></script>\s*<script src="/assets/js/clean_json\.js~', file_get_contents($file)) === 1, "$file: what it loads is cleaned");
 
 	if ($keep) { echo 'FIXTURES ' . json_encode($f) . "\n"; }
 } finally {

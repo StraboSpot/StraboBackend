@@ -20,7 +20,7 @@ include "includes/mheader.php";
 ?>
 
 <link rel="stylesheet" href="/doi/doi.css" type="text/css" />
-<script src='/doi/doi.js'></script>
+<script src='/doi/doi.js?v=20261231'></script>
 <script src='/assets/js/jquery/jquery.min.js'></script>
 
 			<!-- Main -->

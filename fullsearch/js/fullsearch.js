@@ -1,3 +1,8 @@
+// What people typed (names, notes) is text, never HTML
+function escText(v) {
+	return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 
 	let allResultsJSON = "";
 	let allResults = null;
@@ -68,7 +73,7 @@ function addKeywordToPage(keyword) {
 
 	let a = document.createElement('a');
 	a.setAttribute('href','javascript:removeSearchTerm(\''+newUUID+'\');');
-	a.innerHTML = keyword;
+	a.textContent = keyword;
 	newLi.appendChild(a);
 
 	const ul = document.getElementById("searchSelectedTerms");
@@ -246,7 +251,7 @@ function doLoadSavedSearch(saveNum){
 
 	let row = document.getElementById("search-" + saveNum);
 
-	let sj = findSubNode(row, "searchJSON").innerHTML;
+	let sj = findSubNode(row, "searchJSON").textContent;
 
 	addIncomingQueryParams(sj);
 
@@ -312,13 +317,13 @@ function openMySearches() {
 						let newRow = sourceDiv.cloneNode(true);
 						newRow.id = "search-" + row.pkey;
 
-						findSubNode(newRow, "searchName").innerHTML = row.search_name;
+						findSubNode(newRow, "searchName").textContent = row.search_name;
 						findSubNode(newRow, "searchDate").innerHTML = row.date_saved;
 
-						findSubNode(newRow, "loadLink").innerHTML = "<a href=\"javascript:doLoadSavedSearch("+row.pkey+");\">Load</a>";
-						findSubNode(newRow, "deleteLink").innerHTML = "<a href=\"javascript:doDeleteSavedSearch("+row.pkey+");\">Delete</a>";
+						findSubNode(newRow, "loadLink").innerHTML = "<a href=\"javascript:doLoadSavedSearch("+Number(row.pkey)+");\">Load</a>";
+						findSubNode(newRow, "deleteLink").innerHTML = "<a href=\"javascript:doDeleteSavedSearch("+Number(row.pkey)+");\">Delete</a>";
 
-						findSubNode(newRow, "searchJSON").innerHTML = row.search_json;
+						findSubNode(newRow, "searchJSON").textContent = row.search_json;
 
 
 						$("#savedSearchRows").append(newRow);
@@ -1192,13 +1197,13 @@ function refreshResultRows() {
 			thisLabel.setAttribute('for',uuid + "-check");
 
 			let projectTitle = findSubNode(newRow, "projectTitle");
-			projectTitle.innerHTML = '<span class="pickaxe-image tooltip"><span class="tooltiptext">StraboField</span></span>' + row.project_name;
+			projectTitle.innerHTML = '<span class="pickaxe-image tooltip"><span class="tooltiptext">StraboField</span></span>' + escText(row.project_name);
 
 			let lastUpdated = findSubNode(newRow, "lastUpdated");
 			lastUpdated.innerHTML = 'Last Updated ' + row.last_modified;
 
 			let projectOwner = findSubNode(newRow, "projectOwner");
-			projectOwner.innerHTML = row.owner_firstname + " " + row.owner_lastname;
+			projectOwner.textContent = row.owner_firstname + " " + row.owner_lastname;
 
 
 			let spotImageCount = findSubNode(newRow, "spotImageCount");
@@ -1206,7 +1211,7 @@ function refreshResultRows() {
 
 
 			let projectDescription = findSubNode(newRow, "projectDescription");
-			projectDescription.innerHTML = row.notes;
+			projectDescription.innerHTML = escText(row.notes);
 
 			let projectLink = findSubNode(newRow, "projectLink");
 			projectLink.href = "/fpl/" + row.project_id;
@@ -1229,13 +1234,13 @@ function refreshResultRows() {
 			thisLabel.setAttribute('for',uuid + "-check");
 
 			let projectTitle = findSubNode(newRow, "projectTitle");
-			projectTitle.innerHTML = '<span class="microscope-image tooltip"><span class="tooltiptext">StraboMicro</span></span>' + row.project_name;
+			projectTitle.innerHTML = '<span class="microscope-image tooltip"><span class="tooltiptext">StraboMicro</span></span>' + escText(row.project_name);
 
 			let lastUpdated = findSubNode(newRow, "lastUpdated");
 			lastUpdated.innerHTML = 'Last Updated ' + row.last_modified;
 
 			let projectOwner = findSubNode(newRow, "projectOwner");
-			projectOwner.innerHTML = row.owner_firstname + " " + row.owner_lastname;
+			projectOwner.textContent = row.owner_firstname + " " + row.owner_lastname;
 
 
 			let spotImageCount = findSubNode(newRow, "spotImageCount");
@@ -1243,7 +1248,7 @@ function refreshResultRows() {
 
 
 			let projectDescription = findSubNode(newRow, "projectDescription");
-			projectDescription.innerHTML = row.notes;
+			projectDescription.innerHTML = escText(row.notes);
 
 			let projectLink = findSubNode(newRow, "projectLink");
 			projectLink.href = "/mpl/" + row.project_id;
@@ -1266,13 +1271,13 @@ function refreshResultRows() {
 			thisLabel.setAttribute('for',uuid + "-check");
 
 			let projectTitle = findSubNode(newRow, "projectTitle");
-			projectTitle.innerHTML = '<span class="beaker-image tooltip"><span class="tooltiptext">StraboExperimental</span></span>' + row.project_name;
+			projectTitle.innerHTML = '<span class="beaker-image tooltip"><span class="tooltiptext">StraboExperimental</span></span>' + escText(row.project_name);
 
 			let lastUpdated = findSubNode(newRow, "lastUpdated");
 			lastUpdated.innerHTML = 'Last Updated ' + row.last_modified;
 
 			let projectOwner = findSubNode(newRow, "projectOwner");
-			projectOwner.innerHTML = row.owner_firstname + " " + row.owner_lastname;
+			projectOwner.textContent = row.owner_firstname + " " + row.owner_lastname;
 
 
 			let spotImageCount = findSubNode(newRow, "spotImageCount");
@@ -1280,7 +1285,7 @@ function refreshResultRows() {
 
 
 			let projectDescription = findSubNode(newRow, "projectDescription");
-			projectDescription.innerHTML = row.notes;
+			projectDescription.innerHTML = escText(row.notes);
 
 			let projectLink = findSubNode(newRow, "projectLink");
 			projectLink.href = "/epl/" + row.project_uuid;

@@ -119,7 +119,7 @@ include("../includes/mheader.php");
 <link rel="stylesheet" href="/assets/js/layerswitcher/layerswitcher.css" type="text/css">
 
 <script src="/assets/js/ol4/ol.js"></script>
-<script src="/assets/js/layerswitcher/layerswitcher.js"></script>
+<script src="/assets/js/layerswitcher/layerswitcher.js?v=20261231"></script>
 
 <script src='/assets/js/jquery/jquery.min.js'></script>
 
