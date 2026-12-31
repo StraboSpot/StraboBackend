@@ -172,7 +172,7 @@ ol.control.LayerSwitcher.prototype.renderLayer_ = function(lyr, idx) {
   if (lyr.getLayers && !lyr.get('combine')) {
 
     li.className = 'group';
-    label.innerHTML = lyrTitle;
+    label.textContent = lyrTitle;   // a map's name is text, never HTML
     li.appendChild(label);
     var ul = document.createElement('ul');
     li.appendChild(ul);
@@ -197,7 +197,7 @@ ol.control.LayerSwitcher.prototype.renderLayer_ = function(lyr, idx) {
     li.appendChild(input);
 
     label.htmlFor = lyrId;
-    label.innerHTML = lyrTitle;
+    label.textContent = lyrTitle;   // a map's name is text, never HTML
     li.appendChild(label);
 
   }

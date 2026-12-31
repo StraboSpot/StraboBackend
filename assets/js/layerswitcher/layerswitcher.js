@@ -181,7 +181,7 @@
         if (lyr.getLayers && !lyr.get('combine')) {
 
             li.className = 'group';
-            label.innerHTML = lyrTitle;
+            label.textContent = lyrTitle;   // a map's name is text, never HTML
             li.appendChild(label);
             var ul = document.createElement('ul');
             li.appendChild(ul);
@@ -206,7 +206,7 @@
             li.appendChild(input);
 
             label.htmlFor = lyrId;
-            label.innerHTML = lyrTitle;
+            label.textContent = lyrTitle;   // a map's name is text, never HTML
 
             var rsl = this.getMap().getView().getResolution();
             if (rsl > lyr.getMaxResolution() || rsl < lyr.getMinResolution()){

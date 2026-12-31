@@ -45,9 +45,9 @@ include "includes/header.php";
 
 								let html = "";
 								if(row.projectcount > 0){
-									html = '<tr><td style="text-align:center;width:100px;" nowrap=""><a href="#" onclick="getProjects('+row.pkey+',\''+row.name+'\')">Get Projects</a></td><td nowrap>'+row.name+'</td><td nowrap="">'+row.email+'</td><td nowrap="">'+row.projectcount+'</td></tr>';
+									html = '<tr><td style="text-align:center;width:100px;" nowrap=""><a href="#" onclick="getProjects('+Number(row.pkey)+',this.dataset.name);return false;" data-name="'+escText(row.name)+'">Get Projects</a></td><td nowrap>'+escText(row.name)+'</td><td nowrap="">'+escText(row.email)+'</td><td nowrap="">'+Number(row.projectcount)+'</td></tr>';
 								}else{
-									html = '<tr><td style="text-align:center;width:100px;" nowrap="">&nbsp;</td><td nowrap="">'+row.name+'</td><td>'+row.email+'</td><td nowrap>'+row.projectcount+'</td></tr>';
+									html = '<tr><td style="text-align:center;width:100px;" nowrap="">&nbsp;</td><td nowrap="">'+escText(row.name)+'</td><td>'+escText(row.email)+'</td><td nowrap>'+Number(row.projectcount)+'</td></tr>';
 								}
 								let tab = document.getElementById("emailresultsbody");
 								tab.innerHTML+=html;
@@ -67,6 +67,11 @@ include "includes/header.php";
 			document.getElementById("emailresults").style.display="none";
 			document.getElementById("notfound").style.display="none";
 		}
+	}
+
+	// names and addresses are what people typed: text, never HTML
+	function escText(v) {
+		return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 	}
 
 	function clearEmailResults() {
@@ -115,7 +120,7 @@ include "includes/header.php";
 						document.getElementById("searchwrapper").style.display="none";
 						clearProjectResults();
 						document.getElementById("projectswrapper").style.display="inline";
-						document.getElementById("projectstitle").innerHTML = "Projects for "+name+":";
+						document.getElementById("projectstitle").textContent = "Projects for "+name+":";
 
 						for(let x=0; x<data.length; x++){
 							let row = data[x];
@@ -123,7 +128,7 @@ include "includes/header.php";
 							console.log(row);
 
 							let html = "";
-							html = '<tr><td style="text-align:center;width:100px;" nowrap=""><a href="#" onclick="downloadProject('+row.id+','+userpkey+')">Download</a></td><td nowrap>'+row.name+'</td><td nowrap="">'+row.datasetcount+'</td><td nowrap="">'+row.modified_timestamp+'</td></tr>';
+							html = '<tr><td style="text-align:center;width:100px;" nowrap=""><a href="#" onclick="downloadProject('+Number(row.id)+','+Number(userpkey)+')">Download</a></td><td nowrap>'+escText(row.name)+'</td><td nowrap="">'+Number(row.datasetcount)+'</td><td nowrap="">'+escText(row.modified_timestamp)+'</td></tr>';
 
 							let tab = document.getElementById("projectresultsbody");
 							tab.innerHTML+=html;
