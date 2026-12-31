@@ -207,7 +207,8 @@ function micro_sample_sync($db, $sample, $project_strabo_id, $project_internal_i
 /**
  * Mirror the removal of all Micro samples in one project. Called from
  * strabomicroclass::deleteProject BEFORE the cascade DELETE runs against
- * the source tables, so we can still resolve the strabo_ids.
+ * the source tables, so we can still resolve the strabo_ids. A sample that
+ * another StraboMicro project of the owner uses loses only the link to this one.
  *
  * @param object $db                  StraboDbPostgreSQL handle
  * @param string $project_strabo_id   The project's strabo_id
@@ -218,7 +219,7 @@ function micro_sample_sync($db, $sample, $project_strabo_id, $project_internal_i
 function micro_sample_sync_remove_project($db, $project_strabo_id, $project_owner_pkey) {
 
     $rows = $db->get_results_prepared(
-        "SELECT s.strabo_id
+        "SELECT DISTINCT s.strabo_id
            FROM micro_samplemetadata s
            JOIN micro_datasetmetadata d ON d.id = s.dataset_id
            JOIN micro_projectmetadata p ON p.id = d.project_id
@@ -233,7 +234,7 @@ function micro_sample_sync_remove_project($db, $project_strabo_id, $project_owne
     $svc->setUserpkey((int)$project_owner_pkey);
     $count = 0;
     foreach ($rows as $r) {
-        $svc->removeSubsystemSample('micro', $r->strabo_id, (int)$project_owner_pkey);
+        micro_sample_sync_unlink($db, $svc, $r->strabo_id, $project_strabo_id, (int)$project_owner_pkey);
         $count++;
     }
     return $count;
@@ -278,25 +279,37 @@ function micro_sample_sync_finish_replace($db, array $before, $project_strabo_id
     $svc->setUserpkey($owner);
     $gone = 0;
     foreach ($before as $id) {
-        $links = $db->get_results_prepared(
-            "SELECT reference_id FROM strabosamples.sample_subsystem_links
-              WHERE sample_id = $1 AND sample_userpkey = $2 AND subsystem = 'micro'
-                AND reference_userpkey = $2 AND reference_metadata->>'project_strabo_id' = $3",
-            array((string)$id, $owner, (string)$project_strabo_id)
-        );
-        $kept = isset($now[$id]);
-        foreach (is_array($links) ? $links : array() as $l) {
-            if ($kept && (string)$l->reference_id === (string)$project_internal_id) continue;
-            $svc->removeSubsystemSampleReference('micro', (string)$id, $owner, (string)$l->reference_id, $owner);
-        }
-        if (!$kept) {
-            // No link of this project found: clear the sample as a delete would,
-            // unless another StraboMicro project uses it.
-            if (empty($links)) $svc->removeSubsystemSampleReference('micro', (string)$id, $owner, (string)$project_internal_id, $owner);
+        if (isset($now[$id])) {
+            micro_sample_sync_unlink($db, $svc, $id, $project_strabo_id, $owner, (string)$project_internal_id);
+        } else {
+            micro_sample_sync_unlink($db, $svc, $id, $project_strabo_id, $owner);
             $gone++;
         }
     }
     return $gone;
+}
+
+/**
+ * Take a sample's links to one StraboMicro project away. When that was its last
+ * StraboMicro link, the sample is cleared as removeSubsystemSample() does.
+ *
+ * @param string|null $keep  the project's number now, when the sample is still in it
+ */
+function micro_sample_sync_unlink($db, $svc, $sample_id, $project_strabo_id, $owner, $keep = null) {
+    $links = $db->get_results_prepared(
+        "SELECT reference_id FROM strabosamples.sample_subsystem_links
+          WHERE sample_id = $1 AND sample_userpkey = $2 AND subsystem = 'micro'
+            AND reference_userpkey = $2 AND reference_metadata->>'project_strabo_id' = $3",
+        array((string)$sample_id, (int)$owner, (string)$project_strabo_id)
+    );
+    $refs = array();
+    foreach (is_array($links) ? $links : array() as $l) $refs[] = (string)$l->reference_id;
+    // No link found: still clear the sample, unless another project uses it.
+    if (!$refs && $keep === null) $refs[] = '';
+    foreach ($refs as $ref) {
+        if ($keep !== null && $ref === $keep) continue;
+        $svc->removeSubsystemSampleReference('micro', (string)$sample_id, (int)$owner, $ref, (int)$owner);
+    }
 }
 
 }
