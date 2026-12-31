@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: e2e_micro_download.php
  * Description: Curl-level END-TO-END coverage of the StraboMicro website
@@ -27,11 +28,9 @@
  *              library layer (0 HTTP). This suite proves the two website
  *              endpoints actually invoke them and serve the result.
  *
- *              NOTE on auth: neither endpoint includes logincheck.php — both
- *              serve by project_id and key the spine work on the project's
- *              OWNER (micro_projectmetadata.userpkey), so no session is
- *              needed. (This is the known public-by-obscurity posture of
- *              Micro file serving — out of Phase I scope; tracked separately.)
+ *              NOTE on auth: both endpoints serve a private project only to
+ *              people who may see it (the PDF since 2026-11-29, the .smz since
+ *              2026-12-31), so the requests here carry the owner's session.
  *
  *              Hermetic: 'e2emicro-' strabo_id prefix + on-disk
  *              straboMicroFiles/<id> built world-writable so Apache (www-data)
@@ -72,7 +71,7 @@ if (!$ownerPkey) { echo "Test user owner@test.strabospot.org not found. Run setu
 echo "owner=$ownerPkey\n";
 
 // -------------------------------------------------------------------------
-// HTTP GET (these endpoints need no session)
+// HTTP GET, signed out or as a given user
 // -------------------------------------------------------------------------
 
 // $asUser: ask as that signed-in user (the PDF download is for the project's owner,
@@ -135,7 +134,7 @@ function microCleanup($db, $docRoot, $projStraboId, $dsStraboId, $sampleSid, $ow
         $db->prepare_query("DELETE FROM micro_samplemetadata WHERE dataset_id IN (SELECT id FROM micro_datasetmetadata WHERE project_id=$1)", array((int)$p));
         $db->prepare_query("DELETE FROM micro_datasetmetadata WHERE project_id=$1", array((int)$p));
         $db->prepare_query("DELETE FROM micro_projectmetadata WHERE id=$1", array((int)$p));
-        if ($docRoot) shell_exec("rm -rf " . escapeshellarg("$docRoot/straboMicroFiles/$p"));
+        if ($docRoot) safe_rm("$docRoot/straboMicroFiles/$p");
     }
     $db->query("DELETE FROM strabosamples.sample_subsystem_links WHERE sample_id LIKE 'e2emicro-%'");
     $db->query("DELETE FROM strabosamples.samples WHERE id LIKE 'e2emicro-%'");
@@ -222,7 +221,10 @@ try {
     // A — .smz download applies the spine overlay
     // =====================================================================
     echo "=== A: download_micro_file.php (.smz) — overlay applied ===\n";
+    // private project: signed out it is not there (since 2026-12-31)
     $r = httpGet("/download_micro_file.php?project_id=$projId");
+    check("A: signed out gets a 404 and no zip", $r['status'] === 404 && substr($r['body'], 0, 2) !== 'PK');
+    $r = httpGet("/download_micro_file.php?project_id=$projId", $ownerPkey);
     $isZip = strncmp($r['body'], "PK\x03\x04", 4) === 0;
     note("HTTP {$r['status']}, " . strlen($r['body']) . " bytes, magic=" . bin2hex(substr($r['body'], 0, 2)));
     check("A: 200", $r['status'] === 200);
@@ -275,7 +277,7 @@ try {
     // =====================================================================
     echo "\n=== A2: .smz with no spine edit → original values served ===\n";
     $db->query("DELETE FROM strabosamples.samples WHERE id LIKE 'e2emicro-%'");
-    $r = httpGet("/download_micro_file.php?project_id=$projId");
+    $r = httpGet("/download_micro_file.php?project_id=$projId", $ownerPkey);
     $pjRaw = (strncmp($r['body'], "PK\x03\x04", 4) === 0) ? zipEntryFromBytes($r['body'], '/project.json') : null;
     $pj = $pjRaw ? json_decode($pjRaw, true) : null;
     $s0 = (is_array($pj) && isset($pj['datasets'][0]['samples'][0])) ? $pj['datasets'][0]['samples'][0] : null;

@@ -46,7 +46,7 @@ list($c, $b) = post('/forgotpassword.php', array('submit_forgot_password' => 'Su
 $m = mail_since($mark);
 check('forgotpassword: page confirms the send', $c === 200 && strpos($b, 'Email sent') !== false, "$c");
 check('forgotpassword: one templated mail to the account address', substr_count($m, "To: $email") === 1 && strpos($m, 'Subject: Reset your StraboSpot password') !== false, substr($m, 0, 300));
-check('forgotpassword: greeting by first name, account fact, reset link with the hash', strpos($m, 'Hi Acct,') !== false && strpos($m, "Account: $email") !== false && strpos($m, "https://strabospot.org/passwdreset/$hash") !== false, substr($m, 0, 900));
+check('forgotpassword: greeting by first name, account fact, reset link with a token of its own (never users.hash)', strpos($m, 'Hi Acct,') !== false && strpos($m, "Account: $email") !== false && preg_match('#https://strabospot\.org/passwdreset/[0-9a-f]{48}\b#', $m) === 1 && strpos($m, "passwdreset/$hash") === false, substr($m, 0, 900));
 check('forgotpassword: no PHP warnings on the page', stripos($b, 'Warning:') === false && stripos($b, 'Fatal error') === false);
 
 // resend validation link

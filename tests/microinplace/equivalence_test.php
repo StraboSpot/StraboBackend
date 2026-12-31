@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: equivalence_test.php
  * Description: Proves that the in-place re-upload path in jwtmicrodb
@@ -285,9 +286,9 @@ try {
 	foreach ($fixtures as $fx) { run_child('delete', $user, '-', $fx['sid']); }
 	pg_query_params($db->dbh, "DELETE FROM strabosamples.sample_changelog WHERE sample_userpkey = $1", array($user));
 	pg_query_params($db->dbh, "DELETE FROM users WHERE pkey = $1", array($user));
-	foreach (glob('/srv/app/www/straboMicroFiles/_staging_*') ?: array() as $d) exec('rm -rf ' . escapeshellarg($d));
-	foreach (glob('/srv/app/www/straboMicroFiles/_trash_*') ?: array() as $d) exec('rm -rf ' . escapeshellarg($d));
-	exec('rm -rf ' . escapeshellarg($W));
+	foreach (glob('/srv/app/www/straboMicroFiles/_staging_*') ?: array() as $d) safe_rm($d);
+	foreach (glob('/srv/app/www/straboMicroFiles/_trash_*') ?: array() as $d) safe_rm($d);
+	safe_rm($W);
 }
 
 echo "\n" . (count($failures) === 0 ? "ALL PASS" : count($failures) . " FAILURE(S)") . "\n";

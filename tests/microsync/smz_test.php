@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: smz_test.php
  * Description: Tests for the streamed .smz of synced StraboMicro projects
@@ -47,7 +48,7 @@ $FILES = '/srv/app/www/straboMicroFiles';
 $OUTDIR = '/srv/app/www/microsync_data/smz_test';
 $W = '/tmp/microsync_smz_test';
 @mkdir($W, 0777, true);
-exec('rm -rf ' . escapeshellarg($OUTDIR));
+safe_rm($OUTDIR);
 @mkdir($OUTDIR, 0777, true);
 $RUN = substr(md5(uniqid('', true)), 0, 6);
 $PREFIX = 'mstest-z' . $RUN . '-';
@@ -182,7 +183,7 @@ try {
 	set_ref($P, $TOK, 'micrograph', 'zM2', 'associated_file:empty.csv', $shaEmpty);
 
 	section('D1. Unfinished project (initial upload not done) is not downloadable');
-	check('static URL 404 before ready', http_req('GET', "$HOST/straboMicroFiles/$P/project.zip")['code'] === 404);
+	check('static URL 404 before ready', http_req('GET', dl_url($P))['code'] === 404);
 	check('v1 smz 409 before ready', req('GET', "/projects/$P/smz", $TOK)['code'] === 409);
 	check('size helper 0 before ready', micro_sync_download_bytes($db, $P) === 0);
 
@@ -192,13 +193,13 @@ try {
 
 	// -----------------------------------------------------------------------
 	section('A. Every door serves the same archive');
-	$static = http_req('GET', "$HOST/straboMicroFiles/$P/project.zip");
+	$static = http_req('GET', dl_url($P));
 	check('static project.zip URL -> 200 application/zip', $static['code'] === 200
 		&& strpos($static['headers']['content-type'] ?? '', 'application/zip') === 0, $static['code'] . ' ' . substr($static['raw'], 0, 200));
 	check('Content-Length exact', (int)($static['headers']['content-length'] ?? -1) === strlen($static['raw']));
 	check('no Content-Encoding', !isset($static['headers']['content-encoding']));
 	$len = strlen($static['raw']);
-	$dl = http_req('GET', "$HOST/download_micro_file?project_id=$P");
+	$dl = http_req('GET', "$HOST/download_micro_file?project_id=" . basename(dirname(dl_url($P))));
 	check('download_micro_file -> same bytes, .smz file name', $dl['code'] === 200 && $dl['raw'] === $static['raw']
 		&& strpos($dl['headers']['content-disposition'] ?? '', 'smz_test.smz') !== false, $dl['headers']['content-disposition'] ?? '');
 	$v1 = req('GET', "/projects/$P/smz", $TOK);
@@ -207,17 +208,19 @@ try {
 	check('size helper = streamed length', micro_sync_download_bytes($db, $P) === $len && MsSmz::length($db, $P) === $len);
 
 	$pu = http_req('GET', "$HOST/jwtmicrodb/projectURL/$sid", $TOK);
-	check('projectURL: static URL and exact bytes', $pu['code'] === 200 && ($pu['body']['url'] ?? '') === "/straboMicroFiles/$P/project.zip"
+	check('projectURL: ticket address and exact bytes', $pu['code'] === 200 && preg_match('#^/straboMicroFiles/t[0-9a-f]{40}/project\.zip$#', $pu['body']['url'] ?? '') === 1
 		&& (int)($pu['body']['bytes'] ?? 0) === $len, $pu['raw']);
 	$su = http_req('GET', "$HOST/jwtmicrodb/sharedURL/$P", $TOK);
 	check('sharedURL: static URL and exact bytes', $su['code'] === 200 && (int)($su['body']['bytes'] ?? 0) === $len, $su['raw']);
 	$sp = http_req('GET', "$HOST/jwtmicrodb/sharedProject/$sharekey", $users['member']['tok']);
-	check('share code -> key = project id (the app then GETs the static URL)', (string)($sp['body']['key'] ?? '') === (string)$P, $sp['raw']);
+	$got = http_req('GET', "$HOST/straboMicroFiles/" . ($sp['body']['key'] ?? '') . '/project.zip');
+	check('share code -> key = ticket; the app then GETs the file with it', (string)($sp['body']['key'] ?? '') !== (string)$P && $got['code'] === 200 && $got['raw'] === $static['raw'], $sp['raw']);
+	check('the bare project number -> 404 without a session', http_req('GET', "$HOST/straboMicroFiles/$P/project.zip")['code'] === 404);
 	$mp = http_req('GET', "$HOST/jwtmicrodb/myProjects", $TOK);
 	$mine = null;
 	foreach (($mp['body']['projects'] ?? array()) as $x) if ($x['id'] === $sid) $mine = $x;
 	check('myProjects lists it with exact bytes', $mine !== null && (int)$mine['bytes'] === $len, $mp['raw']);
-	$again = http_req('GET', "$HOST/straboMicroFiles/$P/project.zip");
+	$again = http_req('GET', dl_url($P));
 	check('same state -> same bytes', $again['raw'] === $static['raw']);
 
 	// -----------------------------------------------------------------------
@@ -267,7 +270,7 @@ try {
 	$spine = $db->get_var_prepared("SELECT count(*) FROM strabosamples.samples WHERE id = 'zS' AND userpkey = $1", array($U));
 	if ((int)$spine > 0) {
 		$db->prepare_query("UPDATE strabosamples.samples SET name = 'Edited in Samples' WHERE id = 'zS' AND userpkey = $1", array($U));
-		$ov = http_req('GET', "$HOST/straboMicroFiles/$P/project.zip");
+		$ov = http_req('GET', dl_url($P));
 		$f = save('overlay.smz', $ov['raw']);
 		list($zo) = read_archive($f);
 		$pjo = json_decode($zo[$pre . 'project.json'][0] ?? 'null', true);
@@ -309,7 +312,7 @@ try {
 	set_ref($P2, $TOK, 'micrograph', 'mM', 'tiles', upload_blob($P2, $TOK, make_archive($manyEntries), 'tiles'));
 	req('POST', "/projects/$P2/ready", $TOK);
 	build_now($P2);
-	$many = http_req('GET', "$HOST/straboMicroFiles/$P2/project.zip");
+	$many = http_req('GET', dl_url($P2));
 	check('70,001-entry project: 200, exact length', $many['code'] === 200 && (int)$many['headers']['content-length'] === strlen($many['raw']));
 	$f = save('many.smz', $many['raw']);
 	list($zm, $err) = read_archive($f);
@@ -327,7 +330,7 @@ try {
 	}
 	$legacyZip = "$FILES/$legacy/project.zip";
 	if ($legacy) {
-		$lg = http_req('GET', "$HOST/straboMicroFiles/$legacy/project.zip");
+		$lg = http_req('GET', dl_url($legacy));
 		check("legacy project #$legacy: static project.zip served unchanged", $lg['code'] === 200 && $lg['raw'] === file_get_contents($legacyZip));
 		check("legacy project #$legacy: size helper = file size", micro_sync_download_bytes($db, $legacy) === filesize($legacyZip));
 	} else {
@@ -335,7 +338,7 @@ try {
 	}
 	$blobThumb = "$FILES/$P/blobs/$shaThumb";
 	rename($blobThumb, "$blobThumb.away");
-	$miss = http_req('GET', "$HOST/straboMicroFiles/$P/project.zip");
+	$miss = http_req('GET', dl_url($P));
 	rename("$blobThumb.away", $blobThumb);
 	$f = save('missing-blob.smz', $miss['raw']);
 	list($zx, $err) = read_archive($f);
@@ -345,7 +348,7 @@ try {
 	$bad = make_archive(array('../evil.txt' => array('x', 'store')));
 	$shaBad = upload_blob($P, $TOK, $bad, 'tiles');
 	set_ref($P, $TOK, 'micrograph', 'zM2', 'tiles', $shaBad);
-	$ev = http_req('GET', "$HOST/straboMicroFiles/$P/project.zip");
+	$ev = http_req('GET', dl_url($P));
 	$f = save('unsafe-tiles.smz', $ev['raw']);
 	list($ze, $err) = read_archive($f);
 	$names = $ze === null ? array() : array_keys($ze);
@@ -358,14 +361,14 @@ try {
 	}
 	foreach ($pids as $pid) {
 		$db->prepare_query("DELETE FROM strabomicro.micro_projectmetadata WHERE id = $1", array($pid));
-		if ($pid > 0 && is_dir("$FILES/$pid")) exec('rm -rf ' . escapeshellarg("$FILES/$pid"));
+		if ($pid > 0 && is_dir("$FILES/$pid")) safe_rm("$FILES/$pid");
 	}
 	$db->prepare_query("DELETE FROM strabosamples.samples WHERE userpkey = ANY (ARRAY[$1, $2, $3]::int[])",
 		array($users['owner']['pkey'], $users['member']['pkey'], $users['outsider']['pkey']));
 	foreach ($users as $u) {
 		$db->prepare_query("DELETE FROM users WHERE pkey = $1", array($u['pkey']));
 	}
-	exec('rm -rf ' . escapeshellarg($W));
+	safe_rm($W);
 	echo "\nArchives for host checks: $OUTDIR\n";
 }
 

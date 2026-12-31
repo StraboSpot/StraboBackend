@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: tests/gpkgroundtrip/apply_test.php
  * Description: GeoPackage round trip, phase 3 (Apply), docs/GeoPackage/GeoPackage_RoundTrip_Design.md section 7.
@@ -66,7 +67,7 @@ function untouched_props($p) {
 
 echo "GeoPackage round trip phase 3: Apply\n";
 gf_cleanup();
-exec('rm -rf ' . escapeshellarg($TMP)); mkdir($TMP, 0775, true);
+safe_rm($TMP); mkdir($TMP, 0775, true);
 $OGR_BEFORE = glob('/srv/app/www/ogrtemp/*') ?: array();
 $ZIP_BEFORE = glob('/srv/app/www/ziptemp/*') ?: array();
 try {
@@ -230,9 +231,9 @@ try {
 	}
 	$db->query("DELETE FROM spot WHERE user_pkey = $OWNER AND strabo_spot_id NOT LIKE '97791%' AND dataset_pkey IN (SELECT dataset_pkey FROM dataset WHERE strabo_dataset_id LIKE '97791%' AND user_pkey = $OWNER)");
 	gf_cleanup();
-	exec('rm -rf ' . escapeshellarg($TMP));
-	foreach (array_diff(glob('/srv/app/www/ogrtemp/*') ?: array(), $OGR_BEFORE) as $dd) exec('rm -rf ' . escapeshellarg($dd));
-	foreach (array_diff(glob('/srv/app/www/ziptemp/*') ?: array(), $ZIP_BEFORE) as $dd) exec('rm -rf ' . escapeshellarg($dd));
+	safe_rm($TMP);
+	foreach (array_diff(glob('/srv/app/www/ogrtemp/*') ?: array(), $OGR_BEFORE) as $dd) safe_rm($dd);
+	foreach (array_diff(glob('/srv/app/www/ziptemp/*') ?: array(), $ZIP_BEFORE) as $dd) safe_rm($dd);
 }
 
 echo "\n" . (count($failures) ? count($failures) . " FAILURE(S):\n  - " . implode("\n  - ", $failures) : 'ALL PASS') . "\n";

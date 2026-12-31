@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: smoke_test_micro_server_pdf.php
  * Description: Smoke for samples/micro-server-pdf (Phase 1) + samples/micro-
@@ -722,7 +723,7 @@ try {
                            array($projectInternalId));
     }
     if ($straboFilesDir !== null && is_dir($straboFilesDir)) {
-        exec("rm -rf " . escapeshellarg($straboFilesDir));
+        safe_rm($straboFilesDir);
     }
     foreach ($cleanupSamples as $sid) {
         $db->prepare_query("DELETE FROM strabosamples.samples WHERE id=$1 AND userpkey=$2",

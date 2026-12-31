@@ -13,6 +13,7 @@
 session_start();
 
 require_once 'includes/StraboMail.php';
+require_once 'includes/PasswordReset.php';
 
 include_once "./includes/config.inc.php";
 include("db.php");
@@ -32,15 +33,16 @@ include("neodb.php");
 
 		if($db->num_rows > 0){
 
-			$hash = $myrow->hash;
+			$token = PasswordReset::create($db, (int)$myrow->pkey);
+			if($token === null) error_log('forgotpassword: no reset link could be stored for ' . $email);
 
 			$m = StraboMail::render(array(
 				'title'    => 'Reset your StraboSpot password',
 				'greeting' => 'Hi ' . ($myrow->firstname !== '' ? $myrow->firstname : 'there') . ',',
 				'intro'    => array('We received a request to reset the password for your StraboSpot account.'),
 				'facts'    => array('Account' => $email),
-				'button'   => array('Reset my password', "https://strabospot.org/passwdreset/$hash"),
-				'after'    => array('If you did not ask for a password reset, you can ignore this message; your password stays as it is.'),
+				'button'   => array('Reset my password', "https://strabospot.org/passwdreset/$token"),
+				'after'    => array('The link works once and runs out after ' . PasswordReset::HOURS . ' hours.', 'If you did not ask for a password reset, you can ignore this message; your password stays as it is.'),
 				'footer'   => 'You received this because a password reset was requested for this address at StraboSpot (https://strabospot.org).',
 			));
 			try {

@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: adopt_test.php
  * Description: P1-1 adoption of a legacy project row into the sync store
@@ -142,7 +143,7 @@ try {
 	section('Legacy readers while adopting');
 	$visible = $db->get_var_prepared("SELECT count(*) FROM strabomicro.micro_projectmetadata WHERE id = $1 AND " . micro_sync_visible_sql(), array($P));
 	check('visible to legacy lists', (int)$visible === 1);
-	$dl = http_req('GET', "$HOST/straboMicroFiles/$P/project.zip");
+	$dl = http_req('GET', dl_url($P));
 	check('static project.zip served unchanged', $dl['code'] === 200 && md5($dl['raw']) === $md5);
 	check('download size is the zip', micro_sync_download_bytes($db, $P) === $zipBytes);
 	$res = legacy('jwt', 'upload', $U, $zip, $sid);
@@ -198,7 +199,7 @@ try {
 	$built = build_now($P);
 	check("worker builds it ($built)", $built === 'built' && prow($P)['built'] === 't');
 	check('tiles/ laid out (landing page routes to /microview/)', is_dir("$root/tiles/{$tileMids[0]}") && is_file("$root/tiles/{$tileMids[0]}/.blob"));
-	$dl = http_req('GET', "$HOST/straboMicroFiles/$P/project.zip");
+	$dl = http_req('GET', dl_url($P));
 	check('download is now the streamed archive', $dl['code'] === 200 && strlen($dl['raw']) > 1000 && md5($dl['raw']) !== $md5);
 	check('_archive never served', http_req('GET', "$HOST/straboMicroFiles/_archive/$P/project.zip")['code'] === 403);
 	check('adopt on a synced project -> 409', req('POST', "/projects/$P/adopt", $TOK)['code'] === 409);
@@ -255,15 +256,15 @@ try {
 		if ($ms->val("SELECT sync_format FROM strabomicro.micro_projectmetadata WHERE id = $1", array($P)) === 'entity') $conv->revert($P);
 		delete_synced($db, $U, $sid);
 		$db->prepare_query("DELETE FROM strabomicro.micro_projectmetadata WHERE id = $1", array($P));
-		if (is_dir("$FILES/$P")) exec('rm -rf ' . escapeshellarg("$FILES/$P"));
-		if (is_dir(MsAdopt::archiveDir($P))) exec('rm -rf ' . escapeshellarg(MsAdopt::archiveDir($P)));
+		if (is_dir("$FILES/$P")) safe_rm("$FILES/$P");
+		if (is_dir(MsAdopt::archiveDir($P))) safe_rm(MsAdopt::archiveDir($P));
 		foreach (glob(MsWorker::dataDir() . "/restore_images/$P-*.json") ?: array() as $f) @unlink($f);
 	}
 	foreach (array($U, $O) as $u) {
 		$db->prepare_query("DELETE FROM strabosamples.samples WHERE userpkey = $1", array($u));
 		$db->prepare_query("DELETE FROM users WHERE pkey = $1", array($u));
 	}
-	exec('rm -rf ' . escapeshellarg($W));
+	safe_rm($W);
 }
 
 echo "\n" . ($failures ? count($failures) . ' FAILED' : 'ALL PASSED') . "\n";

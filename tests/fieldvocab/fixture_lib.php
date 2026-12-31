@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: tests/fieldvocab/fixture_lib.php
  * Description: Shared harness for the Field choice translation suites: bootstrap,
@@ -112,7 +113,7 @@ function gf_cleanup() {
 	$db->query("DELETE FROM dataset WHERE user_pkey = $OWNER AND strabo_dataset_id LIKE '97791%'");
 	$db->query("DELETE FROM project WHERE user_pkey = $OWNER AND strabo_project_id LIKE '97791%'");
 	$doiDir = "/srv/app/www/doi/doiFiles/$DOI_UUID";
-	if (is_dir($doiDir)) exec('rm -rf ' . escapeshellarg($doiDir));
+	if (is_dir($doiDir)) safe_rm($doiDir);
 	// forged sessions of any fieldvocab suite run (killed runs included): the prefixes are ours
 	foreach (array_merge(glob("$SESSDIR/sess_fvgolden*") ?: array(), glob("$SESSDIR/sess_fvfbook*") ?: array(), glob("$SESSDIR/sess_$SID") ?: array()) as $f) @unlink($f);
 	// the :User node gf_upload creates carries a marker name; remove it once it owns nothing (a killed run loses the flag)

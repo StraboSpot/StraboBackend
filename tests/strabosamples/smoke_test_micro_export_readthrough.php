@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: smoke_test_micro_export_readthrough.php
  * Description: Verifies that the Micro download paths overlay
@@ -286,6 +287,7 @@ try {
           is_object($info) && isset($info->url) && strpos($info->url, '/ziptemp/') === 0);
 
     // Resolve the absolute path of the produced ZIP, extract project.json.
+    if (!isset($info->url) || strpos($info->url, '/ziptemp/') !== 0) throw new Exception('getProjectURL gave no download');
     $zipPath = $docRoot . $info->url;
     $cleanupZiptemps[] = dirname($zipPath);
     check("getProjectURL: produced ZIP file exists on disk",             file_exists($zipPath));
@@ -308,22 +310,26 @@ try {
           isset($extJson['datasets'][0]['samples'][0]['materialType']) &&
           $extJson['datasets'][0]['samples'][0]['materialType'] === 'tephra');
 
-    exec("rm -rf " . escapeshellarg($extractDir));
+    safe_rm($extractDir);
 
     // -------------------------------------------------------------------
     // PART 4: getSharedURL() E2E.
     // -------------------------------------------------------------------
     echo "\n=== Part 4: getSharedURL E2E ===\n";
 
-    // getSharedURL doesn't filter by userpkey; it looks up the owner via
-    // the internal project id passed in.
+    // An unrelated caller is refused by project number and served by ticket,
+    // which is what a share code gives (tests/security/audit_1231_test.php).
+    require_once('/srv/app/www/microdb/lib/download_ticket.php');
     $sm2 = new StraboMicro($neodb, /* unrelated viewer */ 0, $db);
     $sm2->setuuid(new UUID());
-    $shared = $sm2->getSharedURL($projectInternalId);
+    $refused = $sm2->getSharedURL($projectInternalId);
+    check("getSharedURL: an unrelated caller gets nothing by number",   is_object($refused) && !isset($refused->url));
+    $shared = $sm2->getSharedURL(micro_ticket_make($db, (int)$projectInternalId, 0));
     check("getSharedURL: returns url under /ziptemp/",
           is_object($shared) && isset($shared->url) && strpos($shared->url, '/ziptemp/') === 0);
     check("getSharedURL: returns bytes > 0",                             is_object($shared) && isset($shared->bytes) && $shared->bytes > 0);
 
+    if (!isset($shared->url) || strpos($shared->url, '/ziptemp/') !== 0) throw new Exception('getSharedURL gave no download');
     $sharedZipPath = $docRoot . $shared->url;
     $cleanupZiptemps[] = dirname($sharedZipPath);
     check("getSharedURL: produced ZIP exists",                           file_exists($sharedZipPath));
@@ -342,7 +348,7 @@ try {
           isset($sharedJson['datasets'][0]['samples'][0]['materialType']) &&
           $sharedJson['datasets'][0]['samples'][0]['materialType'] === 'tephra');
 
-    exec("rm -rf " . escapeshellarg($extractDir2));
+    safe_rm($extractDir2);
 
     // -------------------------------------------------------------------
     // PART 5: malformed source JSON → verbatim copy fallback.
@@ -366,11 +372,11 @@ try {
     // -------------------------------------------------------------------
     // ziptemp dirs created during the run.
     foreach ($cleanupZiptemps as $d) {
-        if (is_dir($d)) exec("rm -rf " . escapeshellarg($d));
+        if (is_dir($d)) safe_rm($d);
     }
     // On-disk project files.
     if ($straboFilesDir !== null && is_dir($straboFilesDir)) {
-        exec("rm -rf " . escapeshellarg($straboFilesDir));
+        safe_rm($straboFilesDir);
     }
     // PG rows.
     if ($projectInternalId !== null) {

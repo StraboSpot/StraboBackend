@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: history_test.php
  * Description: Tests for a synced project's history (v3 §12b 17ae;
@@ -348,6 +349,6 @@ try {
 }
 
 cleanup();
-exec('rm -rf ' . escapeshellarg($TMP));
+safe_rm($TMP);
 echo "\n" . (empty($failures) ? 'ALL PASS' : count($failures) . ' FAILED: ' . implode('; ', $failures)) . "\n";
 exit(empty($failures) ? 0 : 1);

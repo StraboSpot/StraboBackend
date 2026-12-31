@@ -100,6 +100,16 @@ class StraboMicro
 		return is_scalar($id) && preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/D', (string)$id) === 1;
 	}
 
+	/**
+	 * A value from an uploaded project.json as SQL text: a number as it is,
+	 * anything else as a quoted, escaped literal.
+	 */
+	private function sqlValue($value){
+		if(is_array($value) || is_object($value)) return 'NULL';
+		$value = (string)$value;
+		return is_numeric($value) ? $value : "'".pg_escape_string($value)."'";
+	}
+
 	public function getProjectInfo($project_id, $owner = null){
 		$project = $this->findReadableProject($project_id, $owner);
 		$out = new stdClass();
@@ -406,6 +416,11 @@ class StraboMicro
 	}
 
 	public function getProjectMicrographCount($project_id){
+		if(!self::isProjectId($project_id)){
+			$out = new stdClass();
+			$out->count = 0;
+			return $out;
+		}
 		$count = $this->db->get_var("
 			select count(mg.id)
 			from
@@ -443,6 +458,12 @@ class StraboMicro
 		// strabo_id is also needed to construct the in-zip folder name to
 		// preserve the desktop client's existing extract path convention.
 		require_once __DIR__ . '/lib/sample_overlay.php';
+		require_once __DIR__ . '/lib/download_ticket.php';
+		$id = micro_ticket_or_readable($this->db, $id, (int)$this->userpkey);
+		if($id === null){
+			$out->bytes = 0;
+			return $out;
+		}
 		$meta = $this->db->get_row_prepared(
 			"SELECT userpkey, strabo_id FROM micro_projectmetadata WHERE id = $1 LIMIT 1",
 			array((int)$id)
@@ -1891,31 +1912,32 @@ class StraboMicro
 				$data = new stdClass();
 				$data->Error = "Project already exists on server.";
 			}else{
-				//Delete project just in case
+				// Unpack and check the upload before anything is deleted: a damaged
+				// file must leave the stored project as it is.
+				require_once __DIR__ . '/lib/upload_stage.php';
+				$filename = $files['tmp_name'];
+				$staged = micro_stage_upload($filename, $strabo_project_id);
+				if($staged === null){
+					$data = new stdClass();
+					$data->Error = "Invalid file detectedd.";
+					return $data;
+				}
+				$json = utf8_encode($staged['json']);
+
+				//Delete project just in case. Its files are only set aside until the new ones are in.
+				$setAside = micro_set_files_aside($this->db, $this->userpkey, $strabo_project_id);
 				$this->deleteProject($strabo_project_id);
 
 				//OK, let's populate the project
 				$project_metadata_id = $this->db->get_var("select nextval('micro_projectmetadata_id_seq')");
-
-				//Next, create folder
-				mkdir($_SERVER['DOCUMENT_ROOT']."/straboMicroFiles/".$project_metadata_id);
-
-				$filename = $files['tmp_name'];
-				exec("/usr/bin/unzip $filename -d /srv/app/www/straboMicroFiles/$project_metadata_id");
-
-				//now move files up one directory
-				exec("/bin/mv /srv/app/www/straboMicroFiles/$project_metadata_id/$strabo_project_id/* /srv/app/www/straboMicroFiles/$project_metadata_id");
-				exec("/bin/rm -r /srv/app/www/straboMicroFiles/$project_metadata_id/$strabo_project_id/");
-
-				$json = file_get_contents($_SERVER['DOCUMENT_ROOT']."/straboMicroFiles/".$project_metadata_id."/project.json");
-				$json = utf8_encode($json);
+				rename($staged['dir'], $_SERVER['DOCUMENT_ROOT']."/straboMicroFiles/".$project_metadata_id);
 
 				$data = $this->loadProjectJSON($json, $project_metadata_id, $shareKey);
 
 				$this->createProjectImages($json, $project_metadata_id, $strabo_project_id);
 				$this->deleteTempFiles($project_metadata_id, $strabo_project_id);
 
-				$this->db->query("update micro_projectmetadata set original_filename = '".$files['name']."' where userpkey = $this->userpkey and strabo_id='$strabo_project_id'");
+				$this->db->query("update micro_projectmetadata set original_filename = '".pg_escape_string((string)$files['name'])."' where userpkey = $this->userpkey and strabo_id='$strabo_project_id'");
 
 				// StraboSearch live-sync (§5.3): rebuild this project's index
 				// slice from the just-committed rows (whole-project replace —
@@ -1925,13 +1947,14 @@ class StraboMicro
 				micro_search_sync_project($this->db, $project_metadata_id, $strabo_project_id, $this->userpkey);
 
 				if($data->Error != ""){
+					if($setAside !== null) error_log("StraboMicro upload of $strabo_project_id failed after the delete; the old files are in $setAside");
 					return $data;
 				}
 
 				//copy original file to folder
 				copy($filename, $_SERVER['DOCUMENT_ROOT']."/straboMicroFiles/".$project_metadata_id."/project.zip");
 
-				//delete unzipped files
+				micro_drop_set_aside($setAside);
 
 				$data = new stdClass();
 				$data->status = "success";
@@ -1979,31 +2002,32 @@ class StraboMicro
 				$data = new stdClass();
 				$data->Error = "Project already exists on server.";
 			}else{
-				//Delete project just in case
+				// Unpack and check the upload before anything is deleted: a damaged
+				// file must leave the stored project as it is.
+				require_once __DIR__ . '/lib/upload_stage.php';
+				$filename = "/StraboData/bigDriveData/tempFiles/micro_".$strabo_project_id.".zip";
+				$staged = micro_stage_upload($filename, $strabo_project_id);
+				if($staged === null){
+					$data = new stdClass();
+					$data->Error = "Invalid file detectedd.";
+					return $data;
+				}
+				$json = utf8_encode($staged['json']);
+
+				//Delete project just in case. Its files are only set aside until the new ones are in.
+				$setAside = micro_set_files_aside($this->db, $this->userpkey, $strabo_project_id);
 				$this->deleteProject($strabo_project_id);
 
 				//OK, let's populate the project
 				$project_metadata_id = $this->db->get_var("select nextval('micro_projectmetadata_id_seq')");
-
-				//Next, create folder
-				mkdir($_SERVER['DOCUMENT_ROOT']."/straboMicroFiles/".$project_metadata_id);
-
-				$filename = "/StraboData/bigDriveData/tempFiles/micro_".$strabo_project_id.".zip";
-				exec("/usr/bin/unzip $filename -d /srv/app/www/straboMicroFiles/$project_metadata_id");
-
-				//now move files up one directory
-				exec("/bin/mv /srv/app/www/straboMicroFiles/$project_metadata_id/$strabo_project_id/* /srv/app/www/straboMicroFiles/$project_metadata_id");
-				exec("/bin/rm -r /srv/app/www/straboMicroFiles/$project_metadata_id/$strabo_project_id/");
-
-				$json = file_get_contents($_SERVER['DOCUMENT_ROOT']."/straboMicroFiles/".$project_metadata_id."/project.json");
-				$json = utf8_encode($json);
+				rename($staged['dir'], $_SERVER['DOCUMENT_ROOT']."/straboMicroFiles/".$project_metadata_id);
 
 				$data = $this->loadProjectJSON($json, $project_metadata_id, $shareKey);
 
 				$this->createProjectImages($json, $project_metadata_id, $strabo_project_id);
 				$this->deleteTempFiles($project_metadata_id, $strabo_project_id);
 
-				$this->db->query("update micro_projectmetadata set original_filename = '".$files['name']."' where userpkey = $this->userpkey and strabo_id='$strabo_project_id'");
+				$this->db->query("update micro_projectmetadata set original_filename = '".pg_escape_string((string)$files['name'])."' where userpkey = $this->userpkey and strabo_id='$strabo_project_id'");
 
 				// StraboSearch live-sync (§5.3): rebuild this project's index
 				// slice — same rationale as insertProject.
@@ -2011,13 +2035,14 @@ class StraboMicro
 				micro_search_sync_project($this->db, $project_metadata_id, $strabo_project_id, $this->userpkey);
 
 				if($data->Error != ""){
+					if($setAside !== null) error_log("StraboMicro upload of $strabo_project_id failed after the delete; the old files are in $setAside");
 					return $data;
 				}
 
 				//copy original file to folder
 				rename($filename, $_SERVER['DOCUMENT_ROOT']."/straboMicroFiles/".$project_metadata_id."/project.zip");
 
-				//delete unzipped files
+				micro_drop_set_aside($setAside);
 
 				$data = new stdClass();
 				$data->status = "success";
@@ -2267,23 +2292,27 @@ class StraboMicro
 	}
 
 	public function sharedProjectExists($inkey){
-
-		$count = $this->db->get_var("select count(*) from micro_projectmetadata where sharekey = '$inkey'");
-
-		if($count==0){
-			return false;
-		}else{
-			return true;
-		}
-
+		return $this->sharedProjectNumber($inkey) !== null;
 	}
 
+	/** The project number a share code stands for, or null. */
+	private function sharedProjectNumber($inkey){
+		if(!is_string($inkey) || preg_match('/^[A-Za-z0-9]{1,32}$/D', $inkey) !== 1) return null;
+		$id = $this->db->get_var_prepared("SELECT id FROM micro_projectmetadata WHERE sharekey = $1 ORDER BY id LIMIT 1", array($inkey));
+		return ($id === null || $id === '') ? null : (int)$id;
+	}
+
+	/**
+	 * What the app needs to download the project behind a share code: a ticket
+	 * (microdb/lib/download_ticket.php), never the project number. The apps
+	 * put it into /straboMicroFiles/{key}/project.zip (StraboMicro2) or
+	 * /microdb/sharedURL/{key} (the JavaFX app) as it is.
+	 */
 	public function getSharedProjectID($inkey){
-		$row = $this->db->get_row("select * from micro_projectmetadata where sharekey = '$inkey'");
-
-		$out = $row->id;
-
-		return $out;
+		$id = $this->sharedProjectNumber($inkey);
+		if($id === null) return null;
+		require_once __DIR__ . '/lib/download_ticket.php';
+		return micro_ticket_make($this->db, $id, (int)$this->userpkey);
 	}
 
 	public function getKeywords($var){
@@ -2533,23 +2562,23 @@ class StraboMicro
 								if($thismicrographmetadata->parentID!="") {$vars[]='parentid'; $vals[]= "'".pg_escape_string($thismicrographmetadata->parentID)."'"; }
 								if($thismicrographmetadata->name!="") {$vars[]='name'; $vals[]= "'".pg_escape_string($thismicrographmetadata->name)."'"; }
 								if($thismicrographmetadata->imageType!="") {$vars[]='imagetype'; $vals[]= "'".pg_escape_string($thismicrographmetadata->imageType)."'"; }
-								if($thismicrographmetadata->width!=""){ $vars[]='width'; $vals[]= $thismicrographmetadata->width; }
-								if($thismicrographmetadata->height!=""){ $vars[]='height'; $vals[]= $thismicrographmetadata->height; }
+								if($thismicrographmetadata->width!=""){ $vars[]='width'; $vals[]= $this->sqlValue($thismicrographmetadata->width); }
+								if($thismicrographmetadata->height!=""){ $vars[]='height'; $vals[]= $this->sqlValue($thismicrographmetadata->height); }
 								if($thismicrographmetadata->scale!="") {$vars[]='scale'; $vals[]= "'".pg_escape_string($thismicrographmetadata->scale)."'"; }
 								if($thismicrographmetadata->polish!=""){ $vars[]='polish'; $vals[]= ($thismicrographmetadata->polish == 1 ? 'true' : 'false'); }
 								if($thismicrographmetadata->polishDescription!="") {$vars[]='polishdescription'; $vals[]= "'".pg_escape_string($thismicrographmetadata->polishDescription)."'"; }
 								if($thismicrographmetadata->description!="") {$vars[]='description'; $vals[]= "'".pg_escape_string($thismicrographmetadata->description)."'"; }
 								if($thismicrographmetadata->notes!="") {$vars[]='notes'; $vals[]= "'".pg_escape_string($thismicrographmetadata->notes)."'"; }
-								if($thismicrographmetadata->scalePixelsPerCentimeter!=""){ $vars[]='scalepixelspercentimeter'; $vals[]= $thismicrographmetadata->scalePixelsPerCentimeter; }
+								if($thismicrographmetadata->scalePixelsPerCentimeter!=""){ $vars[]='scalepixelspercentimeter'; $vals[]= $this->sqlValue($thismicrographmetadata->scalePixelsPerCentimeter); }
 								if($thismicrographmetadata->offsetInParent!="") {
-									$vars[]='offsetinparent_x'; $vals[]= "'".$thismicrographmetadata->offsetInParent->X."'";
-									$vars[]='offsetinparent_y'; $vals[]= "'".$thismicrographmetadata->offsetInParent->Y."'";
+									$vars[]='offsetinparent_x'; $vals[]= "'".pg_escape_string((string)$thismicrographmetadata->offsetInParent->X)."'";
+									$vars[]='offsetinparent_y'; $vals[]= "'".pg_escape_string((string)$thismicrographmetadata->offsetInParent->Y)."'";
 								}
 								if($thismicrographmetadata->pointInParent!="") {
-									$vars[]='pointinparent_x'; $vals[]= "'".$thismicrographmetadata->pointInParent->X."'";
-									$vars[]='pointinparent_y'; $vals[]= "'".$thismicrographmetadata->pointInParent->Y."'";
+									$vars[]='pointinparent_x'; $vals[]= "'".pg_escape_string((string)$thismicrographmetadata->pointInParent->X)."'";
+									$vars[]='pointinparent_y'; $vals[]= "'".pg_escape_string((string)$thismicrographmetadata->pointInParent->Y)."'";
 								}
-								if($thismicrographmetadata->rotation!=null){ $vars[]='rotation'; $vals[]= $thismicrographmetadata->rotation; }
+								if($thismicrographmetadata->rotation!=null){ $vars[]='rotation'; $vals[]= $this->sqlValue($thismicrographmetadata->rotation); }
 								if($thismicrographmetadata->isMicroVisible!=""){ $vars[]='ismicrovisible'; $vals[]= ($thismicrographmetadata->isMicroVisible == 1 ? 'true' : 'false'); }
 
 								if($thismicrographmetadata->tags!=""){
@@ -2559,7 +2588,7 @@ class StraboMicro
 									foreach($thismicrographmetadata->tags as $strabo_tag_id){
 										foreach($collectedTags as $collectedTag){
 											if($collectedTag->strabo_id == $strabo_tag_id){
-												$query = "insert into micro_micrograph_tag (micrograph_id, tag_id, project_id) values ($micrographmetadata_id, $collectedTag->pg_id, $project_metadata_id)";
+												$query = "insert into micro_micrograph_tag (micrograph_id, tag_id, project_id) values ($micrographmetadata_id, " . (int)$collectedTag->pg_id . ", $project_metadata_id)";
 												$this->logToFile($query, "micro_microgaph_tag query");
 												$this->db->query($query);
 												$micrograph_tags[] = json_decode($collectedTag->json);
@@ -2569,7 +2598,7 @@ class StraboMicro
 
 									$this->logToFile($micrograph_tags, "micrograph pg tags");
 
-									$vars[]='tags_json'; $vals[]= "'".json_encode($micrograph_tags)."'";
+									$vars[]='tags_json'; $vals[]= "'".pg_escape_string(json_encode($micrograph_tags))."'";
 								}
 
 								$query = "insert into micro_micrographmetadata (\n";
@@ -2611,7 +2640,7 @@ class StraboMicro
 											$vals = [$mineral_id,$mineralogy_id];
 											if($thismineral->name!="") {$vars[]='name'; $vals[]= "'".pg_escape_string($thismineral->name)."'"; }
 											if($thismineral->operator!="") {$vars[]='operator'; $vals[]= "'".pg_escape_string($thismineral->operator)."'"; }
-											if($thismineral->percentage!=""){ $vars[]='percentage'; $vals[]= $thismineral->percentage; }
+											if($thismineral->percentage!=""){ $vars[]='percentage'; $vals[]= $this->sqlValue($thismineral->percentage); }
 											$query = "insert into micro_mineral (\n";
 											$query .= implode(",\n", $vars);
 											$query .= ") values (\n";
@@ -2700,11 +2729,11 @@ class StraboMicro
 											$query = "";
 											$vars = ['id','graininfo_id'];
 											$vals = [$grainsize_id, $graininfo_id];
-											if($thisgrainsize->phases!=""){ $vars[]='phases'; $vals[]= implode(", ", (array)($thisgrainsize->phases ?? array())); }
-											if($thisgrainsize->mean!=""){ $vars[]='mean'; $vals[]= $thisgrainsize->mean; }
-											if($thisgrainsize->median!=""){ $vars[]='median'; $vals[]= $thisgrainsize->median; }
-											if($thisgrainsize->mode!=""){ $vars[]='mode'; $vals[]= $thisgrainsize->mode; }
-											if($thisgrainsize->standardDeviation!=""){ $vars[]='standarddeviation'; $vals[]= $thisgrainsize->standardDeviation; }
+											if($thisgrainsize->phases!=""){ $vars[]='phases'; $vals[]= $this->sqlValue(implode(", ", (array)($thisgrainsize->phases ?? array()))); }
+											if($thisgrainsize->mean!=""){ $vars[]='mean'; $vals[]= $this->sqlValue($thisgrainsize->mean); }
+											if($thisgrainsize->median!=""){ $vars[]='median'; $vals[]= $this->sqlValue($thisgrainsize->median); }
+											if($thisgrainsize->mode!=""){ $vars[]='mode'; $vals[]= $this->sqlValue($thisgrainsize->mode); }
+											if($thisgrainsize->standardDeviation!=""){ $vars[]='standarddeviation'; $vals[]= $this->sqlValue($thisgrainsize->standardDeviation); }
 											if($thisgrainsize->sizeUnit!="") {$vars[]='sizeunit'; $vals[]= "'".pg_escape_string($thisgrainsize->sizeUnit)."'"; }
 											$query = "insert into micro_grainsize (\n";
 											$query .= implode(",\n", $vars);
@@ -2726,7 +2755,7 @@ class StraboMicro
 											$query = "";
 											$vars = ['id','graininfo_id'];
 											$vals = [$grainshape_id, $graininfo_id];
-											if($thisgrainshape->phases!=""){ $vars[]='phases'; $vals[]= implode(", ", (array)($thisgrainshape->phases ?? array())); }
+											if($thisgrainshape->phases!=""){ $vars[]='phases'; $vals[]= $this->sqlValue(implode(", ", (array)($thisgrainshape->phases ?? array()))); }
 											if($thisgrainshape->shape!="") {$vars[]='shape'; $vals[]= "'".pg_escape_string($thisgrainshape->shape)."'"; }
 											$query = "insert into micro_grainshape (\n";
 											$query .= implode(",\n", $vars);
@@ -2748,8 +2777,8 @@ class StraboMicro
 											$query = "";
 											$vars = ['id','graininfo_id'];
 											$vals = [$grainorientation_id, $graininfo_id];
-											if($thisgrainorientation->phases!=""){ $vars[]='phases'; $vals[]= implode(", ", (array)($thisgrainorientation->phases ?? array())); }
-											if($thisgrainorientation->meanOrientation!=""){ $vars[]='meanorientation'; $vals[]= $thisgrainorientation->meanOrientation; }
+											if($thisgrainorientation->phases!=""){ $vars[]='phases'; $vals[]= $this->sqlValue(implode(", ", (array)($thisgrainorientation->phases ?? array()))); }
+											if($thisgrainorientation->meanOrientation!=""){ $vars[]='meanorientation'; $vals[]= $this->sqlValue($thisgrainorientation->meanOrientation); }
 											if($thisgrainorientation->relativeTo!="") {$vars[]='relativeto'; $vals[]= "'".pg_escape_string($thisgrainorientation->relativeTo)."'"; }
 											if($thisgrainorientation->software!="") {$vars[]='software'; $vals[]= "'".pg_escape_string($thisgrainorientation->software)."'"; }
 											if($thisgrainorientation->spoTechnique!="") {$vars[]='spotechnique'; $vals[]= "'".pg_escape_string($thisgrainorientation->spoTechnique)."'"; }
@@ -2831,7 +2860,7 @@ class StraboMicro
 														$vars = ['id','fabric_composition_id'];
 														$vals = [$fabriccompositionlayer_id, $fabriccomposition_id];
 														if($thisfabriccompositionlayer->composition!="") {$vars[]='composition'; $vals[]= "'".pg_escape_string($thisfabriccompositionlayer->composition)."'"; }
-														if($thisfabriccompositionlayer->thickness!=""){ $vars[]='thickness'; $vals[]= $thisfabriccompositionlayer->thickness; }
+														if($thisfabriccompositionlayer->thickness!=""){ $vars[]='thickness'; $vals[]= $this->sqlValue($thisfabriccompositionlayer->thickness); }
 														if($thisfabriccompositionlayer->thicknessUnits!="") {$vars[]='thicknessunits'; $vals[]= "'".pg_escape_string($thisfabriccompositionlayer->thicknessUnits)."'"; }
 														$query = "insert into micro_fabriccompositionlayer (\n";
 														$query .= implode(",\n", $vars);
@@ -2873,7 +2902,7 @@ class StraboMicro
 														$vars = ['id','grain_size_id'];
 														$vals = [$fabricgrainsizelayer_id, $fabricgrainsize_id];
 														if($thisfabricgrainsizelayer->grainSize!="") {$vars[]='grainsize'; $vals[]= "'".pg_escape_string($thisfabricgrainsizelayer->grainSize)."'"; }
-														if($thisfabricgrainsizelayer->thickness!=""){ $vars[]='thickness'; $vals[]= $thisfabricgrainsizelayer->thickness; }
+														if($thisfabricgrainsizelayer->thickness!=""){ $vars[]='thickness'; $vals[]= $this->sqlValue($thisfabricgrainsizelayer->thickness); }
 														if($thisfabricgrainsizelayer->thicknessUnits!="") {$vars[]='thicknessunits'; $vals[]= "'".pg_escape_string($thisfabricgrainsizelayer->thicknessUnits)."'"; }
 														$query = "insert into micro_fabricgrainsizelayer (\n";
 														$query .= implode(",\n", $vars);
@@ -2919,7 +2948,7 @@ class StraboMicro
 												$query = "";
 												$vars = ['id','fabric_id'];
 												$vals = [$fabriccleavage_id, $fabric_id];
-												if($thisfabriccleavage->spacing!=""){ $vars[]='spacing'; $vals[]= $thisfabriccleavage->spacing; }
+												if($thisfabriccleavage->spacing!=""){ $vars[]='spacing'; $vals[]= $this->sqlValue($thisfabriccleavage->spacing); }
 												if($thisfabriccleavage->spacingUnit!="") {$vars[]='spacingunit'; $vals[]= "'".pg_escape_string($thisfabriccleavage->spacingUnit)."'"; }
 												if($thisfabriccleavage->notes!="") {$vars[]='notes'; $vals[]= "'".pg_escape_string($thisfabriccleavage->notes)."'"; }
 												if($thisfabriccleavage->geometryOfSeams!="") {$vars[]='geometryofseams'; $vals[]= "'".pg_escape_string(implode(", ", (array)($thisfabriccleavage->geometryOfSeams ?? array())))."'"; }
@@ -3005,47 +3034,47 @@ class StraboMicro
 									if($thisinstrument->postProcessingSoftwareVersion!="") {$vars[]='postprocessingsoftwareversion'; $vals[]= "'".pg_escape_string($thisinstrument->postProcessingSoftwareVersion)."'"; }
 									if($thisinstrument->filamentType!="") {$vars[]='filamenttype'; $vals[]= "'".pg_escape_string($thisinstrument->filamentType)."'"; }
 									if($thisinstrument->instrumentNotes!="") {$vars[]='instrumentnotes'; $vals[]= "'".pg_escape_string($thisinstrument->instrumentNotes)."'"; }
-									if($thisinstrument->accelerationVoltage!=""){ $vars[]='accelerationvoltage'; $vals[]= $thisinstrument->accelerationVoltage; }
-									if($thisinstrument->beamCurrent!=""){ $vars[]='beamcurrent'; $vals[]= $thisinstrument->beamCurrent; }
-									if($thisinstrument->spotSize!=""){ $vars[]='spotsize'; $vals[]= $thisinstrument->spotSize; }
-									if($thisinstrument->aperture!=""){ $vars[]='aperture'; $vals[]= $thisinstrument->aperture; }
-									if($thisinstrument->cameraLength!=""){ $vars[]='cameralength'; $vals[]= $thisinstrument->cameraLength; }
+									if($thisinstrument->accelerationVoltage!=""){ $vars[]='accelerationvoltage'; $vals[]= $this->sqlValue($thisinstrument->accelerationVoltage); }
+									if($thisinstrument->beamCurrent!=""){ $vars[]='beamcurrent'; $vals[]= $this->sqlValue($thisinstrument->beamCurrent); }
+									if($thisinstrument->spotSize!=""){ $vars[]='spotsize'; $vals[]= $this->sqlValue($thisinstrument->spotSize); }
+									if($thisinstrument->aperture!=""){ $vars[]='aperture'; $vals[]= $this->sqlValue($thisinstrument->aperture); }
+									if($thisinstrument->cameraLength!=""){ $vars[]='cameralength'; $vals[]= $this->sqlValue($thisinstrument->cameraLength); }
 									if($thisinstrument->cameraBinning!="") {$vars[]='camerabinning'; $vals[]= "'".pg_escape_string($thisinstrument->cameraBinning)."'"; }
-									if($thisinstrument->analysisDwellTime!=""){ $vars[]='analysisdwelltime'; $vals[]= $thisinstrument->analysisDwellTime; }
-									if($thisinstrument->dwellTime!=""){ $vars[]='dwelltime'; $vals[]= $thisinstrument->dwellTime; }
-									if($thisinstrument->workingDistance!=""){ $vars[]='workingdistance'; $vals[]= $thisinstrument->workingDistance; }
-									if($thisinstrument->instrumentPurged!=""){ $vars[]='instrumentpurged'; $vals[]= $thisinstrument->instrumentPurged; }
+									if($thisinstrument->analysisDwellTime!=""){ $vars[]='analysisdwelltime'; $vals[]= $this->sqlValue($thisinstrument->analysisDwellTime); }
+									if($thisinstrument->dwellTime!=""){ $vars[]='dwelltime'; $vals[]= $this->sqlValue($thisinstrument->dwellTime); }
+									if($thisinstrument->workingDistance!=""){ $vars[]='workingdistance'; $vals[]= $this->sqlValue($thisinstrument->workingDistance); }
+									if($thisinstrument->instrumentPurged!=""){ $vars[]='instrumentpurged'; $vals[]= $this->sqlValue($thisinstrument->instrumentPurged); }
 									if($thisinstrument->instrumentPurgedGasType!="") {$vars[]='instrumentpurgedgastype'; $vals[]= "'".pg_escape_string($thisinstrument->instrumentPurgedGasType)."'"; }
-									if($thisinstrument->environmentPurged!=""){ $vars[]='environmentpurged'; $vals[]= $thisinstrument->environmentPurged; }
+									if($thisinstrument->environmentPurged!=""){ $vars[]='environmentpurged'; $vals[]= $this->sqlValue($thisinstrument->environmentPurged); }
 									if($thisinstrument->environmentPurgedGasType!="") {$vars[]='environmentpurgedgastype'; $vals[]= "'".pg_escape_string($thisinstrument->environmentPurgedGasType)."'"; }
-									if($thisinstrument->scanTime!=""){ $vars[]='scantime'; $vals[]= $thisinstrument->scanTime; }
-									if($thisinstrument->resolution!=""){ $vars[]='resolution'; $vals[]= $thisinstrument->resolution; }
-									if($thisinstrument->spectralResolution!=""){ $vars[]='spectralresolution'; $vals[]= $thisinstrument->spectralResolution; }
+									if($thisinstrument->scanTime!=""){ $vars[]='scantime'; $vals[]= $this->sqlValue($thisinstrument->scanTime); }
+									if($thisinstrument->resolution!=""){ $vars[]='resolution'; $vals[]= $this->sqlValue($thisinstrument->resolution); }
+									if($thisinstrument->spectralResolution!=""){ $vars[]='spectralresolution'; $vals[]= $this->sqlValue($thisinstrument->spectralResolution); }
 									if($thisinstrument->wavenumberRange!="") {$vars[]='wavenumberrange'; $vals[]= "'".pg_escape_string($thisinstrument->wavenumberRange)."'"; }
 									if($thisinstrument->averaging!="") {$vars[]='averaging'; $vals[]= "'".pg_escape_string($thisinstrument->averaging)."'"; }
 									if($thisinstrument->backgroundComposition!="") {$vars[]='backgroundcomposition'; $vals[]= "'".pg_escape_string($thisinstrument->backgroundComposition)."'"; }
 									if($thisinstrument->backgroundCorrectionFrequencyAndNotes!="") {$vars[]='backgroundcorrectionfrequencyandnotes'; $vals[]= "'".pg_escape_string($thisinstrument->backgroundCorrectionFrequencyAndNotes)."'"; }
-									if($thisinstrument->excitationWavelength!=""){ $vars[]='excitationwavelength'; $vals[]= $thisinstrument->excitationWavelength; }
-									if($thisinstrument->laserPower!=""){ $vars[]='laserpower'; $vals[]= $thisinstrument->laserPower; }
-									if($thisinstrument->diffractionGrating!=""){ $vars[]='diffractiongrating'; $vals[]= $thisinstrument->diffractionGrating; }
-									if($thisinstrument->integrationTime!=""){ $vars[]='integrationtime'; $vals[]= $thisinstrument->integrationTime; }
-									if($thisinstrument->objective!=""){ $vars[]='objective'; $vals[]= $thisinstrument->objective; }
+									if($thisinstrument->excitationWavelength!=""){ $vars[]='excitationwavelength'; $vals[]= $this->sqlValue($thisinstrument->excitationWavelength); }
+									if($thisinstrument->laserPower!=""){ $vars[]='laserpower'; $vals[]= $this->sqlValue($thisinstrument->laserPower); }
+									if($thisinstrument->diffractionGrating!=""){ $vars[]='diffractiongrating'; $vals[]= $this->sqlValue($thisinstrument->diffractionGrating); }
+									if($thisinstrument->integrationTime!=""){ $vars[]='integrationtime'; $vals[]= $this->sqlValue($thisinstrument->integrationTime); }
+									if($thisinstrument->objective!=""){ $vars[]='objective'; $vals[]= $this->sqlValue($thisinstrument->objective); }
 									if($thisinstrument->calibration!="") {$vars[]='calibration'; $vals[]= "'".pg_escape_string($thisinstrument->calibration)."'"; }
 									if($thisinstrument->notesOnPostProcessing!="") {$vars[]='notesonpostprocessing'; $vals[]= "'".pg_escape_string($thisinstrument->notesOnPostProcessing)."'"; }
 									if($thisinstrument->atomicMode!="") {$vars[]='atomicmode'; $vals[]= "'".pg_escape_string($thisinstrument->atomicMode)."'"; }
-									if($thisinstrument->cantileverStiffness!=""){ $vars[]='cantileverstiffness'; $vals[]= $thisinstrument->cantileverStiffness; }
-									if($thisinstrument->tipDiameter!=""){ $vars[]='tipdiameter'; $vals[]= $thisinstrument->tipDiameter; }
-									if($thisinstrument->operatingFrequency!=""){ $vars[]='operatingfrequency'; $vals[]= $thisinstrument->operatingFrequency; }
+									if($thisinstrument->cantileverStiffness!=""){ $vars[]='cantileverstiffness'; $vals[]= $this->sqlValue($thisinstrument->cantileverStiffness); }
+									if($thisinstrument->tipDiameter!=""){ $vars[]='tipdiameter'; $vals[]= $this->sqlValue($thisinstrument->tipDiameter); }
+									if($thisinstrument->operatingFrequency!=""){ $vars[]='operatingfrequency'; $vals[]= $this->sqlValue($thisinstrument->operatingFrequency); }
 									if($thisinstrument->scanDimensions!="") {$vars[]='scandimensions'; $vals[]= "'".pg_escape_string($thisinstrument->scanDimensions)."'"; }
 									if($thisinstrument->scanArea!="") {$vars[]='scanarea'; $vals[]= "'".pg_escape_string($thisinstrument->scanArea)."'"; }
-									if($thisinstrument->spatialResolution!=""){ $vars[]='spatialresolution'; $vals[]= $thisinstrument->spatialResolution; }
-									if($thisinstrument->temperatureOfRoom!=""){ $vars[]='temperatureofroom'; $vals[]= $thisinstrument->temperatureOfRoom; }
-									if($thisinstrument->relativeHumidity!=""){ $vars[]='relativehumidity'; $vals[]= $thisinstrument->relativeHumidity; }
-									if($thisinstrument->sampleTemperature!=""){ $vars[]='sampletemperature'; $vals[]= $thisinstrument->sampleTemperature; }
-									if($thisinstrument->stepSize!=""){ $vars[]='stepsize'; $vals[]= $thisinstrument->stepSize; }
-									if($thisinstrument->backgroundDwellTime!=""){ $vars[]='backgrounddwelltime'; $vals[]= $thisinstrument->backgroundDwellTime; }
+									if($thisinstrument->spatialResolution!=""){ $vars[]='spatialresolution'; $vals[]= $this->sqlValue($thisinstrument->spatialResolution); }
+									if($thisinstrument->temperatureOfRoom!=""){ $vars[]='temperatureofroom'; $vals[]= $this->sqlValue($thisinstrument->temperatureOfRoom); }
+									if($thisinstrument->relativeHumidity!=""){ $vars[]='relativehumidity'; $vals[]= $this->sqlValue($thisinstrument->relativeHumidity); }
+									if($thisinstrument->sampleTemperature!=""){ $vars[]='sampletemperature'; $vals[]= $this->sqlValue($thisinstrument->sampleTemperature); }
+									if($thisinstrument->stepSize!=""){ $vars[]='stepsize'; $vals[]= $this->sqlValue($thisinstrument->stepSize); }
+									if($thisinstrument->backgroundDwellTime!=""){ $vars[]='backgrounddwelltime'; $vals[]= $this->sqlValue($thisinstrument->backgroundDwellTime); }
 									if($thisinstrument->backgroundCorrectionTechnique!="") {$vars[]='backgroundcorrectiontechnique'; $vals[]= "'".pg_escape_string($thisinstrument->backgroundCorrectionTechnique)."'"; }
-									if($thisinstrument->deadTime!=""){ $vars[]='deadtime'; $vals[]= $thisinstrument->deadTime; }
+									if($thisinstrument->deadTime!=""){ $vars[]='deadtime'; $vals[]= $this->sqlValue($thisinstrument->deadTime); }
 									if($thisinstrument->calibrationStandardNotes!="") {$vars[]='calibrationstandardnotes'; $vals[]= "'".pg_escape_string($thisinstrument->calibrationStandardNotes)."'"; }
 									if($thisinstrument->notesOnCrystalStructuresUsed!="") {$vars[]='notesoncrystalstructuresused'; $vals[]= "'".pg_escape_string($thisinstrument->notesOnCrystalStructuresUsed)."'"; }
 									if($thisinstrument->color!="") {$vars[]='color'; $vals[]= "'".pg_escape_string($thisinstrument->color)."'"; }
@@ -3109,7 +3138,7 @@ class StraboMicro
 											$query = "";
 											$vars = ['id','clastic_info_id'];
 											$vals = [$clasticdeformationband_id, $clasticdeformationbandinfo_id];
-											if($thisclasticdeformationband->thickness!=""){ $vars[]='thickness'; $vals[]= $thisclasticdeformationband->thickness; }
+											if($thisclasticdeformationband->thickness!=""){ $vars[]='thickness'; $vals[]= $this->sqlValue($thisclasticdeformationband->thickness); }
 											if($thisclasticdeformationband->thicknessUnit!="") {$vars[]='thicknessunit'; $vals[]= "'".pg_escape_string($thisclasticdeformationband->thicknessUnit)."'"; }
 											if($thisclasticdeformationband->cements!="") {$vars[]='cements'; $vals[]= "'".pg_escape_string($thisclasticdeformationband->cements)."'"; }
 											$query = "insert into micro_clasticdeformationband (\n";
@@ -3129,9 +3158,9 @@ class StraboMicro
 													$vars = ['id','clastic_band_id'];
 													$vals = [$clasticdeformationbandsubtype_id, $clasticdeformationband_id];
 													if($thisclasticdeformationbandsubtype->type!="") {$vars[]='type'; $vals[]= "'".pg_escape_string($thisclasticdeformationbandsubtype->type)."'"; }
-													if($thisclasticdeformationbandsubtype->aperture!=""){ $vars[]='aperture'; $vals[]= $thisclasticdeformationbandsubtype->aperture; }
+													if($thisclasticdeformationbandsubtype->aperture!=""){ $vars[]='aperture'; $vals[]= $this->sqlValue($thisclasticdeformationbandsubtype->aperture); }
 													if($thisclasticdeformationbandsubtype->apertureUnit!="") {$vars[]='apertureunit'; $vals[]= "'".pg_escape_string($thisclasticdeformationbandsubtype->apertureUnit)."'"; }
-													if($thisclasticdeformationbandsubtype->offset!=""){ $vars[]='clasticoffset'; $vals[]= $thisclasticdeformationbandsubtype->offset; }
+													if($thisclasticdeformationbandsubtype->offset!=""){ $vars[]='clasticoffset'; $vals[]= $this->sqlValue($thisclasticdeformationbandsubtype->offset); }
 													if($thisclasticdeformationbandsubtype->offsetUnit!="") {$vars[]='clasticoffsetunit'; $vals[]= "'".pg_escape_string($thisclasticdeformationbandsubtype->offsetUnit)."'"; }
 													$query = "insert into micro_clasticdeformationbandsubtype (\n";
 													$query .= implode(",\n", $vars);
@@ -3343,9 +3372,9 @@ class StraboMicro
 											$vars = ['id','faults_shear_zones_info_id'];
 											$vals = [$faultshearzones_id, $faultsshearzonesinfo_id];
 
-											if($thisfaultshearzones->offset!="") {$vars[]='offsetval'; $vals[]= "$thisfaultshearzones->offset"; }
+											if($thisfaultshearzones->offset!="") {$vars[]='offsetval'; $vals[]= $this->sqlValue($thisfaultshearzones->offset); }
 											if($thisfaultshearzones->offsetUnit!="") {$vars[]='offset_unit'; $vals[]= "'".pg_escape_string($thisfaultshearzones->offsetUnit)."'"; }
-											if($thisfaultshearzones->width!="") {$vars[]='width'; $vals[]= "$thisfaultshearzones->width"; }
+											if($thisfaultshearzones->width!="") {$vars[]='width'; $vals[]= $this->sqlValue($thisfaultshearzones->width); }
 											if($thisfaultshearzones->widthUnit!="") {$vars[]='width_unit'; $vals[]= "'".pg_escape_string($thisfaultshearzones->widthUnit)."'"; }
 
 											$query = "insert into micro_faultsshearzones (\n";
@@ -3361,7 +3390,7 @@ class StraboMicro
 													$sensequery = "
 														insert into micro_faultsshearzonesshearsense (faults_shear_zones_id, sense_type)
 														values
-														($faultshearzones_id, '$sense->type');
+														($faultshearzones_id, '".pg_escape_string((string)$sense->type)."');
 													";
 
 													$this->db->query($sensequery);
@@ -3374,7 +3403,7 @@ class StraboMicro
 													$indicatorquery = "
 														insert into micro_faultsshearzonesindicators (faults_shear_zones_id, indicator_type)
 														values
-														($faultshearzones_id, '$indicators->type');
+														($faultshearzones_id, '".pg_escape_string((string)$indicators->type)."');
 													";
 
 													$this->db->query($indicatorquery);
@@ -3431,7 +3460,7 @@ class StraboMicro
 													$vals = [$veinsub_id, $vein_id];
 													if($thisveinsub->type!="") {$vars[]='type'; $vals[]= "'".pg_escape_string($thisveinsub->type)."'"; }
 													if($thisveinsub->subType!="") {$vars[]='subtype'; $vals[]= "'".pg_escape_string($thisveinsub->subType)."'"; }
-													if($thisveinsub->numericValue!=""){ $vars[]='numericvalue'; $vals[]= $thisveinsub->numericValue; }
+													if($thisveinsub->numericValue!=""){ $vars[]='numericvalue'; $vals[]= $this->sqlValue($thisveinsub->numericValue); }
 													if($thisveinsub->unit!="") {$vars[]='unit'; $vals[]= "'".pg_escape_string($thisveinsub->unit)."'"; }
 													$query = "insert into micro_veinsub (\n";
 													$query .= implode(",\n", $vars);
@@ -3457,7 +3486,7 @@ class StraboMicro
 													$vals = [$veinsub_id, $vein_id];
 													if($thisveinsub->type!="") {$vars[]='type'; $vals[]= "'".pg_escape_string($thisveinsub->type)."'"; }
 													if($thisveinsub->subType!="") {$vars[]='subtype'; $vals[]= "'".pg_escape_string($thisveinsub->subType)."'"; }
-													if($thisveinsub->numericValue!=""){ $vars[]='numericvalue'; $vals[]= $thisveinsub->numericValue; }
+													if($thisveinsub->numericValue!=""){ $vars[]='numericvalue'; $vals[]= $this->sqlValue($thisveinsub->numericValue); }
 													if($thisveinsub->unit!="") {$vars[]='unit'; $vals[]= "'".pg_escape_string($thisveinsub->unit)."'"; }
 													$query = "insert into micro_veinsub (\n";
 													$query .= implode(",\n", $vars);
@@ -3483,7 +3512,7 @@ class StraboMicro
 													$vals = [$veinsub_id, $vein_id];
 													if($thisveinsub->type!="") {$vars[]='type'; $vals[]= "'".pg_escape_string($thisveinsub->type)."'"; }
 													if($thisveinsub->subType!="") {$vars[]='subtype'; $vals[]= "'".pg_escape_string($thisveinsub->subType)."'"; }
-													if($thisveinsub->numericValue!=""){ $vars[]='numericvalue'; $vals[]= $thisveinsub->numericValue; }
+													if($thisveinsub->numericValue!=""){ $vars[]='numericvalue'; $vals[]= $this->sqlValue($thisveinsub->numericValue); }
 													if($thisveinsub->unit!="") {$vars[]='unit'; $vals[]= "'".pg_escape_string($thisveinsub->unit)."'"; }
 													$query = "insert into micro_veinsub (\n";
 													$query .= implode(",\n", $vars);
@@ -3509,7 +3538,7 @@ class StraboMicro
 													$vals = [$veinsub_id, $vein_id];
 													if($thisveinsub->type!="") {$vars[]='type'; $vals[]= "'".pg_escape_string($thisveinsub->type)."'"; }
 													if($thisveinsub->subType!="") {$vars[]='subtype'; $vals[]= "'".pg_escape_string($thisveinsub->subType)."'"; }
-													if($thisveinsub->numericValue!=""){ $vars[]='numericvalue'; $vals[]= $thisveinsub->numericValue; }
+													if($thisveinsub->numericValue!=""){ $vars[]='numericvalue'; $vals[]= $this->sqlValue($thisveinsub->numericValue); }
 													if($thisveinsub->unit!="") {$vars[]='unit'; $vals[]= "'".pg_escape_string($thisveinsub->unit)."'"; }
 													$query = "insert into micro_veinsub (\n";
 													$query .= implode(",\n", $vars);
@@ -3565,9 +3594,9 @@ class StraboMicro
 											if($thispseudotachylyte->hasCrystallites!=""){ $vars[]='hascrystallites'; $vals[]= ($thispseudotachylyte->hasCrystallites == 1 ? 'true' : 'false'); }
 											if($thispseudotachylyte->crystallitesMineralogy!="") {$vars[]='crystallitesmineralogy'; $vals[]= "'".pg_escape_string($thispseudotachylyte->crystallitesMineralogy)."'"; }
 											if($thispseudotachylyte->otherShape!="") {$vars[]='othershape'; $vals[]= "'".pg_escape_string($thispseudotachylyte->otherShape)."'"; }
-											if($thispseudotachylyte->crystallitesLowerSize!=""){ $vars[]='crystalliteslowersize'; $vals[]= $thispseudotachylyte->crystallitesLowerSize; }
+											if($thispseudotachylyte->crystallitesLowerSize!=""){ $vars[]='crystalliteslowersize'; $vals[]= $this->sqlValue($thispseudotachylyte->crystallitesLowerSize); }
 											if($thispseudotachylyte->crystallitesLowerSizeUnit!="") {$vars[]='crystalliteslowersizeunit'; $vals[]= "'".pg_escape_string($thispseudotachylyte->crystallitesLowerSizeUnit)."'"; }
-											if($thispseudotachylyte->crystallitesUpperSize!=""){ $vars[]='crystallitesuppersize'; $vals[]= $thispseudotachylyte->crystallitesUpperSize; }
+											if($thispseudotachylyte->crystallitesUpperSize!=""){ $vars[]='crystallitesuppersize'; $vals[]= $this->sqlValue($thispseudotachylyte->crystallitesUpperSize); }
 											if($thispseudotachylyte->crystallitesUpperSizeUnit!="") {$vars[]='crystallitesuppersizeunit'; $vals[]= "'".pg_escape_string($thispseudotachylyte->crystallitesUpperSizeUnit)."'"; }
 											if($thispseudotachylyte->crystallitesZoning!=""){ $vars[]='crystalliteszoning'; $vals[]= ($thispseudotachylyte->crystallitesZoning == 1 ? 'true' : 'false'); }
 											if($thispseudotachylyte->crystallitesZoningDetails!="") {$vars[]='crystalliteszoningdetails'; $vals[]= "'".pg_escape_string($thispseudotachylyte->crystallitesZoningDetails)."'"; }
@@ -3578,25 +3607,25 @@ class StraboMicro
 											if($thispseudotachylyte->survivorClastsDistribution!="") {$vars[]='survivorclastsdistribution'; $vals[]= "'".pg_escape_string($thispseudotachylyte->survivorClastsDistribution)."'"; }
 											if($thispseudotachylyte->hasSulphideOxide!=""){ $vars[]='hassulphideoxide'; $vals[]= ($thispseudotachylyte->hasSulphideOxide == 1 ? 'true' : 'false'); }
 											if($thispseudotachylyte->sulphideOxideMineralogy!="") {$vars[]='sulphideoxidemineralogy'; $vals[]= "'".pg_escape_string($thispseudotachylyte->sulphideOxideMineralogy)."'"; }
-											if($thispseudotachylyte->sulphideOxideLowerSize!=""){ $vars[]='sulphideoxidelowersize'; $vals[]= $thispseudotachylyte->sulphideOxideLowerSize; }
+											if($thispseudotachylyte->sulphideOxideLowerSize!=""){ $vars[]='sulphideoxidelowersize'; $vals[]= $this->sqlValue($thispseudotachylyte->sulphideOxideLowerSize); }
 											if($thispseudotachylyte->sulphideOxideLowerSizeUnit!="") {$vars[]='sulphideoxidelowersizeunit'; $vals[]= "'".pg_escape_string($thispseudotachylyte->sulphideOxideLowerSizeUnit)."'"; }
-											if($thispseudotachylyte->sulphideOxideUpperSize!=""){ $vars[]='sulphideoxideuppersize'; $vals[]= $thispseudotachylyte->sulphideOxideUpperSize; }
+											if($thispseudotachylyte->sulphideOxideUpperSize!=""){ $vars[]='sulphideoxideuppersize'; $vals[]= $this->sqlValue($thispseudotachylyte->sulphideOxideUpperSize); }
 											if($thispseudotachylyte->sulphideOxideUpperSizeUnit!="") {$vars[]='sulphideoxideuppersizeunit'; $vals[]= "'".pg_escape_string($thispseudotachylyte->sulphideOxideUpperSizeUnit)."'"; }
 											if($thispseudotachylyte->sulphideOxideDistribution!="") {$vars[]='sulphideoxidedistribution'; $vals[]= "'".pg_escape_string($thispseudotachylyte->sulphideOxideDistribution)."'"; }
 											if($thispseudotachylyte->hasFabric!=""){ $vars[]='hasfabric'; $vals[]= ($thispseudotachylyte->hasFabric == 1 ? 'true' : 'false'); }
 											if($thispseudotachylyte->fabricDescription!="") {$vars[]='fabricdescription'; $vals[]= "'".pg_escape_string($thispseudotachylyte->fabricDescription)."'"; }
 											if($thispseudotachylyte->hasInjectionFeatures!=""){ $vars[]='hasinjectionfeatures'; $vals[]= ($thispseudotachylyte->hasInjectionFeatures == 1 ? 'true' : 'false'); }
-											if($thispseudotachylyte->injectionFeaturesAperture!=""){ $vars[]='injectionfeaturesaperture'; $vals[]= $thispseudotachylyte->injectionFeaturesAperture; }
+											if($thispseudotachylyte->injectionFeaturesAperture!=""){ $vars[]='injectionfeaturesaperture'; $vals[]= $this->sqlValue($thispseudotachylyte->injectionFeaturesAperture); }
 											if($thispseudotachylyte->injectionFeaturesApertureUnit!="") {$vars[]='injectionfeaturesapertureunit'; $vals[]= "'".pg_escape_string($thispseudotachylyte->injectionFeaturesApertureUnit)."'"; }
-											if($thispseudotachylyte->injectionFeaturesLength!=""){ $vars[]='injectionfeatureslength'; $vals[]= $thispseudotachylyte->injectionFeaturesLength; }
+											if($thispseudotachylyte->injectionFeaturesLength!=""){ $vars[]='injectionfeatureslength'; $vals[]= $this->sqlValue($thispseudotachylyte->injectionFeaturesLength); }
 											if($thispseudotachylyte->injectionFeaturesLengthUnit!="") {$vars[]='injectionfeatureslengthunit'; $vals[]= "'".pg_escape_string($thispseudotachylyte->injectionFeaturesLengthUnit)."'"; }
 											if($thispseudotachylyte->hasChilledMargins!=""){ $vars[]='haschilledmargins'; $vals[]= ($thispseudotachylyte->hasChilledMargins == 1 ? 'true' : 'false'); }
 											if($thispseudotachylyte->chilledMarginsDescription!="") {$vars[]='chilledmarginsdescription'; $vals[]= "'".pg_escape_string($thispseudotachylyte->chilledMarginsDescription)."'"; }
 											if($thispseudotachylyte->hasVesciclesAmygdules!=""){ $vars[]='hasvesciclesamygdules'; $vals[]= ($thispseudotachylyte->hasVesciclesAmygdules == 1 ? 'true' : 'false'); }
 											if($thispseudotachylyte->vesciclesAmygdulesMineralogy!="") {$vars[]='vesciclesamygdulesmineralogy'; $vals[]= "'".pg_escape_string($thispseudotachylyte->vesciclesAmygdulesMineralogy)."'"; }
-											if($thispseudotachylyte->vesciclesAmygdulesLowerSize!=""){ $vars[]='vesciclesamygduleslowersize'; $vals[]= $thispseudotachylyte->vesciclesAmygdulesLowerSize; }
+											if($thispseudotachylyte->vesciclesAmygdulesLowerSize!=""){ $vars[]='vesciclesamygduleslowersize'; $vals[]= $this->sqlValue($thispseudotachylyte->vesciclesAmygdulesLowerSize); }
 											if($thispseudotachylyte->vesciclesAmygdulesLowerSizeUnit!="") {$vars[]='vesciclesamygduleslowersizeunit'; $vals[]= "'".pg_escape_string($thispseudotachylyte->vesciclesAmygdulesLowerSizeUnit)."'"; }
-											if($thispseudotachylyte->vesciclesAmygdulesUpperSize!=""){ $vars[]='vesciclesamygdulesuppersize'; $vals[]= $thispseudotachylyte->vesciclesAmygdulesUpperSize; }
+											if($thispseudotachylyte->vesciclesAmygdulesUpperSize!=""){ $vars[]='vesciclesamygdulesuppersize'; $vals[]= $this->sqlValue($thispseudotachylyte->vesciclesAmygdulesUpperSize); }
 											if($thispseudotachylyte->vesciclesAmygdulesUpperSizeUnit!="") {$vars[]='vesciclesamygdulesuppersizeunit'; $vals[]= "'".pg_escape_string($thispseudotachylyte->vesciclesAmygdulesUpperSizeUnit)."'"; }
 											if($thispseudotachylyte->vesciclesAmygdulesDistribution!="") {$vars[]='vesciclesamygdulesdistribution'; $vals[]= "'".pg_escape_string($thispseudotachylyte->vesciclesAmygdulesDistribution)."'"; }
 											$query = "insert into micro_pseudotachylyte (\n";
@@ -3651,43 +3680,43 @@ class StraboMicro
 
 											if($thismicrostructure->dislocations!="") {
 												foreach($thismicrostructure->dislocations as $f){
-													$this->db->query("insert into micro_extinctiondislocation (extinction_id, type) values ($extinctionmicrostructure_id,'$f->type')");
+													$this->db->query("insert into micro_extinctiondislocation (extinction_id, type) values ($extinctionmicrostructure_id,'".pg_escape_string((string)$f->type)."')");
 												}
 											}
 
 											if($thismicrostructure->subDislocations!="") {
 												foreach($thismicrostructure->subDislocations as $f){
-													$this->db->query("insert into micro_extinctiondislocationsub (extinction_id, type) values ($extinctionmicrostructure_id,'$f->type')");
+													$this->db->query("insert into micro_extinctiondislocationsub (extinction_id, type) values ($extinctionmicrostructure_id,'".pg_escape_string((string)$f->type)."')");
 												}
 											}
 
 											if($thismicrostructure->heterogeneousExtinctions!="") {
 												foreach($thismicrostructure->heterogeneousExtinctions as $f){
-													$this->db->query("insert into micro_extinctionhetero (extinction_id, type) values ($extinctionmicrostructure_id,'$f->type')");
+													$this->db->query("insert into micro_extinctionhetero (extinction_id, type) values ($extinctionmicrostructure_id,'".pg_escape_string((string)$f->type)."')");
 												}
 											}
 
 											if($thismicrostructure->subGrainStructures!="") {
 												foreach($thismicrostructure->subGrainStructures as $f){
-													$this->db->query("insert into micro_extinctionsubgrain (extinction_id, type) values ($extinctionmicrostructure_id,'$f->type')");
+													$this->db->query("insert into micro_extinctionsubgrain (extinction_id, type) values ($extinctionmicrostructure_id,'".pg_escape_string((string)$f->type)."')");
 												}
 											}
 
 											if($thismicrostructure->extinctionBands!="") {
 												foreach($thismicrostructure->extinctionBands as $f){
-													$this->db->query("insert into micro_extinctionbands (extinction_id, type) values ($extinctionmicrostructure_id,'$f->type')");
+													$this->db->query("insert into micro_extinctionbands (extinction_id, type) values ($extinctionmicrostructure_id,'".pg_escape_string((string)$f->type)."')");
 												}
 											}
 
 											if($thismicrostructure->subWideExtinctionBands!="") {
 												foreach($thismicrostructure->subWideExtinctionBands as $f){
-													$this->db->query("insert into micro_extinctionwidebands (extinction_id, type) values ($extinctionmicrostructure_id,'$f->type')");
+													$this->db->query("insert into micro_extinctionwidebands (extinction_id, type) values ($extinctionmicrostructure_id,'".pg_escape_string((string)$f->type)."')");
 												}
 											}
 
 											if($thismicrostructure->subFineExtinctionBands!="") {
 												foreach($thismicrostructure->subFineExtinctionBands as $f){
-													$this->db->query("insert into micro_extinctionfinebands (extinction_id, type) values ($extinctionmicrostructure_id,'$f->type')");
+													$this->db->query("insert into micro_extinctionfinebands (extinction_id, type) values ($extinctionmicrostructure_id,'".pg_escape_string((string)$f->type)."')");
 												}
 											}
 
@@ -3723,16 +3752,16 @@ class StraboMicro
 											$vars = ['id','fold_info_id'];
 											$vals = [$fold_id, $foldinfo_id];
 											if($thisfold->label!="") {$vars[]='label'; $vals[]= "'".pg_escape_string($thisfold->label)."'"; }
-											if($thisfold->interLimbAngle != ""){ $vars[]='interlimbangle'; $vals[]= implode(",", (array)($thisfold->interLimbAngle ?? array())); }
+											if($thisfold->interLimbAngle != ""){ $vars[]='interlimbangle'; $vals[]= $this->sqlValue(implode(",", (array)($thisfold->interLimbAngle ?? array()))); }
 											if($thisfold->interLimbAngleOther!="") {$vars[]='interlimbangleother'; $vals[]= "'".pg_escape_string($thisfold->interLimbAngleOther)."'"; }
 											if($thisfold->closure!="") {$vars[]='closure'; $vals[]= "'".pg_escape_string($thisfold->closure)."'"; }
 											if($thisfold->closureOther!="") {$vars[]='closureother'; $vals[]= "'".pg_escape_string($thisfold->closureOther)."'"; }
 											if($thisfold->orientationAxialTrace!="") {$vars[]='orientationaxialtrace'; $vals[]= "'".pg_escape_string($thisfold->orientationAxialTrace)."'"; }
 											if($thisfold->symmetry!="") {$vars[]='symmetry'; $vals[]= "'".pg_escape_string($thisfold->symmetry)."'"; }
 											if($thisfold->vergence!="") {$vars[]='vergence'; $vals[]= "'".pg_escape_string($thisfold->vergence)."'"; }
-											if($thisfold->wavelength!=""){ $vars[]='wavelength'; $vals[]= $thisfold->wavelength; }
+											if($thisfold->wavelength!=""){ $vars[]='wavelength'; $vals[]= $this->sqlValue($thisfold->wavelength); }
 											if($thisfold->wavelengthUnit!="") {$vars[]='wavelengthunit'; $vals[]= "'".pg_escape_string($thisfold->wavelengthUnit)."'"; }
-											if($thisfold->amplitude!=""){ $vars[]='amplitude'; $vals[]= $thisfold->amplitude; }
+											if($thisfold->amplitude!=""){ $vars[]='amplitude'; $vals[]= $this->sqlValue($thisfold->amplitude); }
 											if($thisfold->amplitudeUnit!="") {$vars[]='amplitudeunit'; $vals[]= "'".pg_escape_string($thisfold->amplitudeUnit)."'"; }
 											if($thisfold->foldStyle!="") {$vars[]='foldstyle'; $vals[]= "'".pg_escape_string($thisfold->foldStyle)."'"; }
 											if($thisfold->foldStyleOther!="") {$vars[]='foldstyleother'; $vals[]= "'".pg_escape_string($thisfold->foldStyleOther)."'"; }
@@ -3783,13 +3812,13 @@ class StraboMicro
 											if($thisfracture->granularity!="") {$vars[]='granularity'; $vals[]= "'".pg_escape_string($thisfracture->granularity)."'"; }
 											if($thisfracture->mineralogy!="") {$vars[]='mineralogy'; $vals[]= "'".pg_escape_string($thisfracture->mineralogy)."'"; }
 											if($thisfracture->kinematicType!="") {$vars[]='kinematictype'; $vals[]= "'".pg_escape_string($thisfracture->kinematicType)."'"; }
-											if($thisfracture->openingAperture!="") {$vars[]='openingaperture'; $vals[]= "$thisfracture->openingAperture"; }
+											if($thisfracture->openingAperture!="") {$vars[]='openingaperture'; $vals[]= $this->sqlValue($thisfracture->openingAperture); }
 											if($thisfracture->openingApertureUnit!="") {$vars[]='openingapertureunit'; $vals[]= "'".pg_escape_string($thisfracture->openingApertureUnit)."'"; }
-											if($thisfracture->shearOffset!="") {$vars[]='shearoffset'; $vals[]= "$thisfracture->shearOffset"; }
+											if($thisfracture->shearOffset!="") {$vars[]='shearoffset'; $vals[]= $this->sqlValue($thisfracture->shearOffset); }
 											if($thisfracture->shearOffsetUnit!="") {$vars[]='shearoffsetunit'; $vals[]= "'".pg_escape_string($thisfracture->shearOffsetUnit)."'"; }
-											if($thisfracture->hybridAperture!="") {$vars[]='hybridaperture'; $vals[]= "$thisfracture->hybridAperture"; }
+											if($thisfracture->hybridAperture!="") {$vars[]='hybridaperture'; $vals[]= $this->sqlValue($thisfracture->hybridAperture); }
 											if($thisfracture->hybridApertureUnit!="") {$vars[]='hybridapertureunit'; $vals[]= "'".pg_escape_string($thisfracture->hybridApertureUnit)."'"; }
-											if($thisfracture->hybridOffset!="") {$vars[]='hybridoffset'; $vals[]= "$thisfracture->hybridOffset"; }
+											if($thisfracture->hybridOffset!="") {$vars[]='hybridoffset'; $vals[]= $this->sqlValue($thisfracture->hybridOffset); }
 											if($thisfracture->hybridOffsetUnit!="") {$vars[]='hybridoffsetunit'; $vals[]= "'".pg_escape_string($thisfracture->hybridOffsetUnit)."'"; }
 											if($thisfracture->sealedHealed==1) {
 												$vars[]='sealedhealed'; $vals[]= "true";
@@ -3820,19 +3849,19 @@ class StraboMicro
 									$vars = ['id','micrographmetadata_id'];
 									$vals = [$micrographorientation_id, $micrographmetadata_id];
 									if($thismicrographorientation->orientationMethod!="") {$vars[]='orientationmethod'; $vals[]= "'".pg_escape_string($thismicrographorientation->orientationMethod)."'"; }
-									if($thismicrographorientation->topTrend!=""){ $vars[]='toptrend'; $vals[]= $thismicrographorientation->topTrend; }
-									if($thismicrographorientation->topPlunge!=""){ $vars[]='topplunge'; $vals[]= $thismicrographorientation->topPlunge; }
+									if($thismicrographorientation->topTrend!=""){ $vars[]='toptrend'; $vals[]= $this->sqlValue($thismicrographorientation->topTrend); }
+									if($thismicrographorientation->topPlunge!=""){ $vars[]='topplunge'; $vals[]= $this->sqlValue($thismicrographorientation->topPlunge); }
 									if($thismicrographorientation->topReferenceCorner!="") {$vars[]='topreferencecorner'; $vals[]= "'".pg_escape_string($thismicrographorientation->topReferenceCorner)."'"; }
-									if($thismicrographorientation->sideTrend!=""){ $vars[]='sidetrend'; $vals[]= $thismicrographorientation->sideTrend; }
-									if($thismicrographorientation->sidePlunge!=""){ $vars[]='sideplunge'; $vals[]= $thismicrographorientation->sidePlunge; }
+									if($thismicrographorientation->sideTrend!=""){ $vars[]='sidetrend'; $vals[]= $this->sqlValue($thismicrographorientation->sideTrend); }
+									if($thismicrographorientation->sidePlunge!=""){ $vars[]='sideplunge'; $vals[]= $this->sqlValue($thismicrographorientation->sidePlunge); }
 									if($thismicrographorientation->sideReferenceCorner!="") {$vars[]='sidereferencecorner'; $vals[]= "'".pg_escape_string($thismicrographorientation->sideReferenceCorner)."'"; }
-									if($thismicrographorientation->trendPlungeStrike!=""){ $vars[]='trendplungestrike'; $vals[]= $thismicrographorientation->trendPlungeStrike; }
-									if($thismicrographorientation->trendPlungeDip!=""){ $vars[]='trendplungedip'; $vals[]= $thismicrographorientation->trendPlungeDip; }
-									if($thismicrographorientation->fabricStrike!=""){ $vars[]='fabricstrike'; $vals[]= $thismicrographorientation->fabricStrike; }
-									if($thismicrographorientation->fabricDip!=""){ $vars[]='fabricdip'; $vals[]= $thismicrographorientation->fabricDip; }
-									if($thismicrographorientation->fabricTrend!=""){ $vars[]='fabrictrend'; $vals[]= $thismicrographorientation->fabricTrend; }
-									if($thismicrographorientation->fabricPlunge!=""){ $vars[]='fabricplunge'; $vals[]= $thismicrographorientation->fabricPlunge; }
-									if($thismicrographorientation->fabricRake!=""){ $vars[]='fabricrake'; $vals[]= $thismicrographorientation->fabricRake; }
+									if($thismicrographorientation->trendPlungeStrike!=""){ $vars[]='trendplungestrike'; $vals[]= $this->sqlValue($thismicrographorientation->trendPlungeStrike); }
+									if($thismicrographorientation->trendPlungeDip!=""){ $vars[]='trendplungedip'; $vals[]= $this->sqlValue($thismicrographorientation->trendPlungeDip); }
+									if($thismicrographorientation->fabricStrike!=""){ $vars[]='fabricstrike'; $vals[]= $this->sqlValue($thismicrographorientation->fabricStrike); }
+									if($thismicrographorientation->fabricDip!=""){ $vars[]='fabricdip'; $vals[]= $this->sqlValue($thismicrographorientation->fabricDip); }
+									if($thismicrographorientation->fabricTrend!=""){ $vars[]='fabrictrend'; $vals[]= $this->sqlValue($thismicrographorientation->fabricTrend); }
+									if($thismicrographorientation->fabricPlunge!=""){ $vars[]='fabricplunge'; $vals[]= $this->sqlValue($thismicrographorientation->fabricPlunge); }
+									if($thismicrographorientation->fabricRake!=""){ $vars[]='fabricrake'; $vals[]= $this->sqlValue($thismicrographorientation->fabricRake); }
 									if($thismicrographorientation->fabricReference!="") {$vars[]='fabricreference'; $vals[]= "'".pg_escape_string($thismicrographorientation->fabricReference)."'"; }
 									if($thismicrographorientation->lookDirection!="") {$vars[]='lookdirection'; $vals[]= "'".pg_escape_string($thismicrographorientation->lookDirection)."'"; }
 									if($thismicrographorientation->topCorner!="") {$vars[]='topcorner'; $vals[]= "'".pg_escape_string($thismicrographorientation->topCorner)."'"; }
@@ -3862,9 +3891,9 @@ class StraboMicro
 										if($thisspotmetadata->date!="") {$vars[]='date'; $vals[]= "'".pg_escape_string($thisspotmetadata->date)."'"; }
 										if($thisspotmetadata->time!="") {$vars[]='time'; $vals[]= "'".pg_escape_string($thisspotmetadata->time)."'"; }
 										if($thisspotmetadata->notes!="") {$vars[]='notes'; $vals[]= "'".pg_escape_string($thisspotmetadata->notes)."'"; }
-										if($thisspotmetadata->modifiedTimestamp!=""){ $vars[]='modifiedtimestamp'; $vals[]= $thisspotmetadata->modifiedTimestamp; }
+										if($thisspotmetadata->modifiedTimestamp!=""){ $vars[]='modifiedtimestamp'; $vals[]= $this->sqlValue($thisspotmetadata->modifiedTimestamp); }
 										if($thisspotmetadata->geometryType!="") {$vars[]='geometrytype'; $vals[]= "'".pg_escape_string($thisspotmetadata->geometryType)."'"; }
-										if($thisspotmetadata->points!="") {$vars[]='points'; $vals[]= "'".json_encode($thisspotmetadata->points)."'"; }
+										if($thisspotmetadata->points!="") {$vars[]='points'; $vals[]= "'".pg_escape_string(json_encode($thisspotmetadata->points))."'"; }
 
 										if($thisspotmetadata->tags!=""){
 
@@ -3873,7 +3902,7 @@ class StraboMicro
 											foreach($thisspotmetadata->tags as $strabo_tag_id){
 												foreach($collectedTags as $collectedTag){
 													if($collectedTag->strabo_id == $strabo_tag_id){
-														$query = "insert into micro_spot_tag (spot_id, tag_id, project_id) values ($spotmetadata_id, $collectedTag->pg_id, $project_metadata_id)";
+														$query = "insert into micro_spot_tag (spot_id, tag_id, project_id) values ($spotmetadata_id, " . (int)$collectedTag->pg_id . ", $project_metadata_id)";
 														$this->logToFile($query, "micro_spot_tag query");
 														$this->db->query($query);
 														$spot_tags[] = json_decode($collectedTag->json);
@@ -3883,7 +3912,7 @@ class StraboMicro
 
 											$this->logToFile($spot_tags, "spot pg tags");
 
-											$vars[]='tags_json'; $vals[]= "'".json_encode($spot_tags)."'";
+											$vars[]='tags_json'; $vals[]= "'".pg_escape_string(json_encode($spot_tags))."'";
 										}
 
 										$query = "insert into micro_spotmetadata (\n";
@@ -3924,7 +3953,7 @@ class StraboMicro
 													$vals = [$mineral_id,$mineralogy_id];
 													if($thismineral->name!="") {$vars[]='name'; $vals[]= "'".pg_escape_string($thismineral->name)."'"; }
 													if($thismineral->operator!="") {$vars[]='operator'; $vals[]= "'".pg_escape_string($thismineral->operator)."'"; }
-													if($thismineral->percentage!=""){ $vars[]='percentage'; $vals[]= $thismineral->percentage; }
+													if($thismineral->percentage!=""){ $vars[]='percentage'; $vals[]= $this->sqlValue($thismineral->percentage); }
 													$query = "insert into micro_mineral (\n";
 													$query .= implode(",\n", $vars);
 													$query .= ") values (\n";
@@ -4013,11 +4042,11 @@ class StraboMicro
 													$query = "";
 													$vars = ['id','graininfo_id'];
 													$vals = [$grainsize_id, $graininfo_id];
-													if($thisgrainsize->phases!=""){ $vars[]='phases'; $vals[]= implode(", ", (array)($thisgrainsize->phases ?? array())); }
-													if($thisgrainsize->mean!=""){ $vars[]='mean'; $vals[]= $thisgrainsize->mean; }
-													if($thisgrainsize->median!=""){ $vars[]='median'; $vals[]= $thisgrainsize->median; }
-													if($thisgrainsize->mode!=""){ $vars[]='mode'; $vals[]= $thisgrainsize->mode; }
-													if($thisgrainsize->standardDeviation!=""){ $vars[]='standarddeviation'; $vals[]= $thisgrainsize->standardDeviation; }
+													if($thisgrainsize->phases!=""){ $vars[]='phases'; $vals[]= $this->sqlValue(implode(", ", (array)($thisgrainsize->phases ?? array()))); }
+													if($thisgrainsize->mean!=""){ $vars[]='mean'; $vals[]= $this->sqlValue($thisgrainsize->mean); }
+													if($thisgrainsize->median!=""){ $vars[]='median'; $vals[]= $this->sqlValue($thisgrainsize->median); }
+													if($thisgrainsize->mode!=""){ $vars[]='mode'; $vals[]= $this->sqlValue($thisgrainsize->mode); }
+													if($thisgrainsize->standardDeviation!=""){ $vars[]='standarddeviation'; $vals[]= $this->sqlValue($thisgrainsize->standardDeviation); }
 													if($thisgrainsize->sizeUnit!="") {$vars[]='sizeunit'; $vals[]= "'".pg_escape_string($thisgrainsize->sizeUnit)."'"; }
 													$query = "insert into micro_grainsize (\n";
 													$query .= implode(",\n", $vars);
@@ -4039,7 +4068,7 @@ class StraboMicro
 													$query = "";
 													$vars = ['id','graininfo_id'];
 													$vals = [$grainshape_id, $graininfo_id];
-													if($thisgrainshape->phases!=""){ $vars[]='phases'; $vals[]= implode(", ", (array)($thisgrainshape->phases ?? array())); }
+													if($thisgrainshape->phases!=""){ $vars[]='phases'; $vals[]= $this->sqlValue(implode(", ", (array)($thisgrainshape->phases ?? array()))); }
 													if($thisgrainshape->shape!="") {$vars[]='shape'; $vals[]= "'".pg_escape_string($thisgrainshape->shape)."'"; }
 													$query = "insert into micro_grainshape (\n";
 													$query .= implode(",\n", $vars);
@@ -4061,8 +4090,8 @@ class StraboMicro
 													$query = "";
 													$vars = ['id','graininfo_id'];
 													$vals = [$grainorientation_id, $graininfo_id];
-													if($thisgrainorientation->phases!=""){ $vars[]='phases'; $vals[]= implode(", ", (array)($thisgrainorientation->phases ?? array())); }
-													if($thisgrainorientation->meanOrientation!=""){ $vars[]='meanorientation'; $vals[]= $thisgrainorientation->meanOrientation; }
+													if($thisgrainorientation->phases!=""){ $vars[]='phases'; $vals[]= $this->sqlValue(implode(", ", (array)($thisgrainorientation->phases ?? array()))); }
+													if($thisgrainorientation->meanOrientation!=""){ $vars[]='meanorientation'; $vals[]= $this->sqlValue($thisgrainorientation->meanOrientation); }
 													if($thisgrainorientation->relativeTo!="") {$vars[]='relativeto'; $vals[]= "'".pg_escape_string($thisgrainorientation->relativeTo)."'"; }
 													if($thisgrainorientation->software!="") {$vars[]='software'; $vals[]= "'".pg_escape_string($thisgrainorientation->software)."'"; }
 													if($thisgrainorientation->spoTechnique!="") {$vars[]='spotechnique'; $vals[]= "'".pg_escape_string($thisgrainorientation->spoTechnique)."'"; }
@@ -4110,7 +4139,7 @@ class StraboMicro
 													if($thisfabric->fabricElement!="") {$vars[]='fabricelement'; $vals[]= "'".pg_escape_string($thisfabric->fabricElement)."'"; }
 													if($thisfabric->fabricCategory!="") {$vars[]='fabriccategory'; $vals[]= "'".pg_escape_string($thisfabric->fabricCategory)."'"; }
 													if($thisfabric->fabricSpacing!="") {$vars[]='fabricspacing'; $vals[]= "'".pg_escape_string($thisfabric->fabricSpacing)."'"; }
-													if($thisfabric->fabricDefinedBy!="") {$vars[]='fabricdefinedby'; $vals[]= implode(", ", (array)($thisfabric->fabricDefinedBy ?? array())); }
+													if($thisfabric->fabricDefinedBy!="") {$vars[]='fabricdefinedby'; $vals[]= $this->sqlValue(implode(", ", (array)($thisfabric->fabricDefinedBy ?? array()))); }
 													$query = "insert into micro_fabric (\n";
 													$query .= implode(",\n", $vars);
 													$query .= ") values (\n";
@@ -4144,7 +4173,7 @@ class StraboMicro
 																$vars = ['id','fabric_composition_id'];
 																$vals = [$fabriccompositionlayer_id, $fabriccomposition_id];
 																if($thisfabriccompositionlayer->composition!="") {$vars[]='composition'; $vals[]= "'".pg_escape_string($thisfabriccompositionlayer->composition)."'"; }
-																if($thisfabriccompositionlayer->thickness!=""){ $vars[]='thickness'; $vals[]= $thisfabriccompositionlayer->thickness; }
+																if($thisfabriccompositionlayer->thickness!=""){ $vars[]='thickness'; $vals[]= $this->sqlValue($thisfabriccompositionlayer->thickness); }
 																if($thisfabriccompositionlayer->thicknessUnits!="") {$vars[]='thicknessunits'; $vals[]= "'".pg_escape_string($thisfabriccompositionlayer->thicknessUnits)."'"; }
 																$query = "insert into micro_fabriccompositionlayer (\n";
 																$query .= implode(",\n", $vars);
@@ -4186,7 +4215,7 @@ class StraboMicro
 																$vars = ['id','grain_size_id'];
 																$vals = [$fabricgrainsizelayer_id, $fabricgrainsize_id];
 																if($thisfabricgrainsizelayer->grainSize!="") {$vars[]='grainsize'; $vals[]= "'".pg_escape_string($thisfabricgrainsizelayer->grainSize)."'"; }
-																if($thisfabricgrainsizelayer->thickness!=""){ $vars[]='thickness'; $vals[]= $thisfabricgrainsizelayer->thickness; }
+																if($thisfabricgrainsizelayer->thickness!=""){ $vars[]='thickness'; $vals[]= $this->sqlValue($thisfabricgrainsizelayer->thickness); }
 																if($thisfabricgrainsizelayer->thicknessUnits!="") {$vars[]='thicknessunits'; $vals[]= "'".pg_escape_string($thisfabricgrainsizelayer->thicknessUnits)."'"; }
 																$query = "insert into micro_fabricgrainsizelayer (\n";
 																$query .= implode(",\n", $vars);
@@ -4213,7 +4242,7 @@ class StraboMicro
 														if($thisfabricgrainshape->alignment!="") {$vars[]='alignment'; $vals[]= "'".pg_escape_string($thisfabricgrainshape->alignment)."'"; }
 														if($thisfabricgrainshape->shape!="") {$vars[]='shape'; $vals[]= "'".pg_escape_string($thisfabricgrainshape->shape)."'"; }
 														if($thisfabricgrainshape->notes!="") {$vars[]='notes'; $vals[]= "'".pg_escape_string($thisfabricgrainshape->notes)."'"; }
-														if($thisfabricgrainshape->phases!="") {$vars[]='phases'; $vals[]= implode(", ", (array)($thisfabricgrainshape->phases ?? array())); }
+														if($thisfabricgrainshape->phases!="") {$vars[]='phases'; $vals[]= $this->sqlValue(implode(", ", (array)($thisfabricgrainshape->phases ?? array()))); }
 														$query = "insert into micro_fabricgrainshape (\n";
 														$query .= implode(",\n", $vars);
 														$query .= ") values (\n";
@@ -4232,10 +4261,10 @@ class StraboMicro
 														$query = "";
 														$vars = ['id','fabric_id'];
 														$vals = [$fabriccleavage_id, $fabric_id];
-														if($thisfabriccleavage->spacing!=""){ $vars[]='spacing'; $vals[]= $thisfabriccleavage->spacing; }
+														if($thisfabriccleavage->spacing!=""){ $vars[]='spacing'; $vals[]= $this->sqlValue($thisfabriccleavage->spacing); }
 														if($thisfabriccleavage->spacingUnit!="") {$vars[]='spacingunit'; $vals[]= "'".pg_escape_string($thisfabriccleavage->spacingUnit)."'"; }
 														if($thisfabriccleavage->notes!="") {$vars[]='notes'; $vals[]= "'".pg_escape_string($thisfabriccleavage->notes)."'"; }
-														if($thisfabriccleavage->geometryOfSeams!="") {$vars[]='geometryofseams'; $vals[]= implode(", ", (array)($thisfabriccleavage->geometryOfSeams ?? array())); }
+														if($thisfabriccleavage->geometryOfSeams!="") {$vars[]='geometryofseams'; $vals[]= $this->sqlValue(implode(", ", (array)($thisfabriccleavage->geometryOfSeams ?? array()))); }
 														if($thisfabriccleavage->styloliticCleavage!=""){ $vars[]='styloliticcleavage'; $vals[]= ($thisfabriccleavage->styloliticCleavage == 1 ? 'true' : 'false'); }
 														$query = "insert into micro_fabriccleavage (\n";
 														$query .= implode(",\n", $vars);
@@ -4318,47 +4347,47 @@ class StraboMicro
 											if($thisinstrument->postProcessingSoftwareVersion!="") {$vars[]='postprocessingsoftwareversion'; $vals[]= "'".pg_escape_string($thisinstrument->postProcessingSoftwareVersion)."'"; }
 											if($thisinstrument->filamentType!="") {$vars[]='filamenttype'; $vals[]= "'".pg_escape_string($thisinstrument->filamentType)."'"; }
 											if($thisinstrument->instrumentNotes!="") {$vars[]='instrumentnotes'; $vals[]= "'".pg_escape_string($thisinstrument->instrumentNotes)."'"; }
-											if($thisinstrument->accelerationVoltage!=""){ $vars[]='accelerationvoltage'; $vals[]= $thisinstrument->accelerationVoltage; }
-											if($thisinstrument->beamCurrent!=""){ $vars[]='beamcurrent'; $vals[]= $thisinstrument->beamCurrent; }
-											if($thisinstrument->spotSize!=""){ $vars[]='spotsize'; $vals[]= $thisinstrument->spotSize; }
-											if($thisinstrument->aperture!=""){ $vars[]='aperture'; $vals[]= $thisinstrument->aperture; }
-											if($thisinstrument->cameraLength!=""){ $vars[]='cameralength'; $vals[]= $thisinstrument->cameraLength; }
+											if($thisinstrument->accelerationVoltage!=""){ $vars[]='accelerationvoltage'; $vals[]= $this->sqlValue($thisinstrument->accelerationVoltage); }
+											if($thisinstrument->beamCurrent!=""){ $vars[]='beamcurrent'; $vals[]= $this->sqlValue($thisinstrument->beamCurrent); }
+											if($thisinstrument->spotSize!=""){ $vars[]='spotsize'; $vals[]= $this->sqlValue($thisinstrument->spotSize); }
+											if($thisinstrument->aperture!=""){ $vars[]='aperture'; $vals[]= $this->sqlValue($thisinstrument->aperture); }
+											if($thisinstrument->cameraLength!=""){ $vars[]='cameralength'; $vals[]= $this->sqlValue($thisinstrument->cameraLength); }
 											if($thisinstrument->cameraBinning!="") {$vars[]='camerabinning'; $vals[]= "'".pg_escape_string($thisinstrument->cameraBinning)."'"; }
-											if($thisinstrument->analysisDwellTime!=""){ $vars[]='analysisdwelltime'; $vals[]= $thisinstrument->analysisDwellTime; }
-											if($thisinstrument->dwellTime!=""){ $vars[]='dwelltime'; $vals[]= $thisinstrument->dwellTime; }
-											if($thisinstrument->workingDistance!=""){ $vars[]='workingdistance'; $vals[]= $thisinstrument->workingDistance; }
-											if($thisinstrument->instrumentPurged!=""){ $vars[]='instrumentpurged'; $vals[]= $thisinstrument->instrumentPurged; }
+											if($thisinstrument->analysisDwellTime!=""){ $vars[]='analysisdwelltime'; $vals[]= $this->sqlValue($thisinstrument->analysisDwellTime); }
+											if($thisinstrument->dwellTime!=""){ $vars[]='dwelltime'; $vals[]= $this->sqlValue($thisinstrument->dwellTime); }
+											if($thisinstrument->workingDistance!=""){ $vars[]='workingdistance'; $vals[]= $this->sqlValue($thisinstrument->workingDistance); }
+											if($thisinstrument->instrumentPurged!=""){ $vars[]='instrumentpurged'; $vals[]= $this->sqlValue($thisinstrument->instrumentPurged); }
 											if($thisinstrument->instrumentPurgedGasType!="") {$vars[]='instrumentpurgedgastype'; $vals[]= "'".pg_escape_string($thisinstrument->instrumentPurgedGasType)."'"; }
-											if($thisinstrument->environmentPurged!=""){ $vars[]='environmentpurged'; $vals[]= $thisinstrument->environmentPurged; }
+											if($thisinstrument->environmentPurged!=""){ $vars[]='environmentpurged'; $vals[]= $this->sqlValue($thisinstrument->environmentPurged); }
 											if($thisinstrument->environmentPurgedGasType!="") {$vars[]='environmentpurgedgastype'; $vals[]= "'".pg_escape_string($thisinstrument->environmentPurgedGasType)."'"; }
-											if($thisinstrument->scanTime!=""){ $vars[]='scantime'; $vals[]= $thisinstrument->scanTime; }
-											if($thisinstrument->resolution!=""){ $vars[]='resolution'; $vals[]= $thisinstrument->resolution; }
-											if($thisinstrument->spectralResolution!=""){ $vars[]='spectralresolution'; $vals[]= $thisinstrument->spectralResolution; }
+											if($thisinstrument->scanTime!=""){ $vars[]='scantime'; $vals[]= $this->sqlValue($thisinstrument->scanTime); }
+											if($thisinstrument->resolution!=""){ $vars[]='resolution'; $vals[]= $this->sqlValue($thisinstrument->resolution); }
+											if($thisinstrument->spectralResolution!=""){ $vars[]='spectralresolution'; $vals[]= $this->sqlValue($thisinstrument->spectralResolution); }
 											if($thisinstrument->wavenumberRange!="") {$vars[]='wavenumberrange'; $vals[]= "'".pg_escape_string($thisinstrument->wavenumberRange)."'"; }
 											if($thisinstrument->averaging!="") {$vars[]='averaging'; $vals[]= "'".pg_escape_string($thisinstrument->averaging)."'"; }
 											if($thisinstrument->backgroundComposition!="") {$vars[]='backgroundcomposition'; $vals[]= "'".pg_escape_string($thisinstrument->backgroundComposition)."'"; }
 											if($thisinstrument->backgroundCorrectionFrequencyAndNotes!="") {$vars[]='backgroundcorrectionfrequencyandnotes'; $vals[]= "'".pg_escape_string($thisinstrument->backgroundCorrectionFrequencyAndNotes)."'"; }
-											if($thisinstrument->excitationWavelength!=""){ $vars[]='excitationwavelength'; $vals[]= $thisinstrument->excitationWavelength; }
-											if($thisinstrument->laserPower!=""){ $vars[]='laserpower'; $vals[]= $thisinstrument->laserPower; }
-											if($thisinstrument->diffractionGrating!=""){ $vars[]='diffractiongrating'; $vals[]= $thisinstrument->diffractionGrating; }
-											if($thisinstrument->integrationTime!=""){ $vars[]='integrationtime'; $vals[]= $thisinstrument->integrationTime; }
-											if($thisinstrument->objective!=""){ $vars[]='objective'; $vals[]= $thisinstrument->objective; }
+											if($thisinstrument->excitationWavelength!=""){ $vars[]='excitationwavelength'; $vals[]= $this->sqlValue($thisinstrument->excitationWavelength); }
+											if($thisinstrument->laserPower!=""){ $vars[]='laserpower'; $vals[]= $this->sqlValue($thisinstrument->laserPower); }
+											if($thisinstrument->diffractionGrating!=""){ $vars[]='diffractiongrating'; $vals[]= $this->sqlValue($thisinstrument->diffractionGrating); }
+											if($thisinstrument->integrationTime!=""){ $vars[]='integrationtime'; $vals[]= $this->sqlValue($thisinstrument->integrationTime); }
+											if($thisinstrument->objective!=""){ $vars[]='objective'; $vals[]= $this->sqlValue($thisinstrument->objective); }
 											if($thisinstrument->calibration!="") {$vars[]='calibration'; $vals[]= "'".pg_escape_string($thisinstrument->calibration)."'"; }
 											if($thisinstrument->notesOnPostProcessing!="") {$vars[]='notesonpostprocessing'; $vals[]= "'".pg_escape_string($thisinstrument->notesOnPostProcessing)."'"; }
 											if($thisinstrument->atomicMode!="") {$vars[]='atomicmode'; $vals[]= "'".pg_escape_string($thisinstrument->atomicMode)."'"; }
-											if($thisinstrument->cantileverStiffness!=""){ $vars[]='cantileverstiffness'; $vals[]= $thisinstrument->cantileverStiffness; }
-											if($thisinstrument->tipDiameter!=""){ $vars[]='tipdiameter'; $vals[]= $thisinstrument->tipDiameter; }
-											if($thisinstrument->operatingFrequency!=""){ $vars[]='operatingfrequency'; $vals[]= $thisinstrument->operatingFrequency; }
+											if($thisinstrument->cantileverStiffness!=""){ $vars[]='cantileverstiffness'; $vals[]= $this->sqlValue($thisinstrument->cantileverStiffness); }
+											if($thisinstrument->tipDiameter!=""){ $vars[]='tipdiameter'; $vals[]= $this->sqlValue($thisinstrument->tipDiameter); }
+											if($thisinstrument->operatingFrequency!=""){ $vars[]='operatingfrequency'; $vals[]= $this->sqlValue($thisinstrument->operatingFrequency); }
 											if($thisinstrument->scanDimensions!="") {$vars[]='scandimensions'; $vals[]= "'".pg_escape_string($thisinstrument->scanDimensions)."'"; }
 											if($thisinstrument->scanArea!="") {$vars[]='scanarea'; $vals[]= "'".pg_escape_string($thisinstrument->scanArea)."'"; }
-											if($thisinstrument->spatialResolution!=""){ $vars[]='spatialresolution'; $vals[]= $thisinstrument->spatialResolution; }
-											if($thisinstrument->temperatureOfRoom!=""){ $vars[]='temperatureofroom'; $vals[]= $thisinstrument->temperatureOfRoom; }
-											if($thisinstrument->relativeHumidity!=""){ $vars[]='relativehumidity'; $vals[]= $thisinstrument->relativeHumidity; }
-											if($thisinstrument->sampleTemperature!=""){ $vars[]='sampletemperature'; $vals[]= $thisinstrument->sampleTemperature; }
-											if($thisinstrument->stepSize!=""){ $vars[]='stepsize'; $vals[]= $thisinstrument->stepSize; }
-											if($thisinstrument->backgroundDwellTime!=""){ $vars[]='backgrounddwelltime'; $vals[]= $thisinstrument->backgroundDwellTime; }
+											if($thisinstrument->spatialResolution!=""){ $vars[]='spatialresolution'; $vals[]= $this->sqlValue($thisinstrument->spatialResolution); }
+											if($thisinstrument->temperatureOfRoom!=""){ $vars[]='temperatureofroom'; $vals[]= $this->sqlValue($thisinstrument->temperatureOfRoom); }
+											if($thisinstrument->relativeHumidity!=""){ $vars[]='relativehumidity'; $vals[]= $this->sqlValue($thisinstrument->relativeHumidity); }
+											if($thisinstrument->sampleTemperature!=""){ $vars[]='sampletemperature'; $vals[]= $this->sqlValue($thisinstrument->sampleTemperature); }
+											if($thisinstrument->stepSize!=""){ $vars[]='stepsize'; $vals[]= $this->sqlValue($thisinstrument->stepSize); }
+											if($thisinstrument->backgroundDwellTime!=""){ $vars[]='backgrounddwelltime'; $vals[]= $this->sqlValue($thisinstrument->backgroundDwellTime); }
 											if($thisinstrument->backgroundCorrectionTechnique!="") {$vars[]='backgroundcorrectiontechnique'; $vals[]= "'".pg_escape_string($thisinstrument->backgroundCorrectionTechnique)."'"; }
-											if($thisinstrument->deadTime!=""){ $vars[]='deadtime'; $vals[]= $thisinstrument->deadTime; }
+											if($thisinstrument->deadTime!=""){ $vars[]='deadtime'; $vals[]= $this->sqlValue($thisinstrument->deadTime); }
 											if($thisinstrument->calibrationStandardNotes!="") {$vars[]='calibrationstandardnotes'; $vals[]= "'".pg_escape_string($thisinstrument->calibrationStandardNotes)."'"; }
 											if($thisinstrument->notesOnCrystalStructuresUsed!="") {$vars[]='notesoncrystalstructuresused'; $vals[]= "'".pg_escape_string($thisinstrument->notesOnCrystalStructuresUsed)."'"; }
 											if($thisinstrument->color!="") {$vars[]='color'; $vals[]= "'".pg_escape_string($thisinstrument->color)."'"; }
@@ -4422,7 +4451,7 @@ class StraboMicro
 													$query = "";
 													$vars = ['id','clastic_info_id'];
 													$vals = [$clasticdeformationband_id, $clasticdeformationbandinfo_id];
-													if($thisclasticdeformationband->thickness!=""){ $vars[]='thickness'; $vals[]= $thisclasticdeformationband->thickness; }
+													if($thisclasticdeformationband->thickness!=""){ $vars[]='thickness'; $vals[]= $this->sqlValue($thisclasticdeformationband->thickness); }
 													if($thisclasticdeformationband->thicknessUnit!="") {$vars[]='thicknessunit'; $vals[]= "'".pg_escape_string($thisclasticdeformationband->thicknessUnit)."'"; }
 													if($thisclasticdeformationband->cements!="") {$vars[]='cements'; $vals[]= "'".pg_escape_string($thisclasticdeformationband->cements)."'"; }
 													$query = "insert into micro_clasticdeformationband (\n";
@@ -4442,9 +4471,9 @@ class StraboMicro
 															$vars = ['id','clastic_band_id'];
 															$vals = [$clasticdeformationbandsubtype_id, $clasticdeformationband_id];
 															if($thisclasticdeformationbandsubtype->type!="") {$vars[]='type'; $vals[]= "'".pg_escape_string($thisclasticdeformationbandsubtype->type)."'"; }
-															if($thisclasticdeformationbandsubtype->aperture!=""){ $vars[]='aperture'; $vals[]= $thisclasticdeformationbandsubtype->aperture; }
+															if($thisclasticdeformationbandsubtype->aperture!=""){ $vars[]='aperture'; $vals[]= $this->sqlValue($thisclasticdeformationbandsubtype->aperture); }
 															if($thisclasticdeformationbandsubtype->apertureUnit!="") {$vars[]='apertureunit'; $vals[]= "'".pg_escape_string($thisclasticdeformationbandsubtype->apertureUnit)."'"; }
-															if($thisclasticdeformationbandsubtype->offset!=""){ $vars[]='clasticoffset'; $vals[]= $thisclasticdeformationbandsubtype->offset; }
+															if($thisclasticdeformationbandsubtype->offset!=""){ $vars[]='clasticoffset'; $vals[]= $this->sqlValue($thisclasticdeformationbandsubtype->offset); }
 															if($thisclasticdeformationbandsubtype->offsetUnit!="") {$vars[]='clasticoffsetunit'; $vals[]= "'".pg_escape_string($thisclasticdeformationbandsubtype->offsetUnit)."'"; }
 															$query = "insert into micro_clasticdeformationbandsubtype (\n";
 															$query .= implode(",\n", $vars);
@@ -4668,43 +4697,43 @@ class StraboMicro
 
 													if($thismicrostructure->dislocations!="") {
 														foreach($thismicrostructure->dislocations as $f){
-															$this->db->query("insert into micro_extinctiondislocation (extinction_id, type) values ($extinctionmicrostructure_id,'$f->type')");
+															$this->db->query("insert into micro_extinctiondislocation (extinction_id, type) values ($extinctionmicrostructure_id,'".pg_escape_string((string)$f->type)."')");
 														}
 													}
 
 													if($thismicrostructure->subDislocations!="") {
 														foreach($thismicrostructure->subDislocations as $f){
-															$this->db->query("insert into micro_extinctiondislocationsub (extinction_id, type) values ($extinctionmicrostructure_id,'$f->type')");
+															$this->db->query("insert into micro_extinctiondislocationsub (extinction_id, type) values ($extinctionmicrostructure_id,'".pg_escape_string((string)$f->type)."')");
 														}
 													}
 
 													if($thismicrostructure->heterogeneousExtinctions!="") {
 														foreach($thismicrostructure->heterogeneousExtinctions as $f){
-															$this->db->query("insert into micro_extinctionhetero (extinction_id, type) values ($extinctionmicrostructure_id,'$f->type')");
+															$this->db->query("insert into micro_extinctionhetero (extinction_id, type) values ($extinctionmicrostructure_id,'".pg_escape_string((string)$f->type)."')");
 														}
 													}
 
 													if($thismicrostructure->subGrainStructures!="") {
 														foreach($thismicrostructure->subGrainStructures as $f){
-															$this->db->query("insert into micro_extinctionsubgrain (extinction_id, type) values ($extinctionmicrostructure_id,'$f->type')");
+															$this->db->query("insert into micro_extinctionsubgrain (extinction_id, type) values ($extinctionmicrostructure_id,'".pg_escape_string((string)$f->type)."')");
 														}
 													}
 
 													if($thismicrostructure->extinctionBands!="") {
 														foreach($thismicrostructure->extinctionBands as $f){
-															$this->db->query("insert into micro_extinctionbands (extinction_id, type) values ($extinctionmicrostructure_id,'$f->type')");
+															$this->db->query("insert into micro_extinctionbands (extinction_id, type) values ($extinctionmicrostructure_id,'".pg_escape_string((string)$f->type)."')");
 														}
 													}
 
 													if($thismicrostructure->subWideExtinctionBands!="") {
 														foreach($thismicrostructure->subWideExtinctionBands as $f){
-															$this->db->query("insert into micro_extinctionwidebands (extinction_id, type) values ($extinctionmicrostructure_id,'$f->type')");
+															$this->db->query("insert into micro_extinctionwidebands (extinction_id, type) values ($extinctionmicrostructure_id,'".pg_escape_string((string)$f->type)."')");
 														}
 													}
 
 													if($thismicrostructure->subFineExtinctionBands!="") {
 														foreach($thismicrostructure->subFineExtinctionBands as $f){
-															$this->db->query("insert into micro_extinctionfinebands (extinction_id, type) values ($extinctionmicrostructure_id,'$f->type')");
+															$this->db->query("insert into micro_extinctionfinebands (extinction_id, type) values ($extinctionmicrostructure_id,'".pg_escape_string((string)$f->type)."')");
 														}
 													}
 
@@ -4740,9 +4769,9 @@ class StraboMicro
 													$vars = ['id','faults_shear_zones_info_id'];
 													$vals = [$faultshearzones_id, $faultsshearzonesinfo_id];
 
-													if($thisfaultshearzones->offset!="") {$vars[]='offsetval'; $vals[]= "$thisfaultshearzones->offset"; }
+													if($thisfaultshearzones->offset!="") {$vars[]='offsetval'; $vals[]= $this->sqlValue($thisfaultshearzones->offset); }
 													if($thisfaultshearzones->offsetUnit!="") {$vars[]='offset_unit'; $vals[]= "'".pg_escape_string($thisfaultshearzones->offsetUnit)."'"; }
-													if($thisfaultshearzones->width!="") {$vars[]='width'; $vals[]= "$thisfaultshearzones->width"; }
+													if($thisfaultshearzones->width!="") {$vars[]='width'; $vals[]= $this->sqlValue($thisfaultshearzones->width); }
 													if($thisfaultshearzones->widthUnit!="") {$vars[]='width_unit'; $vals[]= "'".pg_escape_string($thisfaultshearzones->widthUnit)."'"; }
 
 													$query = "insert into micro_faultsshearzones (\n";
@@ -4758,7 +4787,7 @@ class StraboMicro
 															$this->db->query("
 																insert into micro_faultsshearzonesshearsense (faults_shear_zones_id, sense_type)
 																values
-																($faultshearzones_id, '$sense->type');
+																($faultshearzones_id, '".pg_escape_string((string)$sense->type)."');
 															");
 														}
 													}
@@ -4768,7 +4797,7 @@ class StraboMicro
 															$this->db->query("
 																insert into micro_faultsshearzonesindicators (faults_shear_zones_id, indicator_type)
 																values
-																($faultshearzones_id, '$indicators->type');
+																($faultshearzones_id, '".pg_escape_string((string)$indicators->type)."');
 															");
 														}
 													}
@@ -4823,7 +4852,7 @@ class StraboMicro
 															$vals = [$veinsub_id, $vein_id];
 															if($thisveinsub->type!="") {$vars[]='type'; $vals[]= "'".pg_escape_string($thisveinsub->type)."'"; }
 															if($thisveinsub->subType!="") {$vars[]='subtype'; $vals[]= "'".pg_escape_string($thisveinsub->subType)."'"; }
-															if($thisveinsub->numericValue!=""){ $vars[]='numericvalue'; $vals[]= $thisveinsub->numericValue; }
+															if($thisveinsub->numericValue!=""){ $vars[]='numericvalue'; $vals[]= $this->sqlValue($thisveinsub->numericValue); }
 															if($thisveinsub->unit!="") {$vars[]='unit'; $vals[]= "'".pg_escape_string($thisveinsub->unit)."'"; }
 															$query = "insert into micro_veinsub (\n";
 															$query .= implode(",\n", $vars);
@@ -4849,7 +4878,7 @@ class StraboMicro
 															$vals = [$veinsub_id, $vein_id];
 															if($thisveinsub->type!="") {$vars[]='type'; $vals[]= "'".pg_escape_string($thisveinsub->type)."'"; }
 															if($thisveinsub->subType!="") {$vars[]='subtype'; $vals[]= "'".pg_escape_string($thisveinsub->subType)."'"; }
-															if($thisveinsub->numericValue!=""){ $vars[]='numericvalue'; $vals[]= $thisveinsub->numericValue; }
+															if($thisveinsub->numericValue!=""){ $vars[]='numericvalue'; $vals[]= $this->sqlValue($thisveinsub->numericValue); }
 															if($thisveinsub->unit!="") {$vars[]='unit'; $vals[]= "'".pg_escape_string($thisveinsub->unit)."'"; }
 															$query = "insert into micro_veinsub (\n";
 															$query .= implode(",\n", $vars);
@@ -4875,7 +4904,7 @@ class StraboMicro
 															$vals = [$veinsub_id, $vein_id];
 															if($thisveinsub->type!="") {$vars[]='type'; $vals[]= "'".pg_escape_string($thisveinsub->type)."'"; }
 															if($thisveinsub->subType!="") {$vars[]='subtype'; $vals[]= "'".pg_escape_string($thisveinsub->subType)."'"; }
-															if($thisveinsub->numericValue!=""){ $vars[]='numericvalue'; $vals[]= $thisveinsub->numericValue; }
+															if($thisveinsub->numericValue!=""){ $vars[]='numericvalue'; $vals[]= $this->sqlValue($thisveinsub->numericValue); }
 															if($thisveinsub->unit!="") {$vars[]='unit'; $vals[]= "'".pg_escape_string($thisveinsub->unit)."'"; }
 															$query = "insert into micro_veinsub (\n";
 															$query .= implode(",\n", $vars);
@@ -4901,7 +4930,7 @@ class StraboMicro
 															$vals = [$veinsub_id, $vein_id];
 															if($thisveinsub->type!="") {$vars[]='type'; $vals[]= "'".pg_escape_string($thisveinsub->type)."'"; }
 															if($thisveinsub->subType!="") {$vars[]='subtype'; $vals[]= "'".pg_escape_string($thisveinsub->subType)."'"; }
-															if($thisveinsub->numericValue!=""){ $vars[]='numericvalue'; $vals[]= $thisveinsub->numericValue; }
+															if($thisveinsub->numericValue!=""){ $vars[]='numericvalue'; $vals[]= $this->sqlValue($thisveinsub->numericValue); }
 															if($thisveinsub->unit!="") {$vars[]='unit'; $vals[]= "'".pg_escape_string($thisveinsub->unit)."'"; }
 															$query = "insert into micro_veinsub (\n";
 															$query .= implode(",\n", $vars);
@@ -4957,9 +4986,9 @@ class StraboMicro
 													if($thispseudotachylyte->hasCrystallites!=""){ $vars[]='hascrystallites'; $vals[]= ($thispseudotachylyte->hasCrystallites == 1 ? 'true' : 'false'); }
 													if($thispseudotachylyte->crystallitesMineralogy!="") {$vars[]='crystallitesmineralogy'; $vals[]= "'".pg_escape_string($thispseudotachylyte->crystallitesMineralogy)."'"; }
 													if($thispseudotachylyte->otherShape!="") {$vars[]='othershape'; $vals[]= "'".pg_escape_string($thispseudotachylyte->otherShape)."'"; }
-													if($thispseudotachylyte->crystallitesLowerSize!=""){ $vars[]='crystalliteslowersize'; $vals[]= $thispseudotachylyte->crystallitesLowerSize; }
+													if($thispseudotachylyte->crystallitesLowerSize!=""){ $vars[]='crystalliteslowersize'; $vals[]= $this->sqlValue($thispseudotachylyte->crystallitesLowerSize); }
 													if($thispseudotachylyte->crystallitesLowerSizeUnit!="") {$vars[]='crystalliteslowersizeunit'; $vals[]= "'".pg_escape_string($thispseudotachylyte->crystallitesLowerSizeUnit)."'"; }
-													if($thispseudotachylyte->crystallitesUpperSize!=""){ $vars[]='crystallitesuppersize'; $vals[]= $thispseudotachylyte->crystallitesUpperSize; }
+													if($thispseudotachylyte->crystallitesUpperSize!=""){ $vars[]='crystallitesuppersize'; $vals[]= $this->sqlValue($thispseudotachylyte->crystallitesUpperSize); }
 													if($thispseudotachylyte->crystallitesUpperSizeUnit!="") {$vars[]='crystallitesuppersizeunit'; $vals[]= "'".pg_escape_string($thispseudotachylyte->crystallitesUpperSizeUnit)."'"; }
 													if($thispseudotachylyte->crystallitesZoning!=""){ $vars[]='crystalliteszoning'; $vals[]= ($thispseudotachylyte->crystallitesZoning == 1 ? 'true' : 'false'); }
 													if($thispseudotachylyte->crystallitesZoningDetails!="") {$vars[]='crystalliteszoningdetails'; $vals[]= "'".pg_escape_string($thispseudotachylyte->crystallitesZoningDetails)."'"; }
@@ -4970,25 +4999,25 @@ class StraboMicro
 													if($thispseudotachylyte->survivorClastsDistribution!="") {$vars[]='survivorclastsdistribution'; $vals[]= "'".pg_escape_string($thispseudotachylyte->survivorClastsDistribution)."'"; }
 													if($thispseudotachylyte->hasSulphideOxide!=""){ $vars[]='hassulphideoxide'; $vals[]= ($thispseudotachylyte->hasSulphideOxide == 1 ? 'true' : 'false'); }
 													if($thispseudotachylyte->sulphideOxideMineralogy!="") {$vars[]='sulphideoxidemineralogy'; $vals[]= "'".pg_escape_string($thispseudotachylyte->sulphideOxideMineralogy)."'"; }
-													if($thispseudotachylyte->sulphideOxideLowerSize!=""){ $vars[]='sulphideoxidelowersize'; $vals[]= $thispseudotachylyte->sulphideOxideLowerSize; }
+													if($thispseudotachylyte->sulphideOxideLowerSize!=""){ $vars[]='sulphideoxidelowersize'; $vals[]= $this->sqlValue($thispseudotachylyte->sulphideOxideLowerSize); }
 													if($thispseudotachylyte->sulphideOxideLowerSizeUnit!="") {$vars[]='sulphideoxidelowersizeunit'; $vals[]= "'".pg_escape_string($thispseudotachylyte->sulphideOxideLowerSizeUnit)."'"; }
-													if($thispseudotachylyte->sulphideOxideUpperSize!=""){ $vars[]='sulphideoxideuppersize'; $vals[]= $thispseudotachylyte->sulphideOxideUpperSize; }
+													if($thispseudotachylyte->sulphideOxideUpperSize!=""){ $vars[]='sulphideoxideuppersize'; $vals[]= $this->sqlValue($thispseudotachylyte->sulphideOxideUpperSize); }
 													if($thispseudotachylyte->sulphideOxideUpperSizeUnit!="") {$vars[]='sulphideoxideuppersizeunit'; $vals[]= "'".pg_escape_string($thispseudotachylyte->sulphideOxideUpperSizeUnit)."'"; }
 													if($thispseudotachylyte->sulphideOxideDistribution!="") {$vars[]='sulphideoxidedistribution'; $vals[]= "'".pg_escape_string($thispseudotachylyte->sulphideOxideDistribution)."'"; }
 													if($thispseudotachylyte->hasFabric!=""){ $vars[]='hasfabric'; $vals[]= ($thispseudotachylyte->hasFabric == 1 ? 'true' : 'false'); }
 													if($thispseudotachylyte->fabricDescription!="") {$vars[]='fabricdescription'; $vals[]= "'".pg_escape_string($thispseudotachylyte->fabricDescription)."'"; }
 													if($thispseudotachylyte->hasInjectionFeatures!=""){ $vars[]='hasinjectionfeatures'; $vals[]= ($thispseudotachylyte->hasInjectionFeatures == 1 ? 'true' : 'false'); }
-													if($thispseudotachylyte->injectionFeaturesAperture!=""){ $vars[]='injectionfeaturesaperture'; $vals[]= $thispseudotachylyte->injectionFeaturesAperture; }
+													if($thispseudotachylyte->injectionFeaturesAperture!=""){ $vars[]='injectionfeaturesaperture'; $vals[]= $this->sqlValue($thispseudotachylyte->injectionFeaturesAperture); }
 													if($thispseudotachylyte->injectionFeaturesApertureUnit!="") {$vars[]='injectionfeaturesapertureunit'; $vals[]= "'".pg_escape_string($thispseudotachylyte->injectionFeaturesApertureUnit)."'"; }
-													if($thispseudotachylyte->injectionFeaturesLength!=""){ $vars[]='injectionfeatureslength'; $vals[]= $thispseudotachylyte->injectionFeaturesLength; }
+													if($thispseudotachylyte->injectionFeaturesLength!=""){ $vars[]='injectionfeatureslength'; $vals[]= $this->sqlValue($thispseudotachylyte->injectionFeaturesLength); }
 													if($thispseudotachylyte->injectionFeaturesLengthUnit!="") {$vars[]='injectionfeatureslengthunit'; $vals[]= "'".pg_escape_string($thispseudotachylyte->injectionFeaturesLengthUnit)."'"; }
 													if($thispseudotachylyte->hasChilledMargins!=""){ $vars[]='haschilledmargins'; $vals[]= ($thispseudotachylyte->hasChilledMargins == 1 ? 'true' : 'false'); }
 													if($thispseudotachylyte->chilledMarginsDescription!="") {$vars[]='chilledmarginsdescription'; $vals[]= "'".pg_escape_string($thispseudotachylyte->chilledMarginsDescription)."'"; }
 													if($thispseudotachylyte->hasVesciclesAmygdules!=""){ $vars[]='hasvesciclesamygdules'; $vals[]= ($thispseudotachylyte->hasVesciclesAmygdules == 1 ? 'true' : 'false'); }
 													if($thispseudotachylyte->vesciclesAmygdulesMineralogy!="") {$vars[]='vesciclesamygdulesmineralogy'; $vals[]= "'".pg_escape_string($thispseudotachylyte->vesciclesAmygdulesMineralogy)."'"; }
-													if($thispseudotachylyte->vesciclesAmygdulesLowerSize!=""){ $vars[]='vesciclesamygduleslowersize'; $vals[]= $thispseudotachylyte->vesciclesAmygdulesLowerSize; }
+													if($thispseudotachylyte->vesciclesAmygdulesLowerSize!=""){ $vars[]='vesciclesamygduleslowersize'; $vals[]= $this->sqlValue($thispseudotachylyte->vesciclesAmygdulesLowerSize); }
 													if($thispseudotachylyte->vesciclesAmygdulesLowerSizeUnit!="") {$vars[]='vesciclesamygduleslowersizeunit'; $vals[]= "'".pg_escape_string($thispseudotachylyte->vesciclesAmygdulesLowerSizeUnit)."'"; }
-													if($thispseudotachylyte->vesciclesAmygdulesUpperSize!=""){ $vars[]='vesciclesamygdulesuppersize'; $vals[]= $thispseudotachylyte->vesciclesAmygdulesUpperSize; }
+													if($thispseudotachylyte->vesciclesAmygdulesUpperSize!=""){ $vars[]='vesciclesamygdulesuppersize'; $vals[]= $this->sqlValue($thispseudotachylyte->vesciclesAmygdulesUpperSize); }
 													if($thispseudotachylyte->vesciclesAmygdulesUpperSizeUnit!="") {$vars[]='vesciclesamygdulesuppersizeunit'; $vals[]= "'".pg_escape_string($thispseudotachylyte->vesciclesAmygdulesUpperSizeUnit)."'"; }
 													if($thispseudotachylyte->vesciclesAmygdulesDistribution!="") {$vars[]='vesciclesamygdulesdistribution'; $vals[]= "'".pg_escape_string($thispseudotachylyte->vesciclesAmygdulesDistribution)."'"; }
 													$query = "insert into micro_pseudotachylyte (\n";
@@ -5031,16 +5060,16 @@ class StraboMicro
 													$vars = ['id','fold_info_id'];
 													$vals = [$fold_id, $foldinfo_id];
 													if($thisfold->label!="") {$vars[]='label'; $vals[]= "'".pg_escape_string($thisfold->label)."'"; }
-													if($thisfold->interLimbAngle != ""){ $vars[]='interlimbangle'; $vals[]= implode(",", (array)($thisfold->interLimbAngle ?? array())); }
+													if($thisfold->interLimbAngle != ""){ $vars[]='interlimbangle'; $vals[]= $this->sqlValue(implode(",", (array)($thisfold->interLimbAngle ?? array()))); }
 													if($thisfold->interLimbAngleOther!="") {$vars[]='interlimbangleother'; $vals[]= "'".pg_escape_string($thisfold->interLimbAngleOther)."'"; }
 													if($thisfold->closure!="") {$vars[]='closure'; $vals[]= "'".pg_escape_string($thisfold->closure)."'"; }
 													if($thisfold->closureOther!="") {$vars[]='closureother'; $vals[]= "'".pg_escape_string($thisfold->closureOther)."'"; }
 													if($thisfold->orientationAxialTrace!="") {$vars[]='orientationaxialtrace'; $vals[]= "'".pg_escape_string($thisfold->orientationAxialTrace)."'"; }
 													if($thisfold->symmetry!="") {$vars[]='symmetry'; $vals[]= "'".pg_escape_string($thisfold->symmetry)."'"; }
 													if($thisfold->vergence!="") {$vars[]='vergence'; $vals[]= "'".pg_escape_string($thisfold->vergence)."'"; }
-													if($thisfold->wavelength!=""){ $vars[]='wavelength'; $vals[]= $thisfold->wavelength; }
+													if($thisfold->wavelength!=""){ $vars[]='wavelength'; $vals[]= $this->sqlValue($thisfold->wavelength); }
 													if($thisfold->wavelengthUnit!="") {$vars[]='wavelengthunit'; $vals[]= "'".pg_escape_string($thisfold->wavelengthUnit)."'"; }
-													if($thisfold->amplitude!=""){ $vars[]='amplitude'; $vals[]= $thisfold->amplitude; }
+													if($thisfold->amplitude!=""){ $vars[]='amplitude'; $vals[]= $this->sqlValue($thisfold->amplitude); }
 													if($thisfold->amplitudeUnit!="") {$vars[]='amplitudeunit'; $vals[]= "'".pg_escape_string($thisfold->amplitudeUnit)."'"; }
 													if($thisfold->foldStyle!="") {$vars[]='foldstyle'; $vals[]= "'".pg_escape_string($thisfold->foldStyle)."'"; }
 													if($thisfold->foldStyleOther!="") {$vars[]='foldstyleother'; $vals[]= "'".pg_escape_string($thisfold->foldStyleOther)."'"; }
@@ -5091,13 +5120,13 @@ class StraboMicro
 													if($thisfracture->granularity!="") {$vars[]='granularity'; $vals[]= "'".pg_escape_string($thisfracture->granularity)."'"; }
 													if($thisfracture->mineralogy!="") {$vars[]='mineralogy'; $vals[]= "'".pg_escape_string($thisfracture->mineralogy)."'"; }
 													if($thisfracture->kinematicType!="") {$vars[]='kinematictype'; $vals[]= "'".pg_escape_string($thisfracture->kinematicType)."'"; }
-													if($thisfracture->openingAperture!="") {$vars[]='openingaperture'; $vals[]= "$thisfracture->openingAperture"; }
+													if($thisfracture->openingAperture!="") {$vars[]='openingaperture'; $vals[]= $this->sqlValue($thisfracture->openingAperture); }
 													if($thisfracture->openingApertureUnit!="") {$vars[]='openingapertureunit'; $vals[]= "'".pg_escape_string($thisfracture->openingApertureUnit)."'"; }
-													if($thisfracture->shearOffset!="") {$vars[]='shearoffset'; $vals[]= "$thisfracture->shearOffset"; }
+													if($thisfracture->shearOffset!="") {$vars[]='shearoffset'; $vals[]= $this->sqlValue($thisfracture->shearOffset); }
 													if($thisfracture->shearOffsetUnit!="") {$vars[]='shearoffsetunit'; $vals[]= "'".pg_escape_string($thisfracture->shearOffsetUnit)."'"; }
-													if($thisfracture->hybridAperture!="") {$vars[]='hybridaperture'; $vals[]= "$thisfracture->hybridAperture"; }
+													if($thisfracture->hybridAperture!="") {$vars[]='hybridaperture'; $vals[]= $this->sqlValue($thisfracture->hybridAperture); }
 													if($thisfracture->hybridApertureUnit!="") {$vars[]='hybridapertureunit'; $vals[]= "'".pg_escape_string($thisfracture->hybridApertureUnit)."'"; }
-													if($thisfracture->hybridOffset!="") {$vars[]='hybridoffset'; $vals[]= "$thisfracture->hybridOffset"; }
+													if($thisfracture->hybridOffset!="") {$vars[]='hybridoffset'; $vals[]= $this->sqlValue($thisfracture->hybridOffset); }
 													if($thisfracture->hybridOffsetUnit!="") {$vars[]='hybridoffsetunit'; $vals[]= "'".pg_escape_string($thisfracture->hybridOffsetUnit)."'"; }
 													if($thisfracture->sealedHealed==1) {
 														$vars[]='sealedhealed'; $vals[]= "true";
@@ -5156,11 +5185,15 @@ class StraboMicro
 	}
 
 	public function getProjectCount($projectid){
+		if(!self::isProjectId($projectid)) return 0;
 		$projectcount = $this->db->get_var("select count(*) from micro_projectmetadata where userpkey=$this->userpkey and strabo_id = '$projectid';");
 		return $projectcount;
 	}
 
 	public function deleteProject($projectid) {
+
+		// The id goes into SQL below: nothing but an id may pass.
+		if(!self::isProjectId($projectid)) return null;
 
 		// Synced projects: the 30-day delete when the owner has it to
 		// themselves, refused when shared (microdb/lib/sync_guard.php, v3 17ac).

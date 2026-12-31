@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: tests/strabosamples/e2e_workflows.php
  * Description: Phase B of the pre-cutover test plan — end-to-end workflow
@@ -202,7 +203,7 @@ function e2eCleanup($db, $neodb, $ownerPkey, $projectId, $datasetId,
             array($microInternalId));
         // Best-effort on-disk dir cleanup.
         $dir = "/srv/app/www/straboMicroFiles/$microInternalId";
-        if (is_dir($dir)) exec("rm -rf " . escapeshellarg($dir));
+        if (is_dir($dir)) safe_rm($dir);
     }
     // Experimental: nuke any straboexp.sample row keyed by name+userpkey
     // (the minted strabo_id varies per run). Plus tear down the test

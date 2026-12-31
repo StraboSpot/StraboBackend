@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: delete_web_test.php
  * Description: Website side of deleting a synced StraboMicro project (stage
@@ -59,7 +60,7 @@ function cleanup() {
 	$db->prepare_query("DELETE FROM micro_permalinks WHERE strabo_id LIKE $1", array($PREFIX . '%'));
 	foreach ($ids as $id) {
 		foreach (array("$FILES/$id", "$FILES/_deleted/$id") as $dir) {
-			if ($id > 0 && is_dir($dir)) exec('rm -rf ' . escapeshellarg($dir));
+			if ($id > 0 && is_dir($dir)) safe_rm($dir);
 		}
 	}
 }

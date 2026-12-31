@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: utf8_test.php
  * Description: Non-ASCII text in StraboMicro uploads and the one-time repair
@@ -230,13 +231,13 @@ try {
 	foreach ($sids as $s) {
 		$pid = pid_of($db, $U, $s);
 		legacy('jwt', 'delete', $U, '-', $s);
-		if ($pid && is_dir("$FILES/$pid")) exec('rm -rf ' . escapeshellarg("$FILES/$pid"));
+		if ($pid && is_dir("$FILES/$pid")) safe_rm("$FILES/$pid");
 	}
 	$db->prepare_query("DELETE FROM strabomicro.micro_projectmetadata WHERE strabo_id LIKE $1", array($PREFIX . '%'));
 	$db->prepare_query("DELETE FROM strabosamples.sample_changelog WHERE sample_userpkey = $1", array($U));
 	$db->prepare_query("DELETE FROM strabosamples.samples WHERE userpkey = $1", array($U));
 	$db->prepare_query("DELETE FROM users WHERE pkey = $1", array($U));
-	exec('rm -rf ' . escapeshellarg($W));
+	safe_rm($W);
 }
 
 echo "\n" . (empty($failures) ? 'ALL PASSED' : count($failures) . " FAILED:\n  - " . implode("\n  - ", $failures)) . "\n";

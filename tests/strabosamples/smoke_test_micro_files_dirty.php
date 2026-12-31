@@ -1,4 +1,5 @@
 <?php
+require_once(__DIR__ . '/../lib/safe_rm.php');
 /**
  * File: smoke_test_micro_files_dirty.php
  * Description: Coverage for the static-file overlay-at-edit mechanism added on
@@ -198,7 +199,7 @@ try {
 } finally {
     $db->prepare_query("DELETE FROM strabosamples.samples WHERE id=$1 AND userpkey=$2", array($sampStraboId, $owner));
     $db->query("DELETE FROM micro_projectmetadata WHERE id=$pmid");
-    @exec("rm -rf " . escapeshellarg($dir));
+    safe_rm($dir);
 }
 
 echo "\n";
